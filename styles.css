@@ -1333,3 +1333,26 @@ body.gallery #targets-panel {
 .target-knob.hi {
     cursor: ns-resize;
 }
+
+/* a max or min feature's local area: a line through its bar, and when selected a span fainter than the stretch's
+   with dashed knobs along the top of the plot */
+.target-reach {
+    fill: var(--series-7);
+    opacity: 0.7;
+    pointer-events: none;
+}
+
+.target-reach.violated {
+    fill: var(--violation);
+}
+
+.target-area {
+    fill: var(--series-7);
+    opacity: 0.05;
+    pointer-events: none;
+}
+
+.target-knob.area0,
+.target-knob.area1 {
+    stroke-dasharray: 3 2;
+}

@@ -1,7 +1,7 @@
 // The target of the data set on show (targets/<id>.json, core/targets.js): its score against the fit drawn, under
 // the chart, wherever the page is served; and, on this machine, an editor for it. The features' stretches are bars
 // on the chart, and the selected one has knobs on the x axis for its two ends (a band: also on the y axis for its
-// two values).
+// two values; a max or min: also along the top of the plot for the two ends of its local area).
 //
 // A target is no setting of the app: it is not in the link or the undo history, and editing it refits nothing. It
 // is scored against the fit as the settings now make it, so the total moves with the settings.
@@ -10,7 +10,7 @@
 // an error in the console). Saving is a PUT to the dev server (tools/serve.py), which writes the file and the
 // index; another server gets a download to put in targets/ by hand.
 
-import { scoreTarget, validateTarget, formatTarget, KINDS, median } from '../core/targets.js';
+import { scoreTarget, validateTarget, formatTarget, areaOf, KINDS, median } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
 const TARGET_INDEX = 'index.json'; // in TARGET_DIR: a JSON array of the ids that have a target
@@ -18,6 +18,7 @@ const ROUND_DIGITS = 3; // a dragged knob's value is rounded to this many signif
 const MIN_STRETCH = 0.005; // share of the x range a stretch keeps when one knob is dragged onto the other
 const NEW_FROM = 0.4; // a new feature's stretch, as shares of the x range
 const NEW_TO = 0.6;
+const NEW_AREA = 1; // a max or min made here gets an area this many widths of its stretch wider on each side
 const SCORE_DIGITS = 2;
 
 function el(tag, props = {}, children = []) {
@@ -44,10 +45,19 @@ function roundTo(v, span) {
 
 /**
  * A feature with the fields its kind needs and no others, keeping what it has: a band gets lo and hi around the
- * fit on its stretch (a half-width of room on each side), a bend count gets [0, the fit's bends there].
+ * fit on its stretch (a half-width of room on each side), a bend count gets [0, the fit's bends there], a max or
+ * min gets a local area around its stretch (NEW_AREA).
  */
 function shapedFor(feature, kind, ctx) {
     const next = { kind, from: feature.from, to: feature.to };
+    if (kind === 'max' || kind === 'min') {
+        const { grid } = ctx.region;
+        const xl = grid[0];
+        const xr = grid[grid.length - 1];
+        const room = NEW_AREA * (feature.to - feature.from);
+        next.area = feature.area ?? [Math.max(roundTo(feature.from - room, xr - xl), xl),
+            Math.min(roundTo(feature.to + room, xr - xl), xr)];
+    }
     if (kind === 'band') {
         const s = median(ctx.region.half);
         const values = Array.from(ctx.fit.g).filter((v, j) => ctx.region.grid[j] >= feature.from
@@ -141,7 +151,10 @@ export function createTargets(container, chart, opts) {
             return;
         }
         chart.setTargets({
-            features: target.features.map((f, i) => ({ ...f, violated: result ? result.penalties[i] > 0 : false })),
+            // a max or min is drawn with the area it is read with, also when it has none of its own
+            features: target.features.map((f, i) => ({ ...f,
+                area: f.kind === 'max' || f.kind === 'min' ? areaOf(f, ctx.region.grid) : undefined,
+                violated: result ? result.penalties[i] > 0 : false })),
             selected: editing ? selected : -1,
             editable: editing,
             onSelect: i => {
@@ -164,9 +177,28 @@ export function createTargets(container, chart, opts) {
         const gap = MIN_STRETCH * (xr - xl);
         let v;
         if (field === 'from')
-            v = Math.min(Math.max(roundTo(value, xr - xl), xl), f.to - gap);
+            v = Math.min(Math.max(roundTo(value, xr - xl), f.area?.[0] ?? xl), f.to - gap);
         else if (field === 'to')
-            v = Math.max(Math.min(roundTo(value, xr - xl), xr), f.from + gap);
+            v = Math.max(Math.min(roundTo(value, xr - xl), f.area?.[1] ?? xr), f.from + gap);
+        else if (field === 'area0' || field === 'area1') {
+            // an end of the local area: between its end of the data and the stretch
+            const k = field === 'area0' ? 0 : 1;
+            const area = [...areaOf(f, grid)];
+            v = k === 0 ? Math.min(Math.max(roundTo(value, xr - xl), xl), f.from)
+                : Math.max(Math.min(roundTo(value, xr - xl), xr), f.to);
+            if (v === area[k] && f.area)
+                return;
+            area[k] = v;
+            f.area = area;
+            // both boxes: the first move of an area left out writes its other end too
+            area.forEach((end, j) => {
+                const box = container.querySelector(`tr[data-index="${selected}"] input[data-field="area${j}"]`);
+                if (box)
+                    box.value = end;
+            });
+            refresh();
+            return;
+        }
         else {
             const span = Math.max(...ctx.fit.g) - Math.min(...ctx.fit.g);
             v = roundTo(value, span);
@@ -244,6 +276,26 @@ export function createTargets(container, chart, opts) {
             extra.push(el('label', { text: 'y from ' }, [number(f, 'lo', i)]),
                 el('label', { text: ' to ' }, [number(f, 'hi', i)]));
         }
+        if (f.kind === 'max' || f.kind === 'min') {
+            // without an area the feature is read over the whole x range: the boxes show that as placeholders
+            const whole = areaOf({}, ctx.region.grid);
+            const end = k => el('input', { type: 'number', step: 'any', value: f.area ? f.area[k] : null,
+                placeholder: whole[k], 'data-field': `area${k}`,
+                'aria-label': k === 0 ? 'Area from (x)' : 'Area to (x)',
+                onchange: event => {
+                    const v = Number(event.target.value);
+                    if (event.target.value === '' || !Number.isFinite(v)) {
+                        event.target.value = f.area ? f.area[k] : '';
+                        return;
+                    }
+                    const area = [...areaOf(f, ctx.region.grid)];
+                    area[k] = v;
+                    f.area = area;
+                    selected = i;
+                    render();
+                } });
+            extra.push(el('label', { text: 'area from ' }, [end(0)]), el('label', { text: ' to ' }, [end(1)]));
+        }
         if (f.kind === 'bends') {
             const count = k => el('input', { type: 'number', min: 0, step: 1, value: f.count[k],
                 onchange: event => {
@@ -288,7 +340,10 @@ export function createTargets(container, chart, opts) {
                 el('tbody', {}, rows),
             ]),
             el('p', { class: 'target-hint', text: 'Click a row or its bar on the chart to select it; drag the knobs on '
-                + 'the x axis to move its ends (a band: also the knobs on the y axis).' }),
+                + 'the x axis to move its ends (a band: also the knobs on the y axis). A max or min asks that the '
+                + 'fit\'s highest or lowest over its area lie on its stretch, a level top or bottom counting: drag '
+                + 'the knobs along the top of the plot to move the area\'s ends (the whole x range when left '
+                + 'empty).' }),
             el('div', { class: 'target-actions' }, [
                 el('button', { type: 'button', text: 'Add a feature', onclick: () => {
                     target.features.push({ kind: 'flat', from: roundTo(grid[0] + NEW_FROM * range, range),

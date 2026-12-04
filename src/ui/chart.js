@@ -44,6 +44,7 @@ const MIN_BOX = 5; // px: a shift-drag box narrower than this leaves that axis a
 const TARGET_BAR = 4; // px: height of a feature's bar along the bottom of the plot
 const TARGET_LANE = 6; // px from one feature's bar to the next above it
 const TARGET_KNOB = 7; // px: radius of a knob on an axis
+const TARGET_REACH = 1; // px: height of the line through a max or min feature's bar that shows its local area
 const MIN_HEIGHT = 200; // px, the shortest plot the resize grip allows
 const MAX_HEIGHT = 1200; // px, the tallest
 const HEIGHT_KEY = 'lafspline:chart-height'; // localStorage key for the viewer's chosen plot height
@@ -652,13 +653,15 @@ export function createMainChart(container, opts = {}) {
     /**
      * A target's features on the chart (targets.js): each stretch as a bar along the bottom of the plot, in a lane
      * of its own, and the selected one shaded over the plot (a band: between its two y values) with a knob on the
-     * x axis at each end, and for a band two more on the y axis. Dragging a knob reports the value under the
-     * pointer; the caller clamps and rounds it and sets the marks again. Not part of the exported SVG.
+     * x axis at each end, and for a band two more on the y axis. A max or min also shows its local area: a thin
+     * line through its bar, and when selected a fainter span with a knob at each end along the top of the plot (not
+     * on the x axis, where an area's end may coincide with the stretch's). Dragging a knob reports the value under
+     * the pointer; the caller clamps and rounds it and sets the marks again. Not part of the exported SVG.
      *
-     * @param {{features: {from: number, to: number, kind: string, lo?: number, hi?: number, violated: boolean}[],
-     *     selected: number, editable: boolean, onSelect: function(number): void,
-     *     onMove: function(string, number): void}|null} spec  onMove: the field ('from', 'to', 'lo', 'hi') and
-     *     its value at the pointer, in data units
+     * @param {{features: {from: number, to: number, kind: string, lo?: number, hi?: number, area?: number[],
+     *     violated: boolean}[], selected: number, editable: boolean, onSelect: function(number): void,
+     *     onMove: function(string, number): void}|null} spec  onMove: the field ('from', 'to', 'lo', 'hi',
+     *     'area0', 'area1') and its value at the pointer, in data units
      */
     function setTargets(spec) {
         targetSpec = spec;
@@ -683,7 +686,16 @@ export function createMainChart(container, opts = {}) {
             .attr('y', d => bottom - TARGET_LANE * (d.index + 1)).attr('height', TARGET_BAR)
             .on('click', (event, d) => spec.onSelect(d.index))
             .selectAll('title').data(d => [d]).join('title').text(d => `${d.kind} ${d.from} – ${d.to}`);
+        gTargets.selectAll('rect.target-reach').data(features.filter(d => d.area)).join('rect')
+            .attr('class', d => `target-reach${d.violated ? ' violated' : ''}`)
+            .attr('x', d => px(d.area[0])).attr('width', d => Math.max(px(d.area[1]) - px(d.area[0]), 0))
+            .attr('y', d => bottom - TARGET_LANE * (d.index + 1) + (TARGET_BAR - TARGET_REACH) / 2)
+            .attr('height', TARGET_REACH);
         const chosen = features.filter(d => d.index === spec.selected);
+        gTargets.selectAll('rect.target-area').data(chosen.filter(d => d.area)).join('rect')
+            .attr('class', 'target-area')
+            .attr('x', d => px(d.area[0])).attr('width', d => Math.max(px(d.area[1]) - px(d.area[0]), 0))
+            .attr('y', M.top).attr('height', Math.max(bottom - M.top, 0));
         gTargets.selectAll('rect.target-span').data(chosen).join('rect').attr('class', 'target-span')
             .attr('x', d => px(d.from)).attr('width', d => Math.max(px(d.to) - px(d.from), 0))
             .attr('y', d => (d.kind === 'band' ? py(d.hi) : M.top))
@@ -693,6 +705,10 @@ export function createMainChart(container, opts = {}) {
             for (const field of ['from', 'to']) {
                 if (sx(d[field]) >= left - 0.5 && sx(d[field]) <= right + 0.5)
                     knobs.push({ field, cx: sx(d[field]), cy: bottom });
+            }
+            for (const k of d.area ? [0, 1] : []) {
+                if (sx(d.area[k]) >= left - 0.5 && sx(d.area[k]) <= right + 0.5)
+                    knobs.push({ field: `area${k}`, cx: sx(d.area[k]), cy: M.top });
             }
             for (const field of d.kind === 'band' ? ['lo', 'hi'] : []) {
                 if (sy(d[field]) >= M.top - 0.5 && sy(d[field]) <= bottom + 0.5)
@@ -715,7 +731,7 @@ export function createMainChart(container, opts = {}) {
                     if (!knobDrag)
                         return;
                     const [mx, my] = d3.pointer(event, svg.node());
-                    const onX = knobDrag.field === 'from' || knobDrag.field === 'to';
+                    const onX = knobDrag.field !== 'lo' && knobDrag.field !== 'hi';
                     targetSpec.onMove(knobDrag.field, onX ? sx.invert(mx) : sy.invert(my));
                 })
                 .on('pointerup pointercancel', () => {

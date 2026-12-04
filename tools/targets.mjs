@@ -64,14 +64,21 @@ export function draftTarget(id, region, fit) {
             runs.push(run);
         }
     }
-    for (const t of curveTurns(fit.g, TURN_RISE * s)) {
+    const turns = curveTurns(fit.g, TURN_RISE * s);
+    turns.forEach((t, k) => {
         // a turn on a drafted flat stretch is the edge of a level top or bottom: the stretch and the rise and fall
         // beside it say so already
         if (runs.some(run => t.index >= run.from && t.index <= run.to))
-            continue;
-        features.push({ kind: t.kind, from: inside(round(grid[t.index] - TURN_WINDOW * range)),
-            to: inside(round(grid[t.index] + TURN_WINDOW * range)), weight: 1 });
-    }
+            return;
+        const from = inside(round(grid[t.index] - TURN_WINDOW * range));
+        const to = inside(round(grid[t.index] + TURN_WINDOW * range));
+        // its local area: as far as the turns on either side of it (turns alternate, so those are of the other
+        // kind), or the end of the x range, and at least the stretch
+        const before = k > 0 ? grid[turns[k - 1].index] : x0;
+        const after = k < turns.length - 1 ? grid[turns[k + 1].index] : x1;
+        features.push({ kind: t.kind, from, to, area: [Math.min(inside(round(before)), from),
+            Math.max(inside(round(after)), to)], weight: 1 });
+    });
     // what lies between the flat stretches and the turns' windows rises or falls: there is no turn there
     const taken = features.map(f => [f.from, f.to]).sort((a, b) => a[0] - b[0]);
     let from = x0;

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, validateTarget, formatTarget, readTarget, targetIndex, KINDS,
-    FLAT_TOL, TURN_RISE, TURN_MISSING,
+    FLAT_TOL, TURN_RISE,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
@@ -81,9 +81,9 @@ test('each kind of feature is 0 when it holds and measures its violation when it
     const corner = scoreOf([{ kind: 'straight', from: 0.3, to: 0.5 }], step);
     assert.ok(Math.abs(corner.total - (0.5 - FLAT_TOL)) < TOL);
 
-    // turns: the wave has its maximum at 0.25 and no minimum before 0.5
+    // the wave's highest is at 0.25; its lowest, at 0.75, is far from the stretch
     assert.equal(scoreOf([{ kind: 'max', from: 0.2, to: 0.3 }], wave).total, 0);
-    assert.equal(scoreOf([{ kind: 'min', from: 0.2, to: 0.3 }], wave).total, 1);
+    assert.ok(scoreOf([{ kind: 'min', from: 0.2, to: 0.3 }], wave).total > 0.5);
 });
 
 // Regression: the ozone fit at log ratio −2.3 has a bottom level from 1995 to 1997 to within 1e-10, and rounding
@@ -104,35 +104,40 @@ test('a level bottom that reaches into the stretch is a minimum there, wherever 
     assert.equal(scoreTarget(min, ozone, fit).total, 0);
 });
 
-test('a minimum off the stretch costs what the fit climbs from it to the stretch, at most a missing one', () => {
-    const valley = x => Math.abs(x - 0.5); // slope 1 to either side of its minimum at 0.5
-    const miss = (from, to, f) => scoreOf([{ kind: 'min', from, to }], f);
-    assert.equal(miss(0.45, 0.6, valley).total, 0);
-    // 0.2 above the minimum at the stretch's nearer end, of which TURN_RISE is allowed
-    assert.ok(Math.abs(miss(0.2, 0.3, valley).total - (0.2 - TURN_RISE)) < TOL);
-    assert.ok(Math.abs(miss(0.6, 0.9, valley).total - (0.1 - TURN_RISE)) < TOL);
-    assert.match(miss(0.2, 0.3, valley).items[0].statement, /nearest min is at 0\.5.*climbs 0\.20 half-widths/);
-    // within TURN_RISE of the minimum: the bottom reaches the stretch
-    assert.equal(miss(0.52, 0.7, valley).total, 0);
-    // far off costs no more than having none; a curve that only rises has none
-    assert.equal(miss(0, 0.2, x => 10 * valley(x)).total, TURN_MISSING);
-    assert.equal(miss(0.2, 0.3, x => x).total, TURN_MISSING);
-    assert.match(miss(0.2, 0.3, x => x).items[0].statement, /the fit has no min/);
+test('a min is the fit\'s lowest over its area: 0 on the stretch, else its distance as a share of the way out', () => {
+    const valley = x => Math.abs(x - 0.5); // slope 1 to either side of its lowest at 0.5
+    const min = (from, to, area, f) => scoreOf([{ kind: 'min', from, to, area }], f);
+    assert.equal(min(0.45, 0.6, [0.2, 0.9], valley).total, 0);
+    // the bottom (within TURN_RISE of the lowest) is [0.45, 0.55]: 0.15 past the stretch [0.2, 0.3], of the 0.5
+    // from the stretch to the area's end at 0.8
+    const off = min(0.2, 0.3, [0.1, 0.8], valley);
+    assert.ok(Math.abs(off.total - (0.2 - TURN_RISE) / 0.5) < TOL);
+    assert.match(off.items[0].statement, /lowest over \[0\.1, 0\.8\] is at 0\.45, 0\.15 off the stretch/);
+    // the same fit and stretch in a narrower area: the same distance is more of the way out
+    assert.ok(Math.abs(min(0.2, 0.3, [0.1, 0.6], valley).total - (0.2 - TURN_RISE) / 0.3) < TOL);
+    // before the stretch: 0.05 of the 0.3 back to the area's start
+    assert.ok(Math.abs(min(0.6, 0.9, [0.3, 1], valley).total - (0.1 - TURN_RISE) / 0.3) < TOL);
+    // an area that leaves the valley's lowest out: the lowest there is at the area's end, all the way out
+    assert.ok(Math.abs(min(0.1, 0.2, [0, 0.4], valley).total - (0.2 - TURN_RISE) / 0.2) < TOL);
+    // without an area, the whole x range
+    assert.ok(Math.abs(min(0.2, 0.3, undefined, valley).total - (0.2 - TURN_RISE) / 0.7) < TOL);
 
-    // minima at 0.2 (0.5) and 0.8 (0) with a top of 1 at 0.5 between them; the stretch [0.6, 0.7] is on the fall
-    // to the second. From the first the fit climbs 0.5 over the top, though the stretch's near end is only 1/6
-    // above it; from the second it climbs 1/3. The climb is measured on the way, so the answer is 1/3.
-    const knots = [[0, 1], [0.2, 0.5], [0.5, 1], [0.8, 0], [1, 1]];
-    const two = x => {
-        const k = Math.max(knots.findIndex(([at]) => at >= x), 1);
-        const [[x0, y0], [x1, y1]] = [knots[k - 1], knots[k]];
-        return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
-    };
-    assert.ok(Math.abs(miss(0.6, 0.7, two).total - (1 / 3 - TURN_RISE)) < 1e-9);
-    // a maximum is the same upside down
-    const top = scoreOf([{ kind: 'max', from: 0.2, to: 0.3 }], x => -valley(x));
-    assert.ok(Math.abs(top.total - (0.2 - TURN_RISE)) < TOL);
-    assert.match(top.items[0].statement, /falls 0\.20 half-widths/);
+    // a fall that ends level is a minimum where it is level; a fit that falls right through the area has its
+    // lowest at the area's end
+    const landing = x => Math.max(0.5 - x, 0);
+    assert.equal(min(0.45, 0.6, [0.2, 0.9], landing).total, 0);
+    assert.equal(min(0.6, 0.7, [0.2, 0.9], landing).total, 0);
+    assert.ok(Math.abs(min(0.2, 0.3, [0, 0.9], landing).total - (0.2 - TURN_RISE) / 0.6) < TOL);
+    const through = min(0.4, 0.5, [0.2, 0.9], x => -10 * x);
+    assert.ok(through.total > 0.98 && through.total <= 1);
+
+    // a narrow stretch between two grid points still holds the lowest
+    assert.equal(min(0.502, 0.507, [0.2, 0.9], valley).total, 0);
+
+    // a max is the same upside down
+    const top = scoreOf([{ kind: 'max', from: 0.2, to: 0.3, area: [0.1, 0.8] }], x => -valley(x));
+    assert.ok(Math.abs(top.total - (0.2 - TURN_RISE) / 0.5) < TOL);
+    assert.match(top.items[0].statement, /highest over/);
 });
 
 test('a bend count is left out, and said to be, for a fit that does not count bends', () => {
@@ -146,12 +151,15 @@ test('a bend count is left out, and said to be, for a fit that does not count be
 });
 
 test('a feature\'s weight multiplies its violation, and a weight of 0 leaves it out', () => {
-    const missing = { kind: 'min', from: 0.2, to: 0.3 };
-    assert.equal(scoreOf([{ ...missing, weight: 5 }], wave).total, 5);
-    assert.equal(scoreOf([{ ...missing, weight: 0.25 }], wave).total, 0.25);
+    // the wave falls over [0.3, 0.7]: up there is violated by 1 for not moving up, and by the fall it turns back
+    const missing = { kind: 'up', from: 0.3, to: 0.7 };
+    const one = scoreOf([missing], wave).total;
+    assert.ok(one > 1);
+    assert.ok(Math.abs(scoreOf([{ ...missing, weight: 5 }], wave).total - 5 * one) < TOL);
+    assert.ok(Math.abs(scoreOf([{ ...missing, weight: 0.25 }], wave).total - 0.25 * one) < TOL);
     assert.equal(scoreOf([{ ...missing, weight: 0 }], wave).total, 0);
     const mixed = scoreOf([{ ...missing, weight: 5 }, { kind: 'flat', from: 0, to: 0.25, weight: 0.5 }], wave);
-    assert.ok(Math.abs(mixed.total - (5 + 0.5 * (1 - FLAT_TOL))) < TOL);
+    assert.ok(Math.abs(mixed.total - (5 * one + 0.5 * (1 - FLAT_TOL))) < TOL);
 });
 
 test('a draft cuts the x range into stretches: level, rising or falling, and turns', () => {
@@ -163,6 +171,10 @@ test('a draft cuts the x range into stretches: level, rising or falling, and tur
     assert.deepEqual(kinds(x => 2 * Math.max(1 - Math.abs(x - 0.5) / 0.1, 0)),
         ['flat', 'up', 'max', 'down', 'flat', 'bends']);
     assert.deepEqual(kinds(wave), ['up', 'max', 'down', 'min', 'up', 'bends']);
+    // a drafted turn's area reaches to the turns on either side of it, or the end of the range
+    const drafts = draftTarget('step', region, fitOf(wave)).features;
+    assert.deepEqual(drafts[1].area, [0, 0.75]);
+    assert.deepEqual(drafts[3].area, [0.25, 1]);
     // the bend count allows up to the fit's own and weighs less than the curve's features
     const drafted = draftTarget('step', region, fitOf(step, [0.4, 0.6]));
     const count = drafted.features.at(-1);
@@ -191,6 +203,10 @@ test('a malformed target is refused', () => {
     assert.throws(bad({ kind: 'flat', from: 0, to: 1, weight: -1 }), /weight/);
     assert.throws(bad({ kind: 'band', from: 0, to: 1, lo: 2, hi: 1 }), /lo/);
     assert.throws(bad({ kind: 'bends', from: 0, to: 1, count: [2, 1] }), /least, most/);
+    assert.throws(bad({ kind: 'min', from: 0.2, to: 0.4, area: [0.3, 0.8] }), /contain the stretch/);
+    assert.throws(bad({ kind: 'min', from: 0.2, to: 0.4, area: [0.1, 1.2] }), /area reaches outside/);
+    assert.throws(bad({ kind: 'flat', from: 0.2, to: 0.4, area: [0.1, 0.8] }), /only max and min/);
+    bad({ kind: 'max', from: 0.2, to: 0.4, area: [0.2, 0.8] })();
     assert.throws(() => validateTarget({ id: 'x', features: [] }, 0, 1), /reviewed/);
     assert.throws(() => validateTarget({ id: 'x', reviewed: true }, 0, 1), /features/);
 });

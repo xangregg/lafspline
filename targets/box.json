@@ -7,7 +7,7 @@
     "features": [
         { "kind": "flat", "from": 0.002, "to": 0.406, "weight": 1 },
         { "kind": "up", "from": 0.406, "to": 0.451, "weight": 1 },
-        { "kind": "max", "from": 0.451, "to": 0.551, "weight": 1 },
+        { "kind": "max", "from": 0.451, "to": 0.551, "area": [0.002, 1], "weight": 1 },
         { "kind": "down", "from": 0.551, "to": 0.596, "weight": 1 },
         { "kind": "flat", "from": 0.596, "to": 1, "weight": 1 },
         { "kind": "bends", "from": 0.002, "to": 1, "count": [0, 3], "weight": 0.25 }

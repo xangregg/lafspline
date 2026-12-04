@@ -17,7 +17,7 @@ When a data set has a target, the app shows its score under the chart: the weigh
 at the settings as they are, so it moves as you move them. Served by `npm run serve` on this machine, the panel
 also has **Edit target** (or **Add a target**): a row per feature with its kind, stretch, weight and violation,
 bars on the chart for the stretches, and for the selected row a knob on the x axis at each end (a `band`: two
-more on the y axis). **Save** writes the file here and `index.json`, the list of targets the app reads; other
+more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). **Save** writes the file here and `index.json`, the list of targets the app reads; other
 servers get a download instead. A target is not a setting: it is not in links or the undo history.
 
 ## Reviewing a file
@@ -44,9 +44,15 @@ Heights are in median half-widths of the region.
 | `straight` | a straight line at any slope | its largest distance from the line through its two ends (0.05 is allowed) |
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
-| `max`, `min` | has a maximum or minimum there; a level top or bottom that reaches into the stretch counts | what the fit climbs (falls) from its nearest minimum (maximum) to the stretch (0.05 is allowed), at most 1; 1 if the fit has none |
+| `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
 | `band` | stays between `lo` and `hi` (y values) | its largest excursion outside |
 | `bends` | the number of bends with their middle there is within `count: [least, most]` | how far the number is outside |
+
+A `max` or `min` has two ranges: the stretch, where the highest or lowest must lie, and around it the area it is
+the highest or lowest of (the whole x range when `area` is left out). The top or bottom is wherever the fit is
+within 0.05 of its highest or lowest over the area, so a level one counts whole: a fall that ends level has its
+minimum where it is level, and a fit that rises or falls right through the area scores close to 1. Nothing here
+asks the fit to turn; `up` and `down` beside the stretch do.
 
 All but `bends` are read from the curve itself; `bends` uses the fitter's own count, as the app's readout does.
 

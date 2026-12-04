@@ -7,11 +7,11 @@
     "features": [
         { "kind": "flat", "from": 1920, "to": 1924.8, "weight": 1 },
         { "kind": "down", "from": 1924.8, "to": 1931, "weight": 1 },
-        { "kind": "min", "from": 1931, "to": 1935.8, "weight": 1 },
+        { "kind": "min", "from": 1931, "to": 1935.8, "area": [1920, 1944], "weight": 1 },
         { "kind": "up", "from": 1935.8, "to": 1941.6, "weight": 1 },
-        { "kind": "max", "from": 1941.6, "to": 1946.4, "weight": 1 },
+        { "kind": "max", "from": 1941.6, "to": 1946.4, "area": [1933.4, 1960.3], "weight": 1 },
         { "kind": "down", "from": 1946.4, "to": 1957.9, "weight": 1 },
-        { "kind": "min", "from": 1957.9, "to": 1962.7, "weight": 1 },
+        { "kind": "min", "from": 1957.9, "to": 1962.7, "area": [1944, 1968], "weight": 1 },
         { "kind": "up", "from": 1962.7, "to": 1968, "weight": 1 },
         { "kind": "bends", "from": 1920, "to": 1968, "count": [0, 4], "weight": 0.25 }
     ]

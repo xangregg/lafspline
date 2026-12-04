@@ -6,8 +6,10 @@
 // - straight: the fit is a straight line there, at any slope;
 // - up, down: the fit moves that way over the stretch and does not turn back;
 // - not-falling, not-rising: the fit does not turn back, and may be level;
-// - max, min: the stretch holds a maximum or a minimum of the fit, judged by height: a level top or bottom that
-//   reaches into the stretch counts, and one outside costs what the fit climbs or falls from it to the stretch;
+// - max, min: the fit's highest or lowest over a local area (area: [from, to], around the stretch; the whole x
+//   range when left out) lies on the stretch. A level top or bottom that reaches the stretch counts, so a fall
+//   that ends level there is a minimum; one off the stretch costs its distance in x, as a share of the way to
+//   the area's end;
 // - band: the fit stays between two y values (lo, hi);
 // - bends: the number of the fitter's bends whose middle is there is within count: [least, most].
 // A fit's score is the weighted sum of its violations (scoreTarget): 0 is a fit that shows every feature. All but
@@ -17,18 +19,18 @@
 // target's score and edits it (src/ui/targets.js).
 
 // Reading a curve. Heights are in median half-widths of the region, lengths in shares of the x range.
-export const TURN_RISE = 0.05; // a maximum or minimum counts when the fit leaves it by more than this on both sides
+// A turn of the curve counts when the fit leaves it by more than this on both sides (curveTurns); and where the fit
+// is within this of its lowest or highest over an area, it is at its bottom or top there (max, min)
+export const TURN_RISE = 0.05;
 export const FLAT_TOL = 0.05; // a flat or straight stretch may be off by this much without penalty
 export const CHANGE_RISE = 0.05; // up and down must move the fit at least this far
-// violation of max or min by a fit with no such turn; a turn off the stretch costs at most this
-export const TURN_MISSING = 1;
 // A grid interval is level when its slope, kept up over the whole x range, would rise less than this many median
 // half-widths. Exactly flat pieces pass; a slow drift does not.
 export const FLAT_RISE = 0.05;
 
 export const KINDS = Object.freeze(['flat', 'straight', 'up', 'down', 'not-falling', 'not-rising', 'max', 'min',
     'band', 'bends']);
-const FEATURE_FIELDS = Object.freeze(['kind', 'from', 'to', 'lo', 'hi', 'count', 'weight', 'note']);
+const FEATURE_FIELDS = Object.freeze(['kind', 'from', 'to', 'area', 'lo', 'hi', 'count', 'weight', 'note']);
 
 /** The median of the values (the region's half-widths: the unit of every height here). */
 export function median(values) {
@@ -130,28 +132,66 @@ function pointsOver(grid, g, from, to) {
 }
 
 /**
- * How far the curve is, in height, from having the turn at grid index t on [from, to]: 0 with the turn on the
- * stretch, otherwise the most the curve rises above a minimum (falls below a maximum) between the turn and the
- * nearer end of the stretch. The most on the way, not the difference at the stretch's end, so a turn beyond a hump
- * is not taken for the stretch's own. A level bottom reaching into the stretch costs nothing, wherever its index is.
+ * The local area of a max or min feature: its area, or the whole x range without one.
+ *
+ * @param {{area?: number[]}} f
+ * @param {Float64Array} grid  x, ascending
+ * @returns {number[]}  [from, to], units of x
+ */
+export function areaOf(f, grid) {
+    return f.area ?? [grid[0], grid[grid.length - 1]];
+}
+
+/**
+ * Where the curve's lowest (sign +1) or highest (−1) over an area lies, against a stretch inside the area. The
+ * bottom is every part of the area where the curve is within tol of its lowest there, so a level bottom is one
+ * place however rounding orders its points, and a fall that ends level has its bottom where it is level. The
+ * curve is read at the grid's points, the area's ends and the stretch's ends, and straight between them, so the
+ * bottom's edges move smoothly with the curve.
  *
  * @param {Float64Array} grid  x, ascending
  * @param {Float64Array} g     the fit on the grid
  * @param {number} from        the stretch, units of x
  * @param {number} to
- * @param {number} t           grid index of the turn
- * @param {number} sign        +1 for a minimum, −1 for a maximum
- * @returns {number}  units of y, ≥ 0
+ * @param {number[]} area      [from, to], containing the stretch
+ * @param {number} sign        +1 for the lowest, −1 for the highest
+ * @param {number} tol         units of y
+ * @returns {{share: number, distance: number, at: number}}  distance: from the stretch to the nearest part of the
+ *     bottom, units of x (0 when the bottom reaches the stretch); share: that distance over the distance from the
+ *     stretch to the area's end on that side, 0 to 1; at: x of that nearest part
  */
-function turnMiss(grid, g, from, to, t, sign) {
-    if (grid[t] >= from && grid[t] <= to)
-        return 0;
-    const before = grid[t] < from;
-    const end = before ? from : to;
-    let most = (valueAt(grid, g, end) - g[t]) * sign;
-    for (let j = t; before ? grid[j] < end : grid[j] > end; j += before ? 1 : -1)
-        most = Math.max(most, (g[j] - g[t]) * sign);
-    return Math.max(most, 0);
+function extremeOff(grid, g, from, to, area, sign, tol) {
+    const [a0, a1] = area;
+    const points = [a0, from, to, a1].map(x => [x, valueAt(grid, g, x) * sign]);
+    for (let j = 0; j < grid.length; j++) {
+        if (grid[j] > a0 && grid[j] < a1)
+            points.push([grid[j], g[j] * sign]);
+    }
+    points.sort((p, q) => p[0] - q[0]);
+    let top = Infinity;
+    for (const [, v] of points)
+        top = Math.min(top, v);
+    top += tol;
+    let best = { share: Infinity, distance: Infinity, at: NaN };
+    for (let k = 1; k < points.length; k++) {
+        const [x0, v0] = points[k - 1];
+        const [x1, v1] = points[k];
+        if (x1 === x0 || (v0 > top && v1 > top))
+            continue;
+        // the part of this piece at or below top
+        const lo = v0 > top ? x0 + (x1 - x0) * (v0 - top) / (v0 - v1) : x0;
+        const hi = v1 > top ? x0 + (x1 - x0) * (top - v0) / (v1 - v0) : x1;
+        let found;
+        if (hi < from)
+            found = { share: (from - hi) / (from - a0), distance: from - hi, at: hi };
+        else if (lo > to)
+            found = { share: (lo - to) / (a1 - to), distance: lo - to, at: lo };
+        else
+            return { share: 0, distance: 0, at: Math.min(Math.max(lo, from), to) };
+        if (found.share < best.share)
+            best = found;
+    }
+    return best;
 }
 
 /** The farthest the values go back after going in direction dir (+1 up, −1 down): 0 when they never turn back. */
@@ -206,6 +246,14 @@ export function validateTarget(target, xl, xr) {
             fail(`${where}: weight must be 0 or more`);
         if (f.kind === 'band' && !(f.lo < f.hi))
             fail(`${where}: lo must be below hi`);
+        if (f.area !== undefined) {
+            if (f.kind !== 'max' && f.kind !== 'min')
+                fail(`${where}: only max and min have an area`);
+            if (!(Array.isArray(f.area) && f.area.length === 2 && f.area[0] <= f.from && f.area[1] >= f.to))
+                fail(`${where}: area must be [from, to] and contain the stretch`);
+            if (f.area[0] < xl || f.area[1] > xr)
+                fail(`${where}: area reaches outside the data's x range [${xl}, ${xr}]`);
+        }
         if (f.kind === 'bends'
             && !(Array.isArray(f.count) && f.count.length === 2 && f.count[0] >= 0 && f.count[0] <= f.count[1]))
             fail(`${where}: count must be [least, most]`);
@@ -219,14 +267,15 @@ export function validateTarget(target, xl, xr) {
  * - straight: its largest distance from the line through its two ends there, beyond FLAT_TOL;
  * - not-falling, not-rising: the farthest it turns back, beyond TURN_RISE (what makes a turn);
  * - up, down: the same, plus 1 unless it moves more than CHANGE_RISE that way between the two ends;
- * - max, min: what the fit climbs or falls from its nearest such turn (in height: turnMiss) to the stretch,
- *   beyond TURN_RISE and at most TURN_MISSING, which is also the violation of a fit with no such turn;
+ * - max, min: the distance in x from the stretch to the fit's top or bottom over the feature's area (extremeOff,
+ *   within TURN_RISE of its highest or lowest there), as a share of the distance from the stretch to the area's end
+ *   on that side: 0 to 1, near 1 for a fit that rises or falls right through the area;
  * - band: its largest excursion outside [lo, hi];
  * - bends: how far the number of bends with their middle on the stretch is outside count.
  *
  * @returns {{penalty: number, found: string}}  found: what the fit shows instead, for the report
  */
-function violation(f, grid, s, fit, turns) {
+function violation(f, grid, s, fit) {
     const { xs, ys } = pointsOver(grid, fit.g, f.from, f.to);
     const span = (Math.max(...ys) - Math.min(...ys)) / s;
     if (f.kind === 'flat')
@@ -244,23 +293,11 @@ function violation(f, grid, s, fit, turns) {
             found: `moves ${(moved * dir).toFixed(2)} half-widths, turns back ${back.toFixed(2)}` };
     }
     if (f.kind === 'max' || f.kind === 'min') {
-        const sign = f.kind === 'min' ? 1 : -1;
-        let miss = Infinity;
-        let at = -1;
-        for (const t of turns) {
-            if (t.kind !== f.kind)
-                continue;
-            const m = turnMiss(grid, fit.g, f.from, f.to, t.index, sign) / s;
-            if (m < miss) {
-                miss = m;
-                at = t.index;
-            }
-        }
-        if (at < 0)
-            return { penalty: TURN_MISSING, found: `the fit has no ${f.kind}` };
-        return { penalty: Math.min(Math.max(miss - TURN_RISE, 0), TURN_MISSING),
-            found: `the nearest ${f.kind} is at ${Number(grid[at].toPrecision(5))}, and the fit ${sign > 0 ? 'climbs'
-                : 'falls'} ${miss.toFixed(2)} half-widths from it to the stretch` };
+        const area = areaOf(f, grid);
+        const off = extremeOff(grid, fit.g, f.from, f.to, area, f.kind === 'min' ? 1 : -1, TURN_RISE * s);
+        return { penalty: off.share,
+            found: `the fit's ${f.kind === 'min' ? 'lowest' : 'highest'} over [${area.join(', ')}] is at `
+                + `${Number(off.at.toPrecision(5))}, ${Number(off.distance.toPrecision(3))} off the stretch` };
     }
     if (f.kind === 'band') {
         const out = Math.max(f.lo - Math.min(...ys), Math.max(...ys) - f.hi, 0) / s;
@@ -287,7 +324,6 @@ export function scoreTarget(target, region, fit) {
     const { grid } = region;
     const s = median(region.half);
     validateTarget(target, grid[0], grid[grid.length - 1]);
-    const turns = curveTurns(fit.g, TURN_RISE * s);
     const items = [];
     const penalties = [];
     let skipped = 0;
@@ -298,7 +334,7 @@ export function scoreTarget(target, region, fit) {
             return;
         }
         const weight = f.weight ?? 1;
-        const { penalty, found } = violation(f, grid, s, fit, turns);
+        const { penalty, found } = violation(f, grid, s, fit);
         penalties.push(weight * penalty);
         if (weight * penalty > 0) {
             items.push({ statement: `${f.kind} [${f.from}, ${f.to}]: ${found}`
@@ -316,8 +352,10 @@ export function formatTarget(target) {
         lines.push(`    ${JSON.stringify(key)}: ${JSON.stringify(target[key])},`);
     lines.push('    "features": [');
     target.features.forEach((f, i) => {
-        const fields = Object.entries(f).map(([name, value]) => `${JSON.stringify(name)}: `
-            + JSON.stringify(value).replaceAll(',', ', '));
+        // in the order of FEATURE_FIELDS, whatever order an editor added them in
+        const fields = Object.entries(f)
+            .sort((a, b) => FEATURE_FIELDS.indexOf(a[0]) - FEATURE_FIELDS.indexOf(b[0]))
+            .map(([name, value]) => `${JSON.stringify(name)}: ` + JSON.stringify(value).replaceAll(',', ', '));
         lines.push(`        { ${fields.join(', ')} }${i < target.features.length - 1 ? ',' : ''}`);
     });
     lines.push('    ]');

@@ -10,7 +10,8 @@
 //    back. (Regression: the readouts read the region's ladder, which that path never computed, and threw.)
 // 4. Anchors typed in the Fit section reach the chart as diamonds (a set slope as a tick) and the readouts as a row.
 // 5. The data set's target is scored under the chart, and on this machine its editor's knob on the x axis moves a
-//    feature's end, marks the target as unsaved, and Revert puts it back. Nothing is saved.
+//    feature's end, marks the target as unsaved, and Revert puts it back; a max has knobs along the top of the plot
+//    that move its area's ends. Nothing is saved.
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -123,10 +124,31 @@
         const unsaved = /unsaved changes/.test(panel.innerText);
         button('Revert').click();
         const reverted = !/unsaved changes/.test(panel.innerText) && to() === before;
+        // a max has a local area: boxes in its row and knobs along the top of the plot, which move its ends
+        const kind = panel.querySelector('tr.selected select');
+        kind.value = 'max';
+        kind.dispatchEvent(new Event('change', { bubbles: true }));
+        const area = () => Number(panel.querySelector('tr.selected input[data-field="area1"]')?.value);
+        const areaBefore = area();
+        const areaKnob = svg().querySelector('.target-knob.area1');
+        let areaMoved = false;
+        if (areaKnob) {
+            const q = areaKnob.getBoundingClientRect();
+            const drag = (type, dx) => areaKnob.dispatchEvent(new PointerEvent(type, { bubbles: true,
+                cancelable: true, clientX: q.x + q.width / 2 + dx, clientY: q.y + q.height / 2, button: 0,
+                pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+            drag('pointerdown', 0);
+            drag('pointermove', 15);
+            drag('pointerup', 15);
+            areaMoved = area() > areaBefore;
+        }
+        button('Revert').click();
         button('Done').click();
-        const ok = moved && unsaved && reverted;
-        if (!ok)
-            console.error(`targets: knob moved the end ${moved}, marked unsaved ${unsaved}, reverted ${reverted}`);
+        const ok = moved && unsaved && reverted && areaMoved;
+        if (!ok) {
+            console.error(`targets: knob moved the end ${moved}, marked unsaved ${unsaved}, reverted ${reverted}, `
+                + `area knob moved the area's end ${areaMoved}`);
+        }
         results.push({ key: 'targets', ok });
     }
 
