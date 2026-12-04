@@ -44,7 +44,7 @@ Heights are in median half-widths of the region.
 | `straight` | a straight line at any slope | its largest distance from the line through its two ends (0.05 is allowed) |
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
-| `max`, `min` | has a maximum or minimum there | 1 if it has none |
+| `max`, `min` | has a maximum or minimum there; a level top or bottom that reaches into the stretch counts | what the fit climbs (falls) from its nearest minimum (maximum) to the stretch (0.05 is allowed), at most 1; 1 if the fit has none |
 | `band` | stays between `lo` and `hi` (y values) | its largest excursion outside |
 | `bends` | the number of bends with their middle there is within `count: [least, most]` | how far the number is outside |
 

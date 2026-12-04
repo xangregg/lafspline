@@ -6,7 +6,8 @@
 // - straight: the fit is a straight line there, at any slope;
 // - up, down: the fit moves that way over the stretch and does not turn back;
 // - not-falling, not-rising: the fit does not turn back, and may be level;
-// - max, min: the stretch holds a maximum or a minimum of the fit;
+// - max, min: the stretch holds a maximum or a minimum of the fit, judged by height: a level top or bottom that
+//   reaches into the stretch counts, and one outside costs what the fit climbs or falls from it to the stretch;
 // - band: the fit stays between two y values (lo, hi);
 // - bends: the number of the fitter's bends whose middle is there is within count: [least, most].
 // A fit's score is the weighted sum of its violations (scoreTarget): 0 is a fit that shows every feature. All but
@@ -19,6 +20,8 @@
 export const TURN_RISE = 0.05; // a maximum or minimum counts when the fit leaves it by more than this on both sides
 export const FLAT_TOL = 0.05; // a flat or straight stretch may be off by this much without penalty
 export const CHANGE_RISE = 0.05; // up and down must move the fit at least this far
+// violation of max or min by a fit with no such turn; a turn off the stretch costs at most this
+export const TURN_MISSING = 1;
 // A grid interval is level when its slope, kept up over the whole x range, would rise less than this many median
 // half-widths. Exactly flat pieces pass; a slow drift does not.
 export const FLAT_RISE = 0.05;
@@ -40,7 +43,8 @@ export function median(values) {
  *
  * @param {Float64Array} g   the curve on a grid (units of y)
  * @param {number} tol       units of y
- * @returns {{index: number, kind: 'max'|'min'}[]}  ascending; a level top or bottom is reported where it starts
+ * @returns {{index: number, kind: 'max'|'min'}[]}  ascending; a level top or bottom is reported at one of its
+ *     points, whichever rounding makes the extreme, so nothing may depend on where along it the index falls
  */
 export function curveTurns(g, tol) {
     const turns = [];
@@ -125,6 +129,31 @@ function pointsOver(grid, g, from, to) {
     return { xs, ys };
 }
 
+/**
+ * How far the curve is, in height, from having the turn at grid index t on [from, to]: 0 with the turn on the
+ * stretch, otherwise the most the curve rises above a minimum (falls below a maximum) between the turn and the
+ * nearer end of the stretch. The most on the way, not the difference at the stretch's end, so a turn beyond a hump
+ * is not taken for the stretch's own. A level bottom reaching into the stretch costs nothing, wherever its index is.
+ *
+ * @param {Float64Array} grid  x, ascending
+ * @param {Float64Array} g     the fit on the grid
+ * @param {number} from        the stretch, units of x
+ * @param {number} to
+ * @param {number} t           grid index of the turn
+ * @param {number} sign        +1 for a minimum, −1 for a maximum
+ * @returns {number}  units of y, ≥ 0
+ */
+function turnMiss(grid, g, from, to, t, sign) {
+    if (grid[t] >= from && grid[t] <= to)
+        return 0;
+    const before = grid[t] < from;
+    const end = before ? from : to;
+    let most = (valueAt(grid, g, end) - g[t]) * sign;
+    for (let j = t; before ? grid[j] < end : grid[j] > end; j += before ? 1 : -1)
+        most = Math.max(most, (g[j] - g[t]) * sign);
+    return Math.max(most, 0);
+}
+
 /** The farthest the values go back after going in direction dir (+1 up, −1 down): 0 when they never turn back. */
 function setback(ys, dir) {
     let best = -Infinity;
@@ -190,7 +219,8 @@ export function validateTarget(target, xl, xr) {
  * - straight: its largest distance from the line through its two ends there, beyond FLAT_TOL;
  * - not-falling, not-rising: the farthest it turns back, beyond TURN_RISE (what makes a turn);
  * - up, down: the same, plus 1 unless it moves more than CHANGE_RISE that way between the two ends;
- * - max, min: 1 unless the stretch holds such a turn;
+ * - max, min: what the fit climbs or falls from its nearest such turn (in height: turnMiss) to the stretch,
+ *   beyond TURN_RISE and at most TURN_MISSING, which is also the violation of a fit with no such turn;
  * - band: its largest excursion outside [lo, hi];
  * - bends: how far the number of bends with their middle on the stretch is outside count.
  *
@@ -214,8 +244,23 @@ function violation(f, grid, s, fit, turns) {
             found: `moves ${(moved * dir).toFixed(2)} half-widths, turns back ${back.toFixed(2)}` };
     }
     if (f.kind === 'max' || f.kind === 'min') {
-        const held = turns.some(t => t.kind === f.kind && grid[t.index] >= f.from && grid[t.index] <= f.to);
-        return { penalty: held ? 0 : 1, found: `no ${f.kind} there` };
+        const sign = f.kind === 'min' ? 1 : -1;
+        let miss = Infinity;
+        let at = -1;
+        for (const t of turns) {
+            if (t.kind !== f.kind)
+                continue;
+            const m = turnMiss(grid, fit.g, f.from, f.to, t.index, sign) / s;
+            if (m < miss) {
+                miss = m;
+                at = t.index;
+            }
+        }
+        if (at < 0)
+            return { penalty: TURN_MISSING, found: `the fit has no ${f.kind}` };
+        return { penalty: Math.min(Math.max(miss - TURN_RISE, 0), TURN_MISSING),
+            found: `the nearest ${f.kind} is at ${Number(grid[at].toPrecision(5))}, and the fit ${sign > 0 ? 'climbs'
+                : 'falls'} ${miss.toFixed(2)} half-widths from it to the stretch` };
     }
     if (f.kind === 'band') {
         const out = Math.max(f.lo - Math.min(...ys), Math.max(...ys) - f.hi, 0) / s;

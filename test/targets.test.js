@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, validateTarget, formatTarget, readTarget, targetIndex, KINDS,
-    FLAT_TOL, TURN_RISE,
+    FLAT_TOL, TURN_RISE, TURN_MISSING,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
@@ -84,6 +84,55 @@ test('each kind of feature is 0 when it holds and measures its violation when it
     // turns: the wave has its maximum at 0.25 and no minimum before 0.5
     assert.equal(scoreOf([{ kind: 'max', from: 0.2, to: 0.3 }], wave).total, 0);
     assert.equal(scoreOf([{ kind: 'min', from: 0.2, to: 0.3 }], wave).total, 1);
+});
+
+// Regression: the ozone fit at log ratio −2.3 has a bottom level from 1995 to 1997 to within 1e-10, and rounding
+// put its lowest point at 1997, past the end of the stretch [1992.5, 1996.5], so the minimum counted as missing.
+test('a level bottom that reaches into the stretch is a minimum there, wherever rounding puts its lowest point', () => {
+    // falls to 0 at 0.4, level to 0.6 but for a drift of 1e-12 a grid step, then rises
+    const g = grid.map((x, j) => Math.max(0.4 - x, x - 0.6, 0) - 1e-12 * j);
+    const [turn] = curveTurns(g, TURN_RISE);
+    assert.equal(turn.kind, 'min');
+    assert.ok(grid[turn.index] > 0.55, 'the lowest point is past the stretch');
+    const target = { id: 't', reviewed: true, features: [{ kind: 'min', from: 0.3, to: 0.55 }] };
+    assert.equal(scoreTarget(target, region, { g }).total, 0);
+
+    const [{ x, y }] = loadDataSets({ data: new Set(['ozone-annual']), seeds: [1] });
+    const ozone = defaultRegion(x, y);
+    const fit = fitAt(ozone, { ...KNOB_DEFAULTS, logRatio: -2.3 });
+    const min = { id: 'ozone-annual', reviewed: true, features: [{ kind: 'min', from: 1992.5, to: 1996.5 }] };
+    assert.equal(scoreTarget(min, ozone, fit).total, 0);
+});
+
+test('a minimum off the stretch costs what the fit climbs from it to the stretch, at most a missing one', () => {
+    const valley = x => Math.abs(x - 0.5); // slope 1 to either side of its minimum at 0.5
+    const miss = (from, to, f) => scoreOf([{ kind: 'min', from, to }], f);
+    assert.equal(miss(0.45, 0.6, valley).total, 0);
+    // 0.2 above the minimum at the stretch's nearer end, of which TURN_RISE is allowed
+    assert.ok(Math.abs(miss(0.2, 0.3, valley).total - (0.2 - TURN_RISE)) < TOL);
+    assert.ok(Math.abs(miss(0.6, 0.9, valley).total - (0.1 - TURN_RISE)) < TOL);
+    assert.match(miss(0.2, 0.3, valley).items[0].statement, /nearest min is at 0\.5.*climbs 0\.20 half-widths/);
+    // within TURN_RISE of the minimum: the bottom reaches the stretch
+    assert.equal(miss(0.52, 0.7, valley).total, 0);
+    // far off costs no more than having none; a curve that only rises has none
+    assert.equal(miss(0, 0.2, x => 10 * valley(x)).total, TURN_MISSING);
+    assert.equal(miss(0.2, 0.3, x => x).total, TURN_MISSING);
+    assert.match(miss(0.2, 0.3, x => x).items[0].statement, /the fit has no min/);
+
+    // minima at 0.2 (0.5) and 0.8 (0) with a top of 1 at 0.5 between them; the stretch [0.6, 0.7] is on the fall
+    // to the second. From the first the fit climbs 0.5 over the top, though the stretch's near end is only 1/6
+    // above it; from the second it climbs 1/3. The climb is measured on the way, so the answer is 1/3.
+    const knots = [[0, 1], [0.2, 0.5], [0.5, 1], [0.8, 0], [1, 1]];
+    const two = x => {
+        const k = Math.max(knots.findIndex(([at]) => at >= x), 1);
+        const [[x0, y0], [x1, y1]] = [knots[k - 1], knots[k]];
+        return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+    };
+    assert.ok(Math.abs(miss(0.6, 0.7, two).total - (1 / 3 - TURN_RISE)) < 1e-9);
+    // a maximum is the same upside down
+    const top = scoreOf([{ kind: 'max', from: 0.2, to: 0.3 }], x => -valley(x));
+    assert.ok(Math.abs(top.total - (0.2 - TURN_RISE)) < TOL);
+    assert.match(top.items[0].statement, /falls 0\.20 half-widths/);
 });
 
 test('a bend count is left out, and said to be, for a fit that does not count bends', () => {
