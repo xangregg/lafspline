@@ -4,7 +4,7 @@ import loadHighs from 'highs';
 import {
     fitIterated, buildQP, qpResult, phase2Objective, checkRegion, ambitionLambdas, regionSpec, leavingAmbition,
     maxAmbition, LEAVE_TOL, fitSparse, sparseLambdas, sparseMaxAmbition, fitShaped, shapedLambdas, fitPower,
-    powerLambdas,
+    powerLambdas, coefficientTurns, supportMoves,
 } from '../src/core/fit.js';
 import { bandRegion } from '../src/core/band.js';
 import { bootstrapBand } from '../src/core/bootstrap.js';
@@ -617,4 +617,97 @@ test('a target moves the center pull inside the region, not its edges', () => {
     assert.ok(far.maxRatio < 1 + 10 / spec.kappa, `${far.maxRatio}`);
     assert.ok(far.maxRatio > 1 - TOL, `${far.maxRatio}`);
     assert.throws(() => fitIterated({ ...spec, target: new Float64Array(3) }), RangeError);
+});
+
+test('coefficientTurns: maxima and minima left by more than 0.05 on both sides', () => {
+    assert.deepEqual(coefficientTurns(Float64Array.of(0, 1, 2, 3)), []);
+    assert.deepEqual(coefficientTurns(Float64Array.of(0, 1, 0, 1)), [1, 2]);
+    // a wiggle of 0.04 on the way up is no turn; a level top is reported where it starts
+    assert.deepEqual(coefficientTurns(Float64Array.of(0, 1, 0.96, 2, 2, 1)), [3]);
+    // level, then a spike: one turn, at its top
+    assert.deepEqual(coefficientTurns(Float64Array.of(0, 0.01, 0, 1, 0, 0)), [3]);
+    assert.deepEqual(coefficientTurns(Float64Array.of(0, 0.04, 0, 0.04, 0)), []);
+});
+
+test('extremesBy turns charges the narrow box\'s spike inside one bend; sides does not (regression)', () => {
+    // Found by a local search over supports: with the spike's up and down in one bend of three differences, level
+    // pieces on both sides, 'sides' sees no extremum, so the support undercuts the search's own fit by 45%.
+    const { x, y } = simulate('box', 500, 0.25, 1);
+    const region = bootstrapBand(x, y, { alpha: 0.9, weights: 'matched', seed: 1, B: 500, criterion: 'scale',
+        scale: 0.08 });
+    const G = region.grid.length;
+    const a = 1e-3;
+    const flat = 0.15;
+    const spec = { ...regionSpec(region, { ambition: a, flat, epsilon: 0.1 }),
+        ...shapedLambdas({ ambition: a, flat, G }) };
+    assert.equal(spec.nseg, 40);
+    const steps = new Uint8Array(42);
+    steps.fill(1, 20, 22);
+    const bends = new Uint8Array(41);
+    bends.fill(1, 19, 22);
+    const refit = extremesBy => fitShaped({ ...spec, shape: { extremesBy } },
+        { startSupport: [steps, bends], prunePasses: 0, shapePasses: 0 });
+    const sides = refit('sides');
+    const turns = refit('turns');
+    const height = Math.max(...sides.g) - sides.g[0];
+    assert.ok(height > 0.3, `the spike is there: ${height}`);
+    assert.equal(sides.bends.length, 1);
+    assert.equal(sides.extremes, 0);
+    assert.equal(turns.extremes, 1);
+    // the same fit (the refit does not depend on the extremum cost), one extremum cost (2 plain bends) apart
+    assert.ok(Math.abs(turns.l0 - sides.l0 - 2 * spec.lambda2) < 1e-9 * turns.l0, `${turns.l0} ${sides.l0}`);
+    assert.throws(() => fitShaped({ ...spec, shape: { extremesBy: 'bends' } }), RangeError);
+});
+
+test('supportMoves: steps moved, slid, joined and carried to the ends; bends follow the steps', () => {
+    // steps u[2..3] and u[6], with a bend at each of their ends
+    const steps = Uint8Array.of(0, 0, 1, 1, 0, 0, 1, 0);
+    const bends = Uint8Array.of(0, 1, 0, 1, 0, 1, 1);
+    const moves = supportMoves(steps, bends).map(m => `${m.steps.join('')} ${m.bends.join('')}`);
+    assert.equal(new Set(moves).size, moves.length);
+    assert.ok(!moves.includes(`${steps.join('')} ${bends.join('')}`));
+    for (const move of [
+        '00010010 0011011', // the first step narrowed from the left
+        '01100010 1110011', // slid left, keeping the kink it had at its old end
+        '00111110 0100001', // the two joined as one straight slope
+        '11110010 0001011', // the first carried on to the start of the range
+        '00110011 0101010', // the last carried on to the end
+    ])
+        assert.ok(moves.includes(move), move);
+    // consistent: a bend wherever exactly one of the two first differences is free, none where neither is
+    for (const m of supportMoves(steps, bends)) {
+        for (let k = 0; k < m.bends.length; k++) {
+            if (m.steps[k] !== m.steps[k + 1])
+                assert.equal(m.bends[k], 1);
+            else if (m.steps[k] === 0)
+                assert.equal(m.bends[k], 0);
+        }
+    }
+});
+
+test('localMoves finds the lower objectives the reweighting misses (regression: Step and the line)', () => {
+    const at = (signal, logRatio) => {
+        const { x, y } = simulate(signal, 500, 0.25, 1);
+        const region = bootstrapBand(x, y, { alpha: 0.9, weights: 'matched', seed: 1, B: 500, criterion: 'scale',
+            scale: 0.08 });
+        const a = 0.1 * 10 ** logRatio;
+        const flat = 0.15;
+        const spec = { ...regionSpec(region, { ambition: a, flat, epsilon: 0.1 }),
+            ...shapedLambdas({ ambition: a, flat, G: region.grid.length }) };
+        return { found: fitShaped(spec), local: fitShaped(spec, { localMoves: true }) };
+    };
+    // Step at a/ε = 0.1: the reweighting spreads the second step over three differences and adds an extremum
+    const step = at('step', -1);
+    assert.equal(step.found.localMoves, 0);
+    assert.equal(step.found.bends.length, 4);
+    assert.equal(step.local.bends.length, 2);
+    assert.equal(step.local.extremes, 0);
+    assert.ok(step.local.l0 < 0.55 * step.found.l0, `${step.local.l0} ${step.found.l0}`);
+    assert.ok(step.local.localMoves > 0 && step.local.localTried >= step.local.localMoves);
+    assert.ok(step.local.maxRatio <= 1 + LEAVE_TOL);
+    // the line at the app's a/ε = 0.01: a bend and a level end, where the line itself scores lower
+    const line = at('line', -2);
+    assert.equal(line.found.bends.length, 1);
+    assert.equal(line.local.bends.length, 0);
+    assert.ok(line.local.l0 < line.found.l0);
 });

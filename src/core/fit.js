@@ -64,6 +64,8 @@ const SUPPORT_STABLE = 3; // adaptive ridge stops after this many reweightings w
 const MAX_SIGN_REFITS = 20; // shape search: refits of one support while differences still break their sign
 const MAX_SHAPE_PASSES = 6; // shape search: accepted removals of extremes or inflections, at most
 const SHAPE_GAIN = 1e-9; // shape search: a candidate must lower the objective by this much, relative
+const MAX_LOCAL_PASSES = 30; // local moves (fitShaped's localMoves): accepted moves, at most
+const LOCAL_GAIN = 1e-9; // local moves: a move must lower the objective by this much, relative
 const SPARSE_TOP_FACTOR = 10; // sparse ambition: top of the range, relative to where the polynomial is optimal
 const SPARSE_MIN_TOP = 1e-12; // sparse ambition: top when the polynomial matches the center (S_poly = 0)
 const SPARSE_DELTA = 1e-4; // adaptive ridge: a step smaller than this (units of median h) counts as zero
@@ -93,6 +95,12 @@ export const SHAPE_DEFAULTS = Object.freeze({
     // with R measured in the center's range (Infinity: not limited). Between the sine's tops (0.04–0.05) and the
     // narrow box's forced spike (0.3 and up, PLAN §1.4b).
     roundingLimit: 0.2,
+    // how extremes are charged: 'sides' (a bend whose two sides slope in opposite directions, once per bend) or
+    // 'turns' (every turn of the coefficients, coefficientTurns, wherever the bends' ends are). 'sides' charges
+    // nothing for a turn inside a wide bend (the narrow box's spike in a bend of three differences; HeaviSine as one
+    // bend with four extremes), which a search that reaches lower objectives uses more and more. 'turns' is a
+    // prototype, not the app's setting.
+    extremesBy: 'sides',
 });
 
 /**
@@ -1120,7 +1128,8 @@ function countModel(orders) {
  * a difference found on the wrong side gets the pinning weight, and stays in that active set; the reweighting adds
  * to the set as it goes, and the refit repeats until no new difference violates its sign. Without signs nothing
  * changes. The result's objective is the L0 objective of the final refit. opts.startSupport skips the reweighting
- * and refits that support (fitShaped's second start, from the plain count's support).
+ * and refits that support (fitShaped's second start, from the plain count's support); opts.startFit is the fit
+ * without ambition, when the caller has it.
  */
 function adaptiveRidge(spec, opts, orders, model) {
     const start = performance.now();
@@ -1158,8 +1167,9 @@ function adaptiveRidge(spec, opts, orders, model) {
         return out;
     };
     let active = newActive();
-    let fit = fitIterated({ ...base, lambda1: 0, lambda2: 0 });
-    let iterations = fit.iterations;
+    // the fit without ambition: every start's first fit, so a caller refitting many supports passes it (startFit)
+    let fit = opts.startFit ?? fitIterated({ ...base, lambda1: 0, lambda2: 0 });
+    let iterations = opts.startFit ? 0 : fit.iterations;
     let support = supportOf(fit.beta);
     let stable = 0;
     let reweights = 0;
@@ -1314,13 +1324,21 @@ function signViolations(scaled, signs, active, nseg) {
  *     lambda2 ≥ 0: cost of one free second difference of a plain bend; lambda1 ≥ 0: cost of one free first
  *     difference (a step), not both 0 (shapedLambdas); w1, w2 ignored;
  *     shape: the costs (SHAPE_DEFAULTS), toFlat in (0, 1], extremum and inflection ≥ 0, length ≥ 0, roundingLimit
- *     > 0 (Infinity: not limited)
- * @param {{maxReweights?: number, prunePasses?: number, shapePasses?: number, screenCache?: Map}} [opts]
+ *     > 0 (Infinity: not limited), extremesBy 'sides' or 'turns' (how extremes are charged, SHAPE_DEFAULTS)
+ * @param {{maxReweights?: number, prunePasses?: number, shapePasses?: number, screenCache?: Map,
+ *     startSupport?: Uint8Array[], localMoves?: boolean}} [opts]
  *     shapePasses: accepted removals at most (MAX_SHAPE_PASSES; 0 skips the shape search); screenCache: the
- *     screen's results by candidate, to share between fits of the same spec at other ambitions
- * @returns {ReturnType<typeof fitSparse> & {bends: Bend[], extremes: number, inflections: number,
- *     shapeTried: number, shapeAccepted: number, countStart: boolean}}  shapeTried: candidates searched (past the
- *     screen); shapeAccepted: kept; countStart: the start from the plain count's support won (a share toward flat)
+ *     screen's results by candidate, to share between fits of the same spec at other ambitions; startSupport: the
+ *     free differences by penalized order (a result's support) to refit in place of the reweighting, so that with
+ *     prunePasses and shapePasses 0 the result is that support's fit and objective (for tests and search studies);
+ *     localMoves (default false, a prototype): after the search, a local search over supports one move away
+ *     (supportMoves) by exact refits, O(runs) refits per accepted move, about 4 times the time at the median
+ *     and more for large n; only with steps and bends both (0 < θ < 1)
+ * @returns {ReturnType<typeof fitSparse> & {bends: Bend[], extremes: number, inflections: number, l0: number,
+ *     shapeTried: number, shapeAccepted: number, countStart: boolean, localMoves: number, localTried: number}}
+ *     shapeTried: candidates searched (past the screen); shapeAccepted: kept; countStart: the start from the plain
+ *     count's support won (a share toward flat); localMoves: local moves accepted; localTried: supports refit for
+ *     them
  */
 export function fitShaped(spec, opts = {}) {
     const lambda1 = spec.lambda1 ?? 0;
@@ -1470,6 +1488,44 @@ export function fitShaped(spec, opts = {}) {
                 break;
         }
     }
+    let localMoves = 0;
+    let localTried = 0;
+    if (opts.localMoves && stepAt >= 0 && bendAt >= 0) {
+        // Local moves: the reweighting settles on supports its own objective scores worse than a neighbor's, and
+        // backward elimination only drops whole joins. Refit every support one move away (supportMoves), take the
+        // one that lowers the objective most, and repeat: best improvement, so the result does not depend on the
+        // order of the moves. The refits carry no sign constraints; pruning and the shape search then run again
+        // from where the moves end. Still a local optimum.
+        const center = fitIterated({ ...spec, w1: undefined, w2: undefined, lambda1: 0, lambda2: 0 });
+        const refitAt = support => adaptiveRidge({ ...spec, lambda1, lambda2: lambda }, { ...opts, signs: null,
+            startSupport: support, startFit: center, prunePasses: 0 }, orders, model);
+        let best = fit;
+        for (let pass = 0; pass < MAX_LOCAL_PASSES; pass++) {
+            let top = null;
+            for (const move of supportMoves(best.support[stepAt], best.support[bendAt])) {
+                const support = [];
+                support[stepAt] = move.steps;
+                support[bendAt] = move.bends;
+                localTried++;
+                const f = refitAt(support);
+                if (f.l0 < (top ?? best).l0 - LOCAL_GAIN * Math.abs(best.l0))
+                    top = f;
+            }
+            if (!top)
+                break;
+            best = top;
+            localMoves++;
+        }
+        if (localMoves > 0) {
+            const after = fitShaped(spec, { ...opts, localMoves: false, startSupport: best.support });
+            tried += after.shapeTried;
+            accepted += after.shapeAccepted;
+            if (after.l0 < best.l0)
+                best = after;
+            // the reweighting's record stays the first search's
+            fit = { ...best, reweights: fit.reweights, settled: fit.settled };
+        }
+    }
     const scaled = fit.beta.map(v => v / s);
     const bends = bendShapes(scaled, differences(scaled, 2), null, shape, bendsOf(fit));
     const step = (spec.xr - spec.xl) / spec.nseg;
@@ -1477,10 +1533,96 @@ export function fitShaped(spec, opts = {}) {
     for (const b of bends)
         b.x = spec.xl + ((b.from + b.to + 2) / 2 - (deg - 1) / 2) * step;
     return {
-        ...fit, bends, shapeTried: tried, shapeAccepted: accepted, countStart, ms: performance.now() - start,
-        extremes: bends.reduce((a, b) => a + (b.extremum ? 1 : 0), 0),
+        ...fit, bends, shapeTried: tried, shapeAccepted: accepted, countStart, localMoves, localTried,
+        ms: performance.now() - start,
+        extremes: bends.reduce((a, b) => a + b.extrema, 0),
         inflections: bends.reduce((a, b) => a + b.inflections, 0),
     };
+}
+
+/**
+ * The supports one move away from a support with steps and bends (fitShaped's localMoves). On the runs of free
+ * first differences (steps, and the slopes between flat pieces): an end moved in or out by one, the run slid by
+ * one, two neighbors joined (keeping their bends, without the bends between them, or as one straight slope), and
+ * the first or last run carried on straight to its end of the range. On the bends inside a slope: an end
+ * difference dropped. After a move of the steps the bends are made consistent with them: second difference k is
+ * u[k + 1] − u[k], so it is free where exactly one of u[k], u[k + 1] is, pinned where neither is, and as before
+ * where both are.
+ *
+ * @param {Uint8Array} steps  free first differences
+ * @param {Uint8Array} bends  free second differences (one fewer)
+ * @returns {{steps: Uint8Array, bends: Uint8Array}[]}  distinct
+ */
+export function supportMoves(steps, bends) {
+    const n = steps.length;
+    const out = new Map();
+    const bendsFor = (st, keep) => {
+        const b = new Uint8Array(n - 1);
+        for (let k = 0; k < n - 1; k++) {
+            if (st[k] !== st[k + 1])
+                b[k] = 1;
+            else if (st[k] === 1)
+                b[k] = keep[k];
+        }
+        return b;
+    };
+    const add = (st, b) => {
+        const key = `${st.join('')}|${b.join('')}`;
+        if (!out.has(key))
+            out.set(key, { steps: st, bends: b });
+    };
+    // the steps with [from, to) set to value, and the bends that follow, keeping `keep` inside slopes
+    const withSteps = (edits, keep = bends) => {
+        const st = Uint8Array.from(steps);
+        for (const [from, to, value] of edits)
+            st.fill(value, from, to);
+        add(st, bendsFor(st, keep));
+    };
+    const without = (from, to) => {
+        const keep = Uint8Array.from(bends);
+        keep.fill(0, from, to);
+        return keep;
+    };
+    const runs = supportRuns(steps);
+    runs.forEach(({ from: a, to: b }, i) => {
+        if (b > a) {
+            withSteps([[a, a + 1, 0]]);
+            withSteps([[b, b + 1, 0]]);
+        }
+        if (a > 0 && !steps[a - 1]) {
+            withSteps([[a - 1, a, 1]]);
+            withSteps([[a - 1, a, 1], [b, b + 1, 0]]);
+        }
+        if (b < n - 1 && !steps[b + 1]) {
+            withSteps([[b + 1, b + 2, 1]]);
+            withSteps([[b + 1, b + 2, 1], [a, a + 1, 0]]);
+        }
+        if (i + 1 < runs.length) {
+            const { from: c, to: d } = runs[i + 1];
+            const join = [[b + 1, c, 1]];
+            withSteps(join);
+            withSteps(join, without(b, c));
+            withSteps(join, without(a, d));
+        }
+    });
+    if (runs.length > 0) {
+        const first = runs[0].from;
+        if (first > 0)
+            withSteps([[0, first, 1]], without(0, first));
+        const last = runs[runs.length - 1].to;
+        if (last < n - 1)
+            withSteps([[last + 1, n, 1]], without(last, n - 1));
+    }
+    for (const { from, to } of supportRuns(bends)) {
+        for (const k of new Set([from, to])) {
+            if (steps[k] === 1 && steps[k + 1] === 1) {
+                const b = Uint8Array.from(bends);
+                b[k] = 0;
+                add(Uint8Array.from(steps), b);
+            }
+        }
+    }
+    return [...out.values()];
 }
 
 /**
@@ -1582,9 +1724,9 @@ function signSegments(sign) {
 function shapeOptions(shape = {}) {
     const o = { ...SHAPE_DEFAULTS, ...shape };
     if (!(o.toFlat > 0 && o.toFlat <= 1) || !(o.extremum >= 0) || !(o.inflection >= 0) || !(o.length >= 0)
-        || !(o.roundingLimit > 0))
-        throw new RangeError('fitShaped: toFlat in (0, 1], extremum, inflection and length ≥ 0, roundingLimit > 0 '
-            + 'required');
+        || !(o.roundingLimit > 0) || !['sides', 'turns'].includes(o.extremesBy))
+        throw new RangeError('fitShaped: toFlat in (0, 1], extremum, inflection and length ≥ 0, roundingLimit > 0, '
+            + 'extremesBy \'sides\' or \'turns\' required');
     return o;
 }
 
@@ -1597,7 +1739,8 @@ function shapeOptions(shape = {}) {
  * @property {number} after    on its right
  * @property {boolean} extremum  the straight pieces on its two sides slope in opposite directions (the last
  *     piece that was not level, before a level one); a piece is level when it rises less than LEVEL_RISE median
- *     half-widths over its length
+ *     half-widths over its length. With shape.extremesBy 'turns': it holds a turn of the coefficients
+ * @property {number} extrema  the extremes charged to it: 0 or 1, or with 'turns' the turns it holds
  * @property {number} inflections  changes of the sign of the second differences at its differences
  * @property {number} cost
  * @property {number} [x]      its middle (fitShaped's result)
@@ -1613,6 +1756,17 @@ function bendShapes(scaled, t, delta, shape, mask) {
     const m = mask ?? Uint8Array.from(t, v => (Math.abs(v) > delta ? 1 : 0));
     const u = differences(scaled, 1);
     const runs = supportRuns(m);
+    // 'turns': each turn of the coefficients is charged to the bend that holds it (second difference r is centered
+    // on coefficient r + 1), or, on a level piece, to the bend that completes it (the last bend, after them all)
+    const turnsIn = shape.extremesBy === 'turns' ? new Int32Array(runs.length) : null;
+    if (turnsIn && runs.length > 0) {
+        for (const e of coefficientTurns(scaled)) {
+            let k = runs.findIndex(run => run.to >= e - 1);
+            if (k < 0)
+                k = runs.length - 1;
+            turnsIn[k]++;
+        }
+    }
     // A straight piece is level when it rises less than LEVEL_RISE over its whole length: a slight tilt the region
     // allows (5e-4 median half-widths per segment after a bend that levels off) is no extremum.
     const level = (slope, segments) => Math.abs(slope) * Math.max(segments, 1) < LEVEL_RISE;
@@ -1641,11 +1795,55 @@ function bendShapes(scaled, t, delta, shape, mask) {
         }
         const steep = Math.max(Math.abs(before), Math.abs(after));
         const rho = steep > 0 ? Math.min(Math.abs(before), Math.abs(after)) / steep : 1;
+        const extrema = turnsIn ? turnsIn[k] : (extremum ? 1 : 0);
         const cost = (to - from + 1) * (shape.toFlat + (1 - shape.toFlat) * rho)
-            + (extremum ? shape.extremum : 0) + shape.inflection * inflections;
-        bends.push({ from, to, before, after, extremum, inflections, cost });
+            + shape.extremum * extrema + shape.inflection * inflections;
+        bends.push({ from, to, before, after, extremum: extrema > 0, extrema, inflections, cost });
     });
     return bends;
+}
+
+/**
+ * The turns of the coefficients β' (units of the median half-width): the indices of its local maxima and minima
+ * that the sequence leaves by more than LEVEL_RISE on both sides, so a wiggle smaller than that is no turn (the
+ * same allowance as a level piece's). A spline's slope changes sign no more often than its coefficients'
+ * differences do (variation diminishing), so these bound the fit's own extremes, whatever its bends.
+ *
+ * @param {Float64Array} scaled
+ * @returns {number[]}  ascending; a level top or bottom is reported where it starts
+ */
+export function coefficientTurns(scaled) {
+    const turns = [];
+    let dir = 0; // of the current stretch: +1 rising, −1 falling, 0 not yet known
+    let at = 0; // index of the current stretch's extreme so far
+    let lo = 0; // before a direction is known: indices of the least and greatest so far
+    let hi = 0;
+    for (let i = 1; i < scaled.length; i++) {
+        const v = scaled[i];
+        if (dir === 0) {
+            if (v < scaled[lo])
+                lo = i;
+            if (v > scaled[hi])
+                hi = i;
+            if (v - scaled[lo] > LEVEL_RISE) {
+                dir = 1;
+                at = i;
+            }
+            else if (scaled[hi] - v > LEVEL_RISE) {
+                dir = -1;
+                at = i;
+            }
+        }
+        else if ((v - scaled[at]) * dir > 0) {
+            at = i;
+        }
+        else if ((scaled[at] - v) * dir > LEVEL_RISE) {
+            turns.push(at);
+            dir = -dir;
+            at = i;
+        }
+    }
+    return turns;
 }
 
 /** Each bend's cost spread evenly over its differences (1 outside the bends), for the reweighting. */

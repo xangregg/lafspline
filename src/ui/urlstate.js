@@ -144,6 +144,8 @@ const FIELDS = {
     bendLength: num(...BEND_LENGTH_RANGE),
     extremumCost: num(...SHAPE_COST_RANGE),
     inflectionCost: num(...SHAPE_COST_RANGE),
+    localMoves: bool,
+    extremeTurns: bool,
     q: num(...POWER_RANGE),
     logKappa: num(...LOG_KAPPA_RANGE),
     epsilon: num(...EPSILON_RANGE),

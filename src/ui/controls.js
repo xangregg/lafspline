@@ -239,6 +239,14 @@ const TIPS = {
         + 'does so instead of peaking and falling back. 0: extremes cost nothing extra.',
     inflectionCost: 'Extra cost of each change of bending direction (an inflection), in plain bends: discourages '
         + 'wiggles even where the fit keeps rising. The fit tries stretches kept bending one way, as for extremes.',
+    localMoves: 'A prototype. The usual search often stops at steps and bends that its own cost scores worse than '
+        + 'a nearby arrangement (a step spread over several segments, a level stretch inside a slope). With this on, '
+        + 'the fit then tries every arrangement one move away by an exact refit and keeps the best, until none is '
+        + 'better. About 2.5 times slower, more for thousands of observations. Needs a share toward flat above 0% '
+        + 'and below 100%. a* still comes from the usual search.',
+    extremeTurns: 'A prototype. Usually an extremum is charged once per bend whose two sides slope in opposite '
+        + 'directions, so a turn inside one wide bend (a narrow spike, or a wave fitted as a single bend) is free. '
+        + 'With this on, every turn of the fit is charged, wherever its bends end.',
     ratio: 'The ambition a over ε, the weight on the distance from the region\'s center: inside the region these '
         + 'two are the whole trade-off, and both are unitless, so a/ε means the same on any data set. With a '
         + 'count of bends or steps, a plain bend is kept only if it lowers the mean squared distance from the '
@@ -746,6 +754,13 @@ export function createControls(container, state, onChange, examples = [], local 
         field('per extremum', numberInput('extremumCost', costAttrs), TIPS.extremumCost),
         field('per inflection', numberInput('inflectionCost', costAttrs), TIPS.inflectionCost),
     ]);
+    const prototype = (key, labelText) => {
+        const input = el('input', { type: 'checkbox', checked: state[key] });
+        input.addEventListener('change', () => onChange({ [key]: input.checked }));
+        return { input, field: check(input, labelText, TIPS[key]) };
+    };
+    const localMoves = prototype('localMoves', 'local search (prototype)');
+    const extremeTurns = prototype('extremeTurns', 'extremes by turns (prototype)');
     const logKappa = numberInput('logKappa', { min: LOG_KAPPA_RANGE[0], max: LOG_KAPPA_RANGE[1], step: 0.5 });
     const epsilon = epsilonInput(state.epsilon, later);
     // anchors: typed as text, applied once the whole list parses; an empty box clears them
@@ -777,6 +792,8 @@ export function createControls(container, state, onChange, examples = [], local 
         field('ambition measured as', ambitionFrom, TIPS.ambitionFrom),
         bendLengthField,
         shapeCosts,
+        extremeTurns.field,
+        localMoves.field,
         el('div', { class: 'row' }, [field('log₁₀ κ', logKappa, TIPS.kappa),
             field('ε', epsilon, TIPS.epsilon)]),
     ]);
@@ -930,6 +947,10 @@ export function createControls(container, state, onChange, examples = [], local 
         powerField.hidden = st.penalty !== 'power';
         bendLengthField.hidden = st.penalty !== 'shaped';
         shapeCosts.hidden = st.penalty !== 'shaped';
+        localMoves.field.hidden = st.penalty !== 'shaped';
+        extremeTurns.field.hidden = st.penalty !== 'shaped';
+        localMoves.input.checked = st.localMoves;
+        extremeTurns.input.checked = st.extremeTurns;
     }
 
     return { sync };

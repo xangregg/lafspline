@@ -9,7 +9,7 @@ const DEFAULTS = {
     xCol: null, yCol: null, region: 'band', family: 'blocks', anShare: 0.05, calibrate: true, tau: 3, boxes: 'tightest',
     alpha: 0.95, covariance: 'bayes', bootWeights: 'matched', lambdaMode: 'gcv', logLambda: 0, undersmooth: 1 / 16,
     nseg: null, diff: 2, penalty: 'quadratic', ambitionFrom: 'ratio', logRatio: -2, ambition: 0, flat: 0,
-    bendLength: 0.05, extremumCost: 2, inflectionCost: 1, logKappa: 4, epsilon: 0.1, showData: true, showCenter: true,
+    bendLength: 0.05, extremumCost: 2, inflectionCost: 1, localMoves: false, extremeTurns: false, logKappa: 4, epsilon: 0.1, showData: true, showCenter: true,
     showBand: true, showFit: true,
     featureScale: 0.1, view: 'single', anchors: [], lower: null, upper: null,
     panes: ['example:nile-flow', 'sine', 'box', 'step', 'example:ozone-annual', 'ramp'],
@@ -71,6 +71,14 @@ test('rounded bends round-trip; a bend length or cost out of range is rejected',
     assert.deepEqual((await hashToState(hash, DEFAULTS)).state, st);
     assert.deepEqual((await hashToState('#bendLength=0.5&extremumCost=-1', DEFAULTS)).rejected,
         ['bendLength', 'extremumCost']);
+});
+
+test('the shaped bends\' prototypes round-trip, and stay out of a link when off', async () => {
+    const st = { ...DEFAULTS, localMoves: true, extremeTurns: true };
+    const { hash } = await stateToHash(st, DEFAULTS);
+    assert.equal(hash, '#localMoves=1&extremeTurns=1');
+    assert.deepEqual((await hashToState(hash, DEFAULTS)).state, st);
+    assert.equal((await stateToHash(DEFAULTS, DEFAULTS)).hash, '');
 });
 
 test('a given λ and no undersmoothing round-trip; auto segments are not written', async () => {

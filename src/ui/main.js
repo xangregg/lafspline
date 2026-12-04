@@ -128,6 +128,9 @@ const state = {
     bendLength: SHAPE_DEFAULTS.length, // shaped bends: fraction of the x range (fit.js fitShaped)
     extremumCost: SHAPE_DEFAULTS.extremum, // shaped bends: extra cost of an extremum, in plain bends
     inflectionCost: SHAPE_DEFAULTS.inflection, // and of an inflection
+    // two prototypes for shaped bends (fit.js fitShaped), off in the app's defaults:
+    localMoves: false, // a local search over the steps and bends after the usual search (opts.localMoves)
+    extremeTurns: false, // extremes charged at every turn of the fit, not once per bend (shape.extremesBy 'turns')
     logKappa: 4, // log₁₀ κ
     epsilon: 0.1, // pull toward the region's center (the core's default is 0.01: fit.js DEFAULT_EPSILON)
     anchors: [], // phase 2: [x, y] points the fit passes through exactly, or [x, y, slope] (core/anchors.js)
@@ -400,7 +403,7 @@ function computeBand(st, data) {
 function starKey(st, data) {
     let shape = [st.flat];
     if (st.penalty === 'shaped')
-        shape = [st.bendLength, st.extremumCost, st.inflectionCost, st.flat];
+        shape = [st.bendLength, st.extremumCost, st.inflectionCost, st.extremeTurns, st.flat];
     else if (st.penalty === 'power')
         shape = [st.q, st.flat];
     return [regionKey(st, data), st.penalty, ...shape, st.logKappa, st.epsilon, constraintKey(st)].join('|');
@@ -451,8 +454,9 @@ function phase2Options(st) {
     const shaped = st.penalty === 'shaped';
     const power = st.penalty === 'power';
     return { flat: st.flat, kappa: 10 ** st.logKappa, epsilon: st.epsilon,
-        shape: shaped ? { length: st.bendLength, extremum: st.extremumCost, inflection: st.inflectionCost }
-            : undefined,
+        shape: shaped ? { length: st.bendLength, extremum: st.extremumCost, inflection: st.inflectionCost,
+            extremesBy: st.extremeTurns ? 'turns' : 'sides' } : undefined,
+        localMoves: shaped && st.localMoves,
         q: power ? st.q : undefined, anchors: makeAnchors(st.anchors) };
 }
 
@@ -490,7 +494,8 @@ function computeFit(st, region, star) {
         fit = fitPower({ ...spec, ...powerLambdas({ ambition: a, q: opts.q, flat: opts.flat, G,
             nseg: spec.nseg }) });
     else if (shaped)
-        fit = fitShaped({ ...spec, ...shapedLambdas({ ambition: a, flat: opts.flat, G }) });
+        fit = fitShaped({ ...spec, ...shapedLambdas({ ambition: a, flat: opts.flat, G }) },
+            { localMoves: opts.localMoves });
     else if (sparse)
         fit = fitSparse({ ...spec, ...sparseLambdas({ ambition: a, flat: opts.flat, G }) });
     else
@@ -763,9 +768,18 @@ function addShapeRows(add, fit, st) {
         + `difference${widest === 1 ? '' : 's'} of the coefficients`);
     const each = cost => (cost > 0 ? `each costs ${fmt(cost)} plain bend${cost === 1 ? '' : 's'} more`
         : 'no extra cost');
-    add('extremes', fmtInt(fit.extremes), `bends whose two sides slope in opposite directions (a straight piece that `
-        + `rises less than 5% of the median half-width counts as level); ${each(st.extremumCost)}`,
-    'Local maxima and minima of the fit, counted at its bends.');
+    if (st.extremeTurns) {
+        add('extremes', fmtInt(fit.extremes), `turns of the fit's coefficients, wherever its bends end (a wiggle `
+            + `smaller than 5% of the median half-width is no turn); at least as many as the fit itself has; `
+            + `${each(st.extremumCost)}. A prototype: Advanced, extremes by turns`,
+        'Local maxima and minima of the fit, counted at every turn.');
+    }
+    else {
+        add('extremes', fmtInt(fit.extremes), `bends whose two sides slope in opposite directions (a straight piece `
+            + `that rises less than 5% of the median half-width counts as level); a turn inside one wide bend is not `
+            + `counted; ${each(st.extremumCost)}`,
+        'Local maxima and minima of the fit, counted at its bends.');
+    }
     add('inflections', fmtInt(fit.inflections), `changes of the sign of the second differences of the coefficients; `
         + each(st.inflectionCost), 'Places where the fit changes from bending one way to the other.');
     if (st.extremumCost > 0 || st.inflectionCost > 0) {
@@ -773,6 +787,16 @@ function addShapeRows(add, fit, st) {
             + 'monotone or bending one way, searched (the others were ruled out: the region forces their extremes '
             + 'or inflections) and kept because the whole cost fell; greedy, a local optimum',
         'How often removing an extremum or an inflection paid.');
+    }
+    if (st.localMoves) {
+        const applies = st.flat > 0 && st.flat < 1;
+        add('local moves', applies ? `${fmtInt(fit.localMoves)} kept of ${fmtInt(fit.localTried)}` : 'not used',
+            applies ? 'after the usual search, the steps and bends were moved one at a time (an end in or out, a '
+                + 'step slid, two slopes joined, a slope carried to an end of the range), each tried by an exact '
+                + 'refit, and the move that lowered the cost most was kept, until none did; still a local optimum. '
+                + 'a* is from the usual search. A prototype: Advanced, local search'
+                : 'the local search needs a share toward flat above 0% and below 100%',
+            'How many moves of the steps and bends lowered the cost.');
     }
 }
 
