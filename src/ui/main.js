@@ -37,6 +37,7 @@ import { stateToHash, hashToState, AN_MAX_SEGMENTS, MAX_N, PANE_COUNTS, FEATURE_
     BOOT_REGIONS } from './urlstate.js';
 import { fmtExp, sentence } from './format.js';
 import { createMainChart, drawLegend } from './chart.js';
+import { createTargets } from './targets.js';
 import { cellEdges } from './layout.js';
 import { onThemeChange } from './theme.js';
 import { toCsv, fitTables } from './export.js';
@@ -1360,6 +1361,8 @@ async function startup() {
     const status = d3.select('#status');
     const readouts = document.getElementById('readouts');
     const chart = createMainChart(document.getElementById('main-chart'), { interactive: true });
+    const targets = createTargets(document.getElementById('targets-panel'), chart,
+        { editable: LOCAL_HOSTS.has(location.hostname), appUrl: location.origin + location.pathname });
     const mainChartEl = document.getElementById('main-chart');
     const galleryEl = document.getElementById('gallery');
     const regionCache = new Map();
@@ -1469,6 +1472,29 @@ async function startup() {
                 : checkBand(region, region.grid.map(data.fAt));
         }
         return { data, result, phase2, truthCheck };
+    }
+
+    /**
+     * What the targets panel scores (targets.js): the data set's id (bundled examples and signals; null for pasted
+     * and local data, which have no target file), and the band and the fit on its grid, or the reason there is
+     * nothing to score. A target's features are read on a band's grid, so Aₙ has no score.
+     */
+    function targetContext(view) {
+        const source = state.source;
+        const id = source.startsWith(EXAMPLE_PREFIX) ? source.slice(EXAMPLE_PREFIX.length)
+            : SIGNALS[source] ? source : null;
+        const region = view.result.region;
+        let reason = null;
+        if (!region)
+            reason = `no region (${view.result.error})`;
+        else if (region.kind === 'An')
+            reason = 'targets are read on a band\'s grid, and the region is Aₙ';
+        else if (!view.phase2)
+            reason = `no fit (${view.fitError})`;
+        if (reason)
+            return { id, source, region: null, fit: null, reason };
+        const { fit } = view.phase2;
+        return { id, source, region, fit: { g: fit.g, bendAt: fit.bends?.map(b => b.x) }, reason };
     }
 
     /** The chart model and Aₙ boxes for a computed view, with the display settings' hidden layers. */
@@ -1594,6 +1620,7 @@ async function startup() {
         showView();
         if (state.view === 'gallery') {
             current = null;
+            targets.show(null);
             updateGallery();
             return;
         }
@@ -1602,12 +1629,14 @@ async function startup() {
         const { data } = view;
         if (data.pending) {
             status.classed('error', false).text(`Loading ${data.label}…`);
+            targets.show(null);
             controls.sync(state, { columns: data.columns });
             ensureText(data.id).then(update);
             return;
         }
         if (data.error) {
             status.classed('error', true).text(data.error);
+            targets.show(null);
             controls.sync(state, { columns: data.columns });
             d3.select(readouts).selectAll('*').remove();
             return;
@@ -1630,6 +1659,7 @@ async function startup() {
                 : null,
         });
         draw();
+        targets.show(targetContext(view));
         renderReadouts(readouts, data, result, truthCheck, phase2, state, view.fitError);
         const note = linkNote ? ` ${linkNote}` : '';
         if (result.error) {

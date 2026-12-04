@@ -1189,3 +1189,147 @@ h2 .info {
 .resize-grip.dragging::after {
     background: var(--muted);
 }
+
+/* --- targets: a data set's target under the chart, its marks on the chart and its editor (src/ui/targets.js) */
+#targets-panel {
+    margin-top: 0.6rem;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    font-size: 0.85rem;
+}
+
+body.gallery #targets-panel {
+    display: none;
+}
+
+.target-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.8rem;
+}
+
+.target-score {
+    margin: 0;
+    flex: 1;
+}
+
+.target-violations {
+    margin: 0.3rem 0 0;
+    padding-left: 1.2rem;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.target-violations:empty {
+    display: none;
+}
+
+/* the rows are wider than a narrow chart column: they scroll here, not the page */
+.target-editor {
+    overflow-x: auto;
+}
+
+.target-editor table {
+    border-collapse: collapse;
+    margin-top: 0.5rem;
+}
+
+.target-editor th {
+    text-align: left;
+    font-weight: normal;
+    color: var(--ink-2);
+    padding: 0 0.4rem 0.2rem 0;
+}
+
+.target-editor td {
+    padding: 0.1rem 0.4rem 0.1rem 0;
+    white-space: nowrap;
+}
+
+.target-editor tr.selected td {
+    background: var(--highlight);
+}
+
+.target-editor input[type=number] {
+    width: 5rem;
+}
+
+.target-editor select {
+    width: 7rem;
+}
+
+.target-editor td.target-extra input[type=number] {
+    width: 4rem;
+}
+
+.target-editor td.target-penalty {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.target-penalty.violated {
+    color: var(--violation);
+}
+
+.target-hint,
+.target-message {
+    margin: 0.4rem 0 0;
+    color: var(--ink-2);
+}
+
+.target-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+}
+
+.target-note {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 12rem;
+}
+
+.target-note input {
+    flex: 1;
+    font: inherit;
+    padding: 0.2rem 0.3rem;
+}
+
+.target-bar {
+    fill: var(--series-7);
+    opacity: 0.45;
+    cursor: pointer;
+}
+
+.target-bar.violated {
+    fill: var(--violation);
+}
+
+.target-bar.selected {
+    opacity: 1;
+}
+
+.target-span {
+    fill: var(--series-7);
+    opacity: 0.10;
+    pointer-events: none;
+}
+
+.target-knob {
+    fill: var(--surface);
+    stroke: var(--series-7);
+    stroke-width: 2;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.target-knob.lo,
+.target-knob.hi {
+    cursor: ns-resize;
+}

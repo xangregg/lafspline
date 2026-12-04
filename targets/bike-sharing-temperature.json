@@ -1,0 +1,13 @@
+{
+    "id": "bike-sharing-temperature",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Abike-sharing-temperature",
+    "draftedFrom": "the fit at the app's defaults: 2·0·1·1 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": 2.424, "to": 5.1, "weight": 1 },
+        { "kind": "up", "from": 5.1, "to": 24.4, "weight": 1 },
+        { "kind": "flat", "from": 24.4, "to": 35.328, "weight": 1 },
+        { "kind": "bends", "from": 2.424, "to": 35.328, "count": [0, 2], "weight": 0.25 }
+    ]
+}

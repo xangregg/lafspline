@@ -16,7 +16,10 @@
     "check:ui": "node tools/check-page.mjs http://localhost:8002/ --until \"document.body.dataset.ready === 'true' && document.querySelector('#readouts dl')\" --eval-file tools/ui-checks.js",
     "data:index": "node tools/data-index.mjs",
     "bench:qp": "node tools/bench-qp.mjs",
-    "sim:band": "node tools/sim-band.mjs"
+    "sim:band": "node tools/sim-band.mjs",
+    "screen:knobs": "node tools/screen-knobs.mjs",
+    "targets:draft": "node tools/targets.mjs draft",
+    "targets:score": "node tools/targets.mjs score"
   },
   "devDependencies": {
     "highs": "1.15.4"

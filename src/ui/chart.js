@@ -40,6 +40,10 @@ const PAGE_PX = 400; // px per wheel page (deltaMode 2)
 const MIN_SPAN = 1e-4; // narrowest view, as a share of the full span
 const MAX_SPAN = 10; // widest view, in full spans
 const MIN_BOX = 5; // px: a shift-drag box narrower than this leaves that axis alone
+// Target marks (interactive charts only): the stretches of a target's features and the knobs that move one.
+const TARGET_BAR = 4; // px: height of a feature's bar along the bottom of the plot
+const TARGET_LANE = 6; // px from one feature's bar to the next above it
+const TARGET_KNOB = 7; // px: radius of a knob on an axis
 const MIN_HEIGHT = 200; // px, the shortest plot the resize grip allows
 const MAX_HEIGHT = 1200; // px, the tallest
 const HEIGHT_KEY = 'lafspline:chart-height'; // localStorage key for the viewer's chosen plot height
@@ -123,7 +127,7 @@ function tickFormat(scale, count) {
  *     in px, for a frame of a given size (the animated export), instead of the default; interactive: the axes pan and
  *     zoom and a grip below the plot sets its height (remembered in this browser), as on the page's main chart
  * @returns {{render: function(ChartModel): void, highlight: function({lo: number, hi: number}|null): void,
- *     setBoxes: function(BoxesSpec|null): void, toSvg: function({title?: string}=): ({text: string, width: number,
+ *     setBoxes: function(BoxesSpec|null): void, setTargets: function(object|null): void, toSvg: function({title?: string}=): ({text: string, width: number,
  *     height: number}|null), legendItems: function(): object[]}}
  */
 export function createMainChart(container, opts = {}) {
@@ -169,6 +173,8 @@ export function createMainChart(container, opts = {}) {
     // transparent strips over the axes, which take drags and wheel turns for that axis alone
     const hitX = interactive ? svg.append('rect').attr('class', 'axis-hit x') : null;
     const hitY = interactive ? svg.append('rect').attr('class', 'axis-hit y') : null;
+    // above the axis strips, so a knob takes the drag that would otherwise pan the axis under it
+    const gTargets = interactive ? svg.append('g').attr('class', 'target-marks') : null;
     const resetButton = interactive
         ? plot.append('button').attr('type', 'button').attr('class', 'reset-view').attr('hidden', '')
             .text('Reset axes').attr('title', 'Show all the data again (or double-click the plot)')
@@ -194,6 +200,8 @@ export function createMainChart(container, opts = {}) {
     let fullY = null;
     let drag = null;
     let frame = 0;
+    let targetSpec = null;
+    let knobDrag = null; // the knob being dragged: its datum
 
     // Each box spans its interval's cells horizontally and mean_I(y) ± c/√|I| vertically; the tick is
     // the fit's mean over the interval. A tick outside its box is a violated constraint. The shapes are listed
@@ -638,6 +646,82 @@ export function createMainChart(container, opts = {}) {
         drawLegend(legend.node(), items);
         legendItems = items;
         drawBoxes();
+        drawTargets();
+    }
+
+    /**
+     * A target's features on the chart (targets.js): each stretch as a bar along the bottom of the plot, in a lane
+     * of its own, and the selected one shaded over the plot (a band: between its two y values) with a knob on the
+     * x axis at each end, and for a band two more on the y axis. Dragging a knob reports the value under the
+     * pointer; the caller clamps and rounds it and sets the marks again. Not part of the exported SVG.
+     *
+     * @param {{features: {from: number, to: number, kind: string, lo?: number, hi?: number, violated: boolean}[],
+     *     selected: number, editable: boolean, onSelect: function(number): void,
+     *     onMove: function(string, number): void}|null} spec  onMove: the field ('from', 'to', 'lo', 'hi') and
+     *     its value at the pointer, in data units
+     */
+    function setTargets(spec) {
+        targetSpec = spec;
+        if (model && sx)
+            drawTargets();
+    }
+
+    function drawTargets() {
+        if (!gTargets)
+            return;
+        const spec = targetSpec;
+        const left = M.left;
+        const right = Math.max(left, width - M.right);
+        const bottom = H - M.bottom;
+        const px = v => Math.min(Math.max(sx(v), left), right);
+        const py = v => Math.min(Math.max(sy(v), M.top), bottom);
+        const features = spec ? spec.features.map((f, index) => ({ ...f, index })) : [];
+        gTargets.selectAll('rect.target-bar').data(features).join('rect')
+            .attr('class', d => `target-bar${d.violated ? ' violated' : ''}`
+                + `${d.index === spec.selected ? ' selected' : ''}`)
+            .attr('x', d => px(d.from)).attr('width', d => Math.max(px(d.to) - px(d.from), 0))
+            .attr('y', d => bottom - TARGET_LANE * (d.index + 1)).attr('height', TARGET_BAR)
+            .on('click', (event, d) => spec.onSelect(d.index))
+            .selectAll('title').data(d => [d]).join('title').text(d => `${d.kind} ${d.from} – ${d.to}`);
+        const chosen = features.filter(d => d.index === spec.selected);
+        gTargets.selectAll('rect.target-span').data(chosen).join('rect').attr('class', 'target-span')
+            .attr('x', d => px(d.from)).attr('width', d => Math.max(px(d.to) - px(d.from), 0))
+            .attr('y', d => (d.kind === 'band' ? py(d.hi) : M.top))
+            .attr('height', d => Math.max((d.kind === 'band' ? py(d.lo) - py(d.hi) : bottom - M.top), 0));
+        const knobs = [];
+        for (const d of spec?.editable ? chosen : []) {
+            for (const field of ['from', 'to']) {
+                if (sx(d[field]) >= left - 0.5 && sx(d[field]) <= right + 0.5)
+                    knobs.push({ field, cx: sx(d[field]), cy: bottom });
+            }
+            for (const field of d.kind === 'band' ? ['lo', 'hi'] : []) {
+                if (sy(d[field]) >= M.top - 0.5 && sy(d[field]) <= bottom + 0.5)
+                    knobs.push({ field, cx: left, cy: sy(d[field]) });
+            }
+        }
+        gTargets.selectAll('circle.target-knob').data(knobs, d => d.field).join(
+            enter => enter.append('circle').attr('class', d => `target-knob ${d.field}`).attr('r', TARGET_KNOB)
+                .on('pointerdown', function (event, d) {
+                    if (event.button !== 0)
+                        return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    this.setPointerCapture(event.pointerId);
+                    knobDrag = d;
+                    hideTooltip();
+                    cross.attr('visibility', 'hidden');
+                })
+                .on('pointermove', event => {
+                    if (!knobDrag)
+                        return;
+                    const [mx, my] = d3.pointer(event, svg.node());
+                    const onX = knobDrag.field === 'from' || knobDrag.field === 'to';
+                    targetSpec.onMove(knobDrag.field, onX ? sx.invert(mx) : sy.invert(my));
+                })
+                .on('pointerup pointercancel', () => {
+                    knobDrag = null;
+                }))
+            .attr('cx', d => d.cx).attr('cy', d => d.cy);
     }
 
     /**
@@ -732,7 +816,7 @@ export function createMainChart(container, opts = {}) {
             plotG.append(boxG);
         }
         const skip = new Set([gHighlight.node(), cross.node(), overlay.node(), zoomBox.node(), hitX?.node(),
-            hitY?.node()]);
+            hitY?.node(), gTargets?.node()]);
         for (const node of svg.node().children) {
             if (skip.has(node))
                 continue;
@@ -976,7 +1060,7 @@ export function createMainChart(container, opts = {}) {
             });
     }
 
-    return { render, highlight, setBoxes, toSvg, legendItems: () => legendItems };
+    return { render, highlight, setBoxes, setTargets, toSvg, legendItems: () => legendItems };
 }
 
 function sameValues(a, b) {

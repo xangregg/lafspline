@@ -1,0 +1,14 @@
+{
+    "id": "nostalgia-music",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Anostalgia-music",
+    "draftedFrom": "the fit at the app's defaults: 4·1·2·2 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": -40, "to": -13, "weight": 1 },
+        { "kind": "up", "from": -13, "to": 9, "weight": 1 },
+        { "kind": "max", "from": 9, "to": 19, "weight": 1 },
+        { "kind": "down", "from": 19, "to": 65, "weight": 1 },
+        { "kind": "bends", "from": -40, "to": 65, "count": [0, 4], "weight": 0.25 }
+    ]
+}

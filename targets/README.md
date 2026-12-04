@@ -1,0 +1,60 @@
+# Targets
+
+One file per data set (`<id>.json`) saying what a good fit shows there. `tools/targets.mjs` scores a fit against
+its target; the scores are what a search over the app's settings will minimize.
+
+A target is a list of **features**. Each is a statement about the fitted curve on one stretch of x (`from`, `to`,
+in the units of the x axis), with a `weight` saying how much it matters (1 when left out). Stretches may overlap,
+and x left uncovered is not judged.
+
+The drafts were prefilled from the fit at the app's defaults (`npm run targets:draft`), so each describes that fit
+and scores 0 against it. A draft becomes a judgment when you correct it and set `"reviewed": true`. Drafting never
+overwrites a reviewed file (`-- --force` replaces the others).
+
+## In the app
+
+When a data set has a target, the app shows its score under the chart: the weighted violations of the fit drawn,
+at the settings as they are, so it moves as you move them. Served by `npm run serve` on this machine, the panel
+also has **Edit target** (or **Add a target**): a row per feature with its kind, stretch, weight and violation,
+bars on the chart for the stretches, and for the selected row a knob on the x axis at each end (a `band`: two
+more on the y axis). **Save** writes the file here and `index.json`, the list of targets the app reads; other
+servers get a download instead. A target is not a setting: it is not in links or the undo history.
+
+## Reviewing a file
+
+Open its `view` link in the app (`npm run serve`), compare the fit with the features, then, in the editor or in
+the file:
+
+- raise the weight of what must be right and lower the weight of what matters little;
+- delete features you don't care about;
+- correct what the default fit gets wrong (the straight line: `straight` over the whole range, `bends` `[0, 0]`);
+- move or widen stretches;
+- set `"reviewed": true`. `note`, on the file or on a feature, is for anything worth remembering.
+
+`ozone-annual.json` is an example with weights: the minimum weighs 5, the fall before it and what follows 0.5,
+and a straight fall 0.25.
+
+## Features
+
+Heights are in median half-widths of the region.
+
+| `kind` | What it asks of the fit on the stretch | Violation |
+|---|---|---|
+| `flat` | level | its range of values there (0.05 is allowed) |
+| `straight` | a straight line at any slope | its largest distance from the line through its two ends (0.05 is allowed) |
+| `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
+| `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
+| `max`, `min` | has a maximum or minimum there | 1 if it has none |
+| `band` | stays between `lo` and `hi` (y values) | its largest excursion outside |
+| `bends` | the number of bends with their middle there is within `count: [least, most]` | how far the number is outside |
+
+All but `bends` are read from the curve itself; `bends` uses the fitter's own count, as the app's readout does.
+
+A fit's score is the sum of weight × violation. `npm run targets:score` shows the score of the default settings
+against every target, with the violated features; add `-- --reviewed` for the reviewed ones only.
+
+The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as
+the default fit has): it is there so that a tidier fit wins among fits that show the same features.
+
+The targets of the simulated signals (`step`, `sine`, ...) were drafted from seed 1 and are meant for the signal,
+whatever the seed.

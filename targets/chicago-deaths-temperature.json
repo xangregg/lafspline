@@ -1,0 +1,14 @@
+{
+    "id": "chicago-deaths-temperature",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Achicago-deaths-temperature",
+    "draftedFrom": "the fit at the app's defaults: 4·1·1·2 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": -26.67, "to": -6.8, "weight": 1 },
+        { "kind": "down", "from": -6.8, "to": 16.8, "weight": 1 },
+        { "kind": "min", "from": 16.8, "to": 22.8, "weight": 1 },
+        { "kind": "up", "from": 22.8, "to": 33.33, "weight": 1 },
+        { "kind": "bends", "from": -26.67, "to": 33.33, "count": [0, 4], "weight": 0.25 }
+    ]
+}

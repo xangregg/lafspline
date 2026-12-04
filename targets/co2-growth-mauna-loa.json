@@ -1,0 +1,12 @@
+{
+    "id": "co2-growth-mauna-loa",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Aco2-growth-mauna-loa",
+    "draftedFrom": "the fit at the app's defaults: 1·0·0·1 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "up", "from": 1959, "to": 2018.3, "weight": 1 },
+        { "kind": "flat", "from": 2018.3, "to": 2025, "weight": 1 },
+        { "kind": "bends", "from": 1959, "to": 2025, "count": [0, 1], "weight": 0.25 }
+    ]
+}

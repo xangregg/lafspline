@@ -1,0 +1,14 @@
+{
+    "id": "gistemp-global",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Agistemp-global",
+    "draftedFrom": "the fit at the app's defaults: 4·0·2·2 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": 1880, "to": 1913, "weight": 1 },
+        { "kind": "up", "from": 1913, "to": 1948, "weight": 1 },
+        { "kind": "flat", "from": 1948, "to": 1968, "weight": 1 },
+        { "kind": "up", "from": 1968, "to": 2025, "weight": 1 },
+        { "kind": "bends", "from": 1880, "to": 2025, "count": [0, 4], "weight": 0.25 }
+    ]
+}

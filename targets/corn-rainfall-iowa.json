@@ -1,0 +1,13 @@
+{
+    "id": "corn-rainfall-iowa",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Acorn-rainfall-iowa",
+    "draftedFrom": "the fit at the app's defaults: 5·1·0·2 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "up", "from": 285.2, "to": 670, "weight": 1 },
+        { "kind": "flat", "from": 670, "to": 830, "weight": 1 },
+        { "kind": "down", "from": 830, "to": 1408, "weight": 1 },
+        { "kind": "bends", "from": 285.2, "to": 1408, "count": [0, 5], "weight": 0.25 }
+    ]
+}

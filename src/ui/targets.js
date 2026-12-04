@@ -1,0 +1,429 @@
+// The target of the data set on show (targets/<id>.json, core/targets.js): its score against the fit drawn, under
+// the chart, wherever the page is served; and, on this machine, an editor for it. The features' stretches are bars
+// on the chart, and the selected one has knobs on the x axis for its two ends (a band: also on the y axis for its
+// two values).
+//
+// A target is no setting of the app: it is not in the link or the undo history, and editing it refits nothing. It
+// is scored against the fit as the settings now make it, so the total moves with the settings.
+//
+// Which targets exist is read from targets/index.json, so that a data set without one is not asked for (a 404 is
+// an error in the console). Saving is a PUT to the dev server (tools/serve.py), which writes the file and the
+// index; another server gets a download to put in targets/ by hand.
+
+import { scoreTarget, validateTarget, formatTarget, KINDS, median } from '../core/targets.js';
+
+const TARGET_DIR = 'targets/';
+const TARGET_INDEX = 'index.json'; // in TARGET_DIR: a JSON array of the ids that have a target
+const ROUND_DIGITS = 3; // a dragged knob's value is rounded to this many significant digits of the axis's range
+const MIN_STRETCH = 0.005; // share of the x range a stretch keeps when one knob is dragged onto the other
+const NEW_FROM = 0.4; // a new feature's stretch, as shares of the x range
+const NEW_TO = 0.6;
+const SCORE_DIGITS = 2;
+
+function el(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+        if (key === 'text')
+            node.textContent = value;
+        else if (key === 'class')
+            node.className = value;
+        else if (key.startsWith('on'))
+            node.addEventListener(key.slice(2), value);
+        else if (value !== null && value !== false)
+            node.setAttribute(key, value === true ? '' : value);
+    }
+    node.append(...children);
+    return node;
+}
+
+/** v to the nearest step of 10^(digits of span − ROUND_DIGITS), without the binary tail (1891.3000000000002). */
+function roundTo(v, span) {
+    const unit = 10 ** (Math.floor(Math.log10(span)) - ROUND_DIGITS + 1);
+    return Number((Math.round(v / unit) * unit).toPrecision(12));
+}
+
+/**
+ * A feature with the fields its kind needs and no others, keeping what it has: a band gets lo and hi around the
+ * fit on its stretch (a half-width of room on each side), a bend count gets [0, the fit's bends there].
+ */
+function shapedFor(feature, kind, ctx) {
+    const next = { kind, from: feature.from, to: feature.to };
+    if (kind === 'band') {
+        const s = median(ctx.region.half);
+        const values = Array.from(ctx.fit.g).filter((v, j) => ctx.region.grid[j] >= feature.from
+            && ctx.region.grid[j] <= feature.to);
+        const inside = values.length ? values : Array.from(ctx.fit.g);
+        const span = Math.max(...ctx.fit.g) - Math.min(...ctx.fit.g) + 2 * s;
+        next.lo = feature.lo ?? roundTo(Math.min(...inside) - s, span);
+        next.hi = feature.hi ?? roundTo(Math.max(...inside) + s, span);
+    }
+    if (kind === 'bends') {
+        const have = (ctx.fit.bendAt ?? []).filter(x => x >= feature.from && x <= feature.to).length;
+        next.count = feature.count ?? [0, have];
+    }
+    next.weight = feature.weight ?? 1;
+    if (feature.note)
+        next.note = feature.note;
+    return next;
+}
+
+/**
+ * The targets panel under the main chart.
+ *
+ * @param {HTMLElement} container
+ * @param {{setTargets: function(object|null): void}} chart  the main chart (chart.js)
+ * @param {{editable: boolean, appUrl: string}} opts  editable: the page is served from this machine, so targets can
+ *     be added, edited and saved; appUrl: the page's address without its hash, for a new target's view link
+ * @returns {{show: function(object|null): void}}  show: the data set and fit now drawn, {id, source, region, fit,
+ *     reason}: id null for data without a file name (pasted or local); region a band and fit {g, bendAt?} on its
+ *     grid, or both null with the reason there is nothing to score; null hides the panel (the gallery)
+ */
+export function createTargets(container, chart, opts) {
+    let index = null; // Set of the ids with a target, once targets/index.json is read
+    const saved = new Map(); // id → the target as last read or saved (JSON text), or null without one
+    const working = new Map(); // id → the target as edited here
+    let ctx = null;
+    let editing = false;
+    let selected = 0;
+    let message = '';
+    let shown = 0; // counts show() calls, so a fetch that returns late does not draw over a newer data set
+
+    const dirty = id => working.has(id) && formatTarget(working.get(id)) !== (saved.get(id) ?? '');
+
+    async function loadIndex() {
+        try {
+            const response = await fetch(TARGET_DIR + TARGET_INDEX, { cache: 'no-store' });
+            const ids = response.ok ? await response.json() : [];
+            index = new Set(Array.isArray(ids) ? ids : []);
+        }
+        catch {
+            index = new Set();
+        }
+    }
+
+    async function load(id) {
+        if (index === null)
+            await loadIndex();
+        if (saved.has(id) || !index.has(id)) {
+            if (!saved.has(id))
+                saved.set(id, null);
+            return;
+        }
+        try {
+            const response = await fetch(`${TARGET_DIR}${id}.json`, { cache: 'no-store' });
+            if (!response.ok)
+                throw new Error(`HTTP ${response.status}`);
+            const target = await response.json();
+            saved.set(id, formatTarget(target));
+            working.set(id, target);
+        }
+        catch (err) {
+            console.warn(`Target ${id} not read: ${err.message ?? err}`);
+            saved.set(id, null);
+        }
+    }
+
+    /** The working target's score against the fit drawn, or the reason it has none. */
+    function scored(target) {
+        if (!ctx.region)
+            return { reason: ctx.reason };
+        try {
+            return { result: scoreTarget(target, ctx.region, ctx.fit) };
+        }
+        catch (err) {
+            return { reason: err.message ?? String(err) };
+        }
+    }
+
+    function marks(target, result) {
+        if (!target || !ctx.region) {
+            chart.setTargets(null);
+            return;
+        }
+        chart.setTargets({
+            features: target.features.map((f, i) => ({ ...f, violated: result ? result.penalties[i] > 0 : false })),
+            selected: editing ? selected : -1,
+            editable: editing,
+            onSelect: i => {
+                if (!editing)
+                    return;
+                selected = i;
+                render();
+            },
+            onMove: (field, value) => move(field, value),
+        });
+    }
+
+    /** A knob dragged to value: clamped to the data's range and its partner, rounded, written and rescored. */
+    function move(field, value) {
+        const target = working.get(ctx.id);
+        const f = target.features[selected];
+        const { grid } = ctx.region;
+        const xl = grid[0];
+        const xr = grid[grid.length - 1];
+        const gap = MIN_STRETCH * (xr - xl);
+        let v;
+        if (field === 'from')
+            v = Math.min(Math.max(roundTo(value, xr - xl), xl), f.to - gap);
+        else if (field === 'to')
+            v = Math.max(Math.min(roundTo(value, xr - xl), xr), f.from + gap);
+        else {
+            const span = Math.max(...ctx.fit.g) - Math.min(...ctx.fit.g);
+            v = roundTo(value, span);
+            if (field === 'lo' && !(v < f.hi))
+                return;
+            if (field === 'hi' && !(v > f.lo))
+                return;
+        }
+        if (v === f[field])
+            return;
+        f[field] = v;
+        // the row's input is updated in place: rebuilding the rows would take the knob's drag from under the pointer
+        const input = container.querySelector(`tr[data-index="${selected}"] input[data-field="${field}"]`);
+        if (input)
+            input.value = v;
+        refresh();
+    }
+
+    /** The score line, the rows' penalties and the chart's marks, after a change that leaves the rows as they are. */
+    function refresh() {
+        const target = working.get(ctx.id);
+        const { result, reason } = scored(target);
+        summarize(target, result, reason);
+        container.querySelectorAll('tr[data-index]').forEach(row => {
+            const p = result ? result.penalties[Number(row.dataset.index)] : NaN;
+            const cell = row.querySelector('.target-penalty');
+            cell.textContent = Number.isFinite(p) ? p.toFixed(SCORE_DIGITS) : '–';
+            cell.classList.toggle('violated', p > 0);
+        });
+        const save = container.querySelector('.target-save');
+        if (save)
+            save.textContent = dirty(ctx.id) ? 'Save •' : 'Save';
+        marks(target, result);
+    }
+
+    function summarize(target, result, reason) {
+        const head = container.querySelector('.target-score');
+        const list = container.querySelector('.target-violations');
+        list.replaceChildren();
+        const state = `${target.reviewed ? 'reviewed' : 'a draft, not reviewed'}${dirty(ctx.id) ? ', unsaved changes' : ''}`;
+        if (!result) {
+            head.replaceChildren(el('strong', { text: 'Target not scored' }), ` (${state}): ${reason}.`);
+            return;
+        }
+        const violated = result.items.length;
+        head.replaceChildren(el('strong', { text: `Target score ${result.total.toFixed(SCORE_DIGITS)}` }),
+            ` for the fit drawn, at these settings (${state}): ${violated} of ${target.features.length} features `
+            + `violated${result.skipped ? `; ${result.skipped} not judged (bend counts need shaped bends)` : ''}.`);
+        for (const item of result.items)
+            list.append(el('li', { text: `${item.penalty.toFixed(SCORE_DIGITS)}  ${item.statement}` }));
+    }
+
+    function number(f, field, i, extra = {}) {
+        return el('input', { type: 'number', step: 'any', value: f[field], 'data-field': field, ...extra,
+            onchange: event => {
+                const v = Number(event.target.value);
+                if (event.target.value === '' || !Number.isFinite(v)) {
+                    event.target.value = f[field];
+                    return;
+                }
+                f[field] = v;
+                selected = i;
+                refresh();
+            } });
+    }
+
+    function featureRow(target, f, i) {
+        const kind = el('select', { 'aria-label': 'Kind', onchange: event => {
+            target.features[i] = shapedFor(f, event.target.value, ctx);
+            selected = i;
+            render();
+        } }, KINDS.map(k => el('option', { value: k, text: k, selected: k === f.kind })));
+        const extra = [];
+        if (f.kind === 'band') {
+            extra.push(el('label', { text: 'y from ' }, [number(f, 'lo', i)]),
+                el('label', { text: ' to ' }, [number(f, 'hi', i)]));
+        }
+        if (f.kind === 'bends') {
+            const count = k => el('input', { type: 'number', min: 0, step: 1, value: f.count[k],
+                onchange: event => {
+                    f.count[k] = Math.max(0, Math.round(Number(event.target.value) || 0));
+                    event.target.value = f.count[k];
+                    refresh();
+                } });
+            extra.push(el('label', { text: 'at least ' }, [count(0)]), el('label', { text: ' at most ' }, [count(1)]));
+        }
+        return el('tr', { 'data-index': i, class: i === selected ? 'selected' : '', onclick: event => {
+            if (i === selected || event.target.closest('button'))
+                return;
+            selected = i;
+            // the row stays as it is, so a click into one of its inputs keeps the focus
+            container.querySelectorAll('tr[data-index]').forEach(row => row.classList.toggle('selected',
+                Number(row.dataset.index) === i));
+            refresh();
+        } }, [
+            el('td', {}, [kind]),
+            el('td', {}, [number(f, 'from', i, { 'aria-label': 'From (x)' })]),
+            el('td', {}, [number(f, 'to', i, { 'aria-label': 'To (x)' })]),
+            el('td', { class: 'target-extra' }, extra),
+            el('td', {}, [number(f, 'weight', i, { min: 0, 'aria-label': 'Weight' })]),
+            el('td', { class: 'target-penalty' }),
+            el('td', {}, [el('button', { type: 'button', text: '×', title: 'Delete this feature',
+                'aria-label': 'Delete this feature', onclick: () => {
+                    target.features.splice(i, 1);
+                    selected = Math.min(selected, target.features.length - 1);
+                    render();
+                } })]),
+        ]);
+    }
+
+    function editor(target) {
+        const { grid } = ctx.region;
+        const range = grid[grid.length - 1] - grid[0];
+        const rows = target.features.map((f, i) => featureRow(target, f, i));
+        return el('div', { class: 'target-editor' }, [
+            el('table', {}, [
+                el('thead', {}, [el('tr', {}, ['kind', 'from (x)', 'to (x)', '', 'weight', 'violation', '']
+                    .map(text => el('th', { text })))]),
+                el('tbody', {}, rows),
+            ]),
+            el('p', { class: 'target-hint', text: 'Click a row or its bar on the chart to select it; drag the knobs on '
+                + 'the x axis to move its ends (a band: also the knobs on the y axis).' }),
+            el('div', { class: 'target-actions' }, [
+                el('button', { type: 'button', text: 'Add a feature', onclick: () => {
+                    target.features.push({ kind: 'flat', from: roundTo(grid[0] + NEW_FROM * range, range),
+                        to: roundTo(grid[0] + NEW_TO * range, range), weight: 1 });
+                    selected = target.features.length - 1;
+                    render();
+                } }),
+                el('label', {}, [el('input', { type: 'checkbox', checked: target.reviewed, onchange: event => {
+                    target.reviewed = event.target.checked;
+                    refresh();
+                } }), ' reviewed']),
+                el('label', { class: 'target-note', text: 'note ' }, [el('input', { type: 'text',
+                    value: target.note ?? '', onchange: event => {
+                        target.note = event.target.value;
+                        refresh();
+                    } })]),
+                el('button', { type: 'button', class: 'target-save', text: 'Save', onclick: () => save(target) }),
+                el('button', { type: 'button', text: 'Revert', title: 'Back to the target as last saved',
+                    onclick: () => {
+                        const text = saved.get(ctx.id);
+                        if (text)
+                            working.set(ctx.id, JSON.parse(text));
+                        else
+                            working.delete(ctx.id);
+                        selected = 0;
+                        message = '';
+                        editing = Boolean(text);
+                        render();
+                    } }),
+                el('button', { type: 'button', text: 'Done', onclick: () => {
+                    editing = false;
+                    render();
+                } }),
+            ]),
+        ]);
+    }
+
+    async function save(target) {
+        const { grid } = ctx.region;
+        const id = ctx.id;
+        try {
+            validateTarget(target, grid[0], grid[grid.length - 1]);
+        }
+        catch (err) {
+            message = `Not saved: ${err.message ?? err}`;
+            render();
+            return;
+        }
+        const text = formatTarget(target);
+        let failure = '';
+        try {
+            const response = await fetch(`${TARGET_DIR}${id}.json`, { method: 'PUT', body: text,
+                headers: { 'Content-Type': 'application/json' } });
+            if (!response.ok)
+                failure = `HTTP ${response.status}`;
+        }
+        catch (err) {
+            failure = err.message ?? String(err);
+        }
+        if (failure) {
+            // a server that does not take writes (any but tools/serve.py): the file, to put in targets/ by hand
+            const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+            const a = el('a', { href: url, download: `${id}.json` });
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 0);
+            message = `This server did not save it (${failure}); downloaded ${id}.json to put in ${TARGET_DIR} `
+                + `(and add "${id}" to ${TARGET_DIR}${TARGET_INDEX}).`;
+        }
+        else {
+            saved.set(id, text);
+            index.add(id);
+            message = `Saved ${TARGET_DIR}${id}.json.`;
+        }
+        if (ctx?.id === id)
+            render();
+    }
+
+    function render() {
+        container.replaceChildren();
+        if (!ctx || ctx.id === null || !saved.has(ctx.id)) {
+            container.hidden = true;
+            chart.setTargets(null);
+            return;
+        }
+        const target = working.get(ctx.id);
+        if (!target) {
+            container.hidden = !opts.editable;
+            chart.setTargets(null);
+            if (opts.editable) {
+                container.append(el('p', { class: 'target-score' }, ['No target for this data set. ',
+                    el('button', { type: 'button', text: 'Add a target', disabled: !ctx.region,
+                        title: ctx.region ? 'Start a target for this data set' : `Needs a fit: ${ctx.reason}`,
+                        onclick: () => {
+                            working.set(ctx.id, { id: ctx.id, reviewed: false, note: '',
+                                view: `${opts.appUrl}#source=${encodeURIComponent(ctx.source)}`, features: [] });
+                            editing = true;
+                            selected = 0;
+                            render();
+                        } })]));
+            }
+            return;
+        }
+        container.hidden = false;
+        const canEdit = opts.editable && ctx.region;
+        container.append(el('div', { class: 'target-head' }, [
+            el('p', { class: 'target-score' }),
+            canEdit && !editing ? el('button', { type: 'button', text: 'Edit target', onclick: () => {
+                editing = true;
+                selected = 0;
+                render();
+            } }) : '',
+        ]), el('ul', { class: 'target-violations' }));
+        if (editing && canEdit)
+            container.append(editor(target));
+        if (message)
+            container.append(el('p', { class: 'target-message', role: 'status', text: message }));
+        message = '';
+        refresh();
+    }
+
+    async function show(next) {
+        const turn = ++shown;
+        if (next?.id !== ctx?.id) {
+            editing = false;
+            selected = 0;
+        }
+        ctx = next;
+        if (ctx && ctx.id !== null && !saved.has(ctx.id)) {
+            render(); // hidden while the target is read
+            await load(ctx.id);
+            if (turn !== shown)
+                return;
+        }
+        render();
+    }
+
+    return { show };
+}

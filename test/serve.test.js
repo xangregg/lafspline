@@ -5,6 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
+import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PORT = 8092; // away from 8000–8002, which the related projects' servers use
 const ROUNDS = 50; // bursts
@@ -50,3 +54,51 @@ test('serve.py: bursts of simultaneous requests are all answered', { skip: !hasP
         server.kill();
     }
 });
+
+function put(path, body, headers = {}) {
+    return new Promise(resolve => {
+        const req = http.request({ host: '127.0.0.1', port: PORT, path, method: 'PUT', agent: false,
+            headers: { 'Content-Length': Buffer.byteLength(body), ...headers } }, res => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+        });
+        req.on('error', e => resolve(e.code));
+        req.end(body);
+    });
+}
+
+// The server listens on every interface, so its one write (the target editor's save) must refuse everything but
+// a target put by a page it served itself.
+test('serve.py: a target is saved only from its own page, into targets/, with a matching id',
+    { skip: !hasPython && 'no python3' }, async () => {
+        // served from an empty directory, so the test writes nothing into the project
+        const dir = mkdtempSync(join(tmpdir(), 'lafspline-serve-'));
+        const script = fileURLToPath(new URL('../tools/serve.py', import.meta.url));
+        const server = spawn('python3', [script, String(PORT)], { stdio: 'ignore', cwd: dir });
+        const origin = { Origin: `http://localhost:${PORT}` };
+        const target = JSON.stringify({ id: 'nile-flow', reviewed: false, features: [] });
+        try {
+            const deadline = Date.now() + START_TIMEOUT;
+            while (await get('/') !== 200) {
+                if (Date.now() > deadline)
+                    throw new Error('tools/serve.py did not start');
+                await new Promise(r => setTimeout(r, 100));
+            }
+            assert.equal(await put('/targets/nile-flow.json', target), 403); // no Origin: not a page
+            assert.equal(await put('/targets/nile-flow.json', target, { Origin: 'http://example.com' }), 403);
+            assert.equal(await put('/index.html', target, origin), 403);
+            assert.equal(await put('/targets/../nile-flow.json', target, origin), 403);
+            assert.equal(await put('/targets/index.json', '{"id":"index","features":[]}', origin), 403);
+            assert.equal(await put('/targets/step.json', target, origin), 400); // the id is another file's
+            assert.equal(await put('/targets/nile-flow.json', 'not json', origin), 400);
+            assert.equal(await put('/targets/nile-flow.json', '{"id":"nile-flow"}', origin), 400);
+            assert.equal(existsSync(join(dir, 'targets')), false);
+            assert.equal(await put('/targets/nile-flow.json', target, origin), 204);
+            assert.equal(readFileSync(join(dir, 'targets', 'nile-flow.json'), 'utf8'), target);
+            assert.deepEqual(JSON.parse(readFileSync(join(dir, 'targets', 'index.json'), 'utf8')), ['nile-flow']);
+        }
+        finally {
+            server.kill();
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });

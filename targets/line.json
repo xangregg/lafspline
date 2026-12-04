@@ -1,0 +1,11 @@
+{
+    "id": "line",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=line",
+    "draftedFrom": "the fit at the app's defaults: 1·0·0·1 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "up", "from": 0.002, "to": 1, "weight": 1 },
+        { "kind": "bends", "from": 0.002, "to": 1, "count": [0, 1], "weight": 0.25 }
+    ]
+}

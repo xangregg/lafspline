@@ -1,0 +1,12 @@
+{
+    "id": "exp5",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=exp5",
+    "draftedFrom": "the fit at the app's defaults: 7·0·0·1 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": 0.001, "to": 0.158, "weight": 1 },
+        { "kind": "up", "from": 0.158, "to": 1, "weight": 1 },
+        { "kind": "bends", "from": 0.001, "to": 1, "count": [0, 7], "weight": 0.25 }
+    ]
+}

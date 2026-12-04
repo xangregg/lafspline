@@ -9,6 +9,8 @@
 // 3. An upper bound a newly computed band lies above says "No fit" in the readouts, and clearing it brings the fit
 //    back. (Regression: the readouts read the region's ladder, which that path never computed, and threw.)
 // 4. Anchors typed in the Fit section reach the chart as diamonds (a set slope as a tick) and the readouts as a row.
+// 5. The data set's target is scored under the chart, and on this machine its editor's knob on the x axis moves a
+//    feature's end, marks the target as unsaved, and Revert puts it back. Nothing is saved.
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -96,6 +98,36 @@
         if (!ok)
             console.error(`anchors: ${drawn} drawn, ${ticks} slope ticks, readout row ${row}, cleared ${cleared}`);
         results.push({ key: 'anchors', ok });
+    }
+
+    const panel = document.getElementById('targets-panel');
+    const button = text => [...panel.querySelectorAll('button')].find(b => b.textContent.startsWith(text));
+    const scoredText = /^Target score \d/.test(panel.innerText);
+    if (!scoredText || !button('Edit target')) {
+        console.error(`targets: score shown ${scoredText}, Edit button ${Boolean(button('Edit target'))}`);
+        results.push({ key: 'targets', ok: false });
+    }
+    else {
+        button('Edit target').click();
+        const to = () => panel.querySelector('tr.selected input[data-field="to"]').value;
+        const before = to();
+        const knob = svg().querySelector('.target-knob.to');
+        const r = knob.getBoundingClientRect();
+        const fire = (type, dx) => knob.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true,
+            clientX: r.x + r.width / 2 + dx, clientY: r.y + r.height / 2, button: 0, pointerId: 1,
+            pointerType: 'mouse', isPrimary: true }));
+        fire('pointerdown', 0);
+        fire('pointermove', -15);
+        fire('pointerup', -15);
+        const moved = Number(to()) < Number(before);
+        const unsaved = /unsaved changes/.test(panel.innerText);
+        button('Revert').click();
+        const reverted = !/unsaved changes/.test(panel.innerText) && to() === before;
+        button('Done').click();
+        const ok = moved && unsaved && reverted;
+        if (!ok)
+            console.error(`targets: knob moved the end ${moved}, marked unsaved ${unsaved}, reverted ${reverted}`);
+        results.push({ key: 'targets', ok });
     }
 
     return results;

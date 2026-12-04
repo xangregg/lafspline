@@ -1,0 +1,19 @@
+{
+    "id": "sine",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=sine",
+    "draftedFrom": "the fit at the app's defaults: 8·4·3·1 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "up", "from": 0.002, "to": 0.083, "weight": 1 },
+        { "kind": "max", "from": 0.083, "to": 0.183, "weight": 1 },
+        { "kind": "down", "from": 0.183, "to": 0.33, "weight": 1 },
+        { "kind": "min", "from": 0.33, "to": 0.43, "weight": 1 },
+        { "kind": "up", "from": 0.43, "to": 0.576, "weight": 1 },
+        { "kind": "max", "from": 0.576, "to": 0.676, "weight": 1 },
+        { "kind": "down", "from": 0.676, "to": 0.824, "weight": 1 },
+        { "kind": "min", "from": 0.824, "to": 0.924, "weight": 1 },
+        { "kind": "up", "from": 0.924, "to": 1, "weight": 1 },
+        { "kind": "bends", "from": 0.002, "to": 1, "count": [0, 8], "weight": 0.25 }
+    ]
+}

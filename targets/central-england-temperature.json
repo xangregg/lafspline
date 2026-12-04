@@ -1,0 +1,14 @@
+{
+    "id": "central-england-temperature",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Acentral-england-temperature",
+    "draftedFrom": "the fit at the app's defaults: 5·0·4·3 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": 1659, "to": 1680, "weight": 1 },
+        { "kind": "up", "from": 1680, "to": 1748, "weight": 1 },
+        { "kind": "flat", "from": 1748, "to": 1909, "weight": 1 },
+        { "kind": "up", "from": 1909, "to": 2025, "weight": 1 },
+        { "kind": "bends", "from": 1659, "to": 2025, "count": [0, 5], "weight": 0.25 }
+    ]
+}

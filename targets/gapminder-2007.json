@@ -1,0 +1,12 @@
+{
+    "id": "gapminder-2007",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Agapminder-2007",
+    "draftedFrom": "the fit at the app's defaults: 1·0·0·1 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "up", "from": 2.4433, "to": 4.5, "weight": 1 },
+        { "kind": "flat", "from": 4.5, "to": 4.6934, "weight": 1 },
+        { "kind": "bends", "from": 2.4433, "to": 4.6934, "count": [0, 1], "weight": 0.25 }
+    ]
+}

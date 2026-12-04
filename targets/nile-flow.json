@@ -1,0 +1,13 @@
+{
+    "id": "nile-flow",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Anile-flow",
+    "draftedFrom": "the fit at the app's defaults: 2·0·1·1 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": 1871, "to": 1891.3, "weight": 1 },
+        { "kind": "down", "from": 1891.3, "to": 1905, "weight": 1 },
+        { "kind": "flat", "from": 1905, "to": 1970, "weight": 1 },
+        { "kind": "bends", "from": 1871, "to": 1970, "count": [0, 2], "weight": 0.25 }
+    ]
+}

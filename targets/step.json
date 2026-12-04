@@ -1,0 +1,15 @@
+{
+    "id": "step",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=step",
+    "draftedFrom": "the fit at the app's defaults: 3·0·2·2 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": 0.002, "to": 0.256, "weight": 1 },
+        { "kind": "up", "from": 0.256, "to": 0.396, "weight": 1 },
+        { "kind": "flat", "from": 0.396, "to": 0.606, "weight": 1 },
+        { "kind": "down", "from": 0.606, "to": 0.72, "weight": 1 },
+        { "kind": "flat", "from": 0.72, "to": 1, "weight": 1 },
+        { "kind": "bends", "from": 0.002, "to": 1, "count": [0, 3], "weight": 0.25 }
+    ]
+}

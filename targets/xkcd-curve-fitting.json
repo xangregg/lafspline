@@ -1,0 +1,15 @@
+{
+    "id": "xkcd-curve-fitting",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Axkcd-curve-fitting",
+    "draftedFrom": "the fit at the app's defaults: 3·1·2·2 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": 13.9, "to": 48, "weight": 1 },
+        { "kind": "down", "from": 48, "to": 80, "weight": 1 },
+        { "kind": "min", "from": 80, "to": 93, "weight": 1 },
+        { "kind": "up", "from": 93, "to": 128, "weight": 1 },
+        { "kind": "flat", "from": 128, "to": 142.3, "weight": 1 },
+        { "kind": "bends", "from": 13.9, "to": 142.3, "count": [0, 3], "weight": 0.25 }
+    ]
+}
