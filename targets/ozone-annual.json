@@ -1,12 +1,13 @@
 {
     "id": "ozone-annual",
-    "reviewed": false,
+    "reviewed": true,
     "note": "Written from your description as an example of weights; check it and set reviewed. The minimum matters most; how the fit falls before it and whether it rises or levels after matter less.",
     "view": "http://localhost:8002/#source=example%3Aozone-annual",
     "features": [
         { "kind": "min", "from": 1992.5, "to": 1996.5, "weight": 5 },
-        { "kind": "down", "from": 1979, "to": 1992.5, "weight": 0.5 },
-        { "kind": "straight", "from": 1979, "to": 1990, "weight": 0.25, "note": "ideally a straight fall with a soft landing; a slight extra bend costs little" },
-        { "kind": "not-falling", "from": 1996.5, "to": 2025, "weight": 0.5 }
+        { "kind": "down", "from": 1979, "to": 1992.5, "weight": 1 },
+        { "kind": "straight", "from": 1979, "to": 1984.7, "weight": 0.25, "note": "ideally a straight fall with a soft landing; a slight extra bend costs little" },
+        { "kind": "not-falling", "from": 1997.4, "to": 2025, "weight": 1 },
+        { "kind": "up", "from": 1997.4, "to": 2008.4, "weight": 0.5 }
     ]
 }

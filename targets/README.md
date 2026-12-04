@@ -31,8 +31,8 @@ the file:
 - move or widen stretches;
 - set `"reviewed": true`. `note`, on the file or on a feature, is for anything worth remembering.
 
-`ozone-annual.json` is an example with weights: the minimum weighs 5, the fall before it and what follows 0.5,
-and a straight fall 0.25.
+`ozone-annual.json` is a reviewed example with weights: the minimum weighs 5, the fall before it and not falling
+after it 1, the rise after it 0.5, and a straight start to the fall 0.25.
 
 ## Features
 
