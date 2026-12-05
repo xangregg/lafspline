@@ -137,15 +137,23 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
         const [{ region }] = set.runs;
         return { ...set, target: { ...draftTarget(set.id, region, fitAt(region, KNOB_DEFAULTS)), reviewed: true } };
     });
-    const objective = knobs => scoreSettings(drafted, knobs).reviewed.mean;
+    const scored = [];
+    const objective = knobs => {
+        const scores = scoreSettings(drafted, knobs);
+        scored.push({ knobs: { ...knobs }, scores });
+        return scores.reviewed.mean;
+    };
     // from a start away from the defaults, over two knobs, one of them with Infinity on its grid
     const start = { ...KNOB_DEFAULTS, logRatio: -3 };
     const result = searchGrid(objective, start,
         { logRatio: KNOB_VALUES.logRatio, roundingLimit: KNOB_VALUES.roundingLimit });
     const atResult = scoreSettings(drafted, result.knobs);
     const atDefaults = scoreSettings(drafted, KNOB_DEFAULTS);
-    const tables = searchTables(result, drafted, atResult, atDefaults);
-    assert.deepEqual(Object.keys(tables), ['moves', 'knobs', 'profile', 'data-sets', 'runs', 'features']);
+    // without the settings scored there is no table of them
+    assert.deepEqual(Object.keys(searchTables(result, drafted, atResult, atDefaults)),
+        ['moves', 'knobs', 'profile', 'data-sets', 'runs', 'features']);
+    const tables = searchTables(result, drafted, atResult, atDefaults, scored);
+    assert.deepEqual(Object.keys(tables), ['moves', 'knobs', 'profile', 'data-sets', 'runs', 'features', 'settings']);
     for (const { columns, rows } of Object.values(tables)) {
         for (const row of rows)
             assert.deepEqual(Object.keys(row).filter(key => !columns.includes(key)), []);
@@ -195,12 +203,46 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
     const bends = tables.features.rows.find(row => row.feature_kind === 'bends');
     assert.deepEqual([bends.count_least, bends.lo, bends.area_from], [0, undefined, undefined]);
 
+    // every setting the search scored, a row per data set and seed, with the knobs' values there
+    const settings = tables.settings.rows;
+    assert.equal(scored.length, result.evaluations);
+    assert.equal(settings.length, result.evaluations * tables.runs.rows.length);
+    assert.deepEqual(tables.settings.columns.filter(column => column in KNOB_DEFAULTS), Object.keys(KNOB_DEFAULTS));
+    assert.ok(tables.settings.columns.includes('roundingLimit_label'));
+    assert.ok(!tables.settings.columns.includes('logRatio_label'));
+    // the start is the first, and differs from nothing but itself; the result is among them, once
+    const first = settings.filter(row => row.setting === 1);
+    assert.deepEqual(first.map(row => [row.data_set, row.seed]), [['nile-flow', ''], ['step', '1'], ['step', '2']]);
+    assert.ok(first.every(row => row.is_start === 1 && row.differs_from_start === '' && row.logRatio === -3
+        && row.setting_score === result.startScore));
+    const last = settings.filter(row => row.is_result === 1);
+    assert.equal(last.length, tables.runs.rows.length);
+    assert.ok(last.every(row => row.differs_from_result === '' && row.logRatio === result.knobs.logRatio
+        && row.setting_score === result.score));
+    assert.deepEqual(last.map(row => row.score), tables.runs.rows.map(row => row.score_result));
+    assert.deepEqual(last.map(row => row.bends), tables.runs.rows.map(row => row.bends_result));
+    // a setting's score is the mean over the data sets of their means over the seeds
+    for (const k of new Set(settings.map(row => row.setting))) {
+        const rows = settings.filter(row => row.setting === k);
+        const step = rows.filter(row => row.data_set === 'step');
+        const mean = (rows[0].score + (step[0].score + step[1].score) / 2) / 2;
+        assert.ok(Math.abs(mean - rows[0].setting_score) < 1e-12, `setting ${k}`);
+    }
+    // a knob's profile at the result: the settings that differ from it in that knob only, one per other value
+    const along = knob => new Set(settings.filter(row => row.differs_from_result === knob).map(row => row.setting));
+    assert.equal(along('logRatio').size, KNOB_VALUES.logRatio.length - 1);
+    assert.equal(along('roundingLimit').size, KNOB_VALUES.roundingLimit.length - 1);
+    // Infinity keeps its name beside an empty number
+    const freed = settings.find(row => row.roundingLimit_label === 'Infinity');
+    assert.equal(freed.roundingLimit, '');
+    assert.ok(settings.every(row => row.roundingLimit === '' || typeof row.roundingLimit === 'number'));
+
     // written one file a table, each with its header and a line per row
     const dir = mkdtempSync(join(tmpdir(), 'lafspline-tables-'));
     try {
         const written = writeTables(join(dir, 'new', 'folder'), tables);
         assert.deepEqual(readdirSync(join(dir, 'new', 'folder')).sort(),
-            ['data-sets.csv', 'features.csv', 'knobs.csv', 'moves.csv', 'profile.csv', 'runs.csv']);
+            ['data-sets.csv', 'features.csv', 'knobs.csv', 'moves.csv', 'profile.csv', 'runs.csv', 'settings.csv']);
         for (const { file, rows } of written) {
             const name = file.slice(file.lastIndexOf('/') + 1, -'.csv'.length);
             const text = readFileSync(file, 'utf8');

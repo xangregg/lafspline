@@ -21,7 +21,8 @@
 //   --knobs: the knobs moved (default: all of KNOB_VALUES); --set: where to start, in place of the defaults;
 //   --rounds: moves at most; --gain: what a move must lower the score by (SEARCH_GAIN).
 //   --csv: also write the result as tables (searchTables), one CSV file each, into this folder: the report's
-//   numbers at full precision, and every feature at the defaults and at the result, violated or not.
+//   numbers at full precision, every feature at the defaults and at the result, violated or not, and every
+//   setting the search scored with each data set's score there.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
@@ -125,6 +126,50 @@ export function searchGrid(objective, start, grids, opts = {}) {
 }
 
 /**
+ * Every setting a search scored, as a table with one row per setting, data set and seed: the setting's number in
+ * the order scored (1: the start), a column per knob with its value there, the score of that data set and seed
+ * and the counts of its fit. So how a data set answers to a knob can be read, which the search's own numbers (the
+ * mean over the data sets) do not show.
+ *
+ * A search scores the start, then every other value of every knob around it, and the same around each setting
+ * it moves to. differs_from_start and differs_from_result name the knobs a setting has otherwise than there
+ * (separated by a space, empty for the setting itself): the rows with one knob in differs_from_result are that
+ * knob's profile at the result, per data set and seed. A knob's value that is not a finite number (the rounding
+ * limit's Infinity) is empty in its column, and a knob that takes one has a <knob>_label column beside it.
+ *
+ * @param {{knobs: Object<string, number>, scores: ReturnType<typeof scoreSettings>}[]} scored  the settings in
+ *     the order they were scored, the start first, each with its scores (of the data sets searched on)
+ * @param {Object<string, number>} result  the settings the search ended at
+ * @returns {{columns: string[], rows: object[]}}
+ */
+export function settingsTable(scored, result) {
+    const names = Object.keys(KNOB_DEFAULTS);
+    const labeled = names.filter(knob => scored.some(({ knobs }) => !Number.isFinite(knobs[knob])));
+    const differs = (knobs, from) => names.filter(knob => knobs[knob] !== from[knob]).join(' ');
+    const start = scored.length > 0 ? scored[0].knobs : result;
+    const rows = scored.flatMap(({ knobs, scores }, k) => {
+        const from = differs(knobs, start);
+        const to = differs(knobs, result);
+        const setting = { setting: k + 1, setting_score: Number.isFinite(scores.reviewed.mean)
+            ? scores.reviewed.mean : '', is_start: from === '' ? 1 : 0, is_result: to === '' ? 1 : 0,
+            differs_from_start: from, differs_from_result: to };
+        for (const knob of names)
+            setting[knob] = Number.isFinite(knobs[knob]) ? knobs[knob] : '';
+        for (const knob of labeled)
+            setting[`${knob}_label`] = String(knobs[knob]);
+        return scores.rows.flatMap(row => row.runs.map(run => ({ ...setting, data_set: row.id,
+            kind: row.id.startsWith(LOCAL_PREFIX) ? 'local' : (SIGNALS[row.id] ? 'signal' : 'example'),
+            seed: run.label, score: run.score, bends: run.shape?.bends, extremes: run.shape?.extremes,
+            inflections: run.shape?.inflections, steps: run.shape?.steps,
+            violated: run.penalties.filter(p => p > 0).length, leaves: run.leaves ? 1 : 0,
+            failed: run.shape ? 0 : 1 })));
+    });
+    return { columns: ['setting', 'setting_score', 'is_start', 'is_result', 'differs_from_start',
+        'differs_from_result', ...names, ...labeled.map(knob => `${knob}_label`), 'data_set', 'kind', 'seed', 'score',
+        'bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves', 'failed'], rows };
+}
+
+/**
  * A search's result as tables, for a statistics package: what the report prints, at full precision, and beside it
  * what the report leaves out, every feature of every target at the defaults and at the result, violated or not.
  * One row per:
@@ -134,7 +179,8 @@ export function searchGrid(objective, start, grids, opts = {}) {
  * - data-sets: data set, with its score at the defaults and at the result (a signal's: the mean over its seeds);
  * - runs: data set and seed, with both scores and the counts of both fits;
  * - features: feature of a target, per data set and seed, with its violation as measured, its penalty (capped,
- *   times its weight) and what the fit shows, at both settings.
+ *   times its weight) and what the fit shows, at both settings;
+ * - settings (when scored is given): setting the search scored, data set and seed (settingsTable).
  * A value that is not a finite number (the rounding limit's Infinity, a failed fit's NaN) is left empty in a
  * numeric column, so that the column stays numeric; knobs and profile keep the value as text beside it (_label).
  *
@@ -142,9 +188,10 @@ export function searchGrid(objective, start, grids, opts = {}) {
  * @param {ReturnType<typeof prepareTargets>['sets']} sets  the data sets scored, drafts included
  * @param {ReturnType<typeof scoreSettings>} atResult  their scores at result.knobs
  * @param {ReturnType<typeof scoreSettings>} atDefaults  and at the defaults
+ * @param {Parameters<typeof settingsTable>[0]} [scored]  every setting the search scored, with its scores
  * @returns {Object<string, {columns: string[], rows: object[]}>}  by table name; a row has a value per column
  */
-export function searchTables(result, sets, atResult, atDefaults) {
+export function searchTables(result, sets, atResult, atDefaults, scored) {
     const number = v => (Number.isFinite(v) ? v : '');
     const moves = [{ step: 0, knob: '', from: '', to: '', score: result.startScore, settings_scored: '' },
         ...result.moves.map((move, k) => ({ step: k + 1, knob: move.knob, from: number(move.from),
@@ -218,6 +265,7 @@ export function searchTables(result, sets, atResult, atDefaults) {
             'length_share', 'lo', 'hi', 'count_least', 'count_most', 'area_from', 'area_to', 'weight',
             'violation_defaults', 'violation_result', 'violation_change', 'penalty_defaults', 'penalty_result',
             'penalty_change', 'reading_defaults', 'reading_result'], rows: features },
+        ...(scored ? { settings: settingsTable(scored, result.knobs) } : {}),
     };
 }
 
@@ -329,7 +377,14 @@ function main() {
         console.log(`One target only: the result is what suits ${reviewed[0].id}, not a general setting. The table `
             + 'at the end shows what it does to the other data sets.');
     }
-    const objective = knobs => scoreSettings(reviewed, knobs).reviewed.mean;
+    // every setting scored, kept for the tables: the search asks for each once
+    const scored = [];
+    const objective = knobs => {
+        const scores = scoreSettings(reviewed, knobs);
+        if (opts.csv)
+            scored.push({ knobs: { ...knobs }, scores });
+        return scores.reviewed.mean;
+    };
     const result = searchGrid(objective, start, grids, { maxRounds: opts.rounds, gain: opts.gain, onMove: move => {
         console.log(`move ${move.knob} ${move.from} → ${move.to}: score ${fmt(move.score)} `
             + `(${move.evaluations} settings scored)`);
@@ -380,7 +435,7 @@ function main() {
             + `more than ${opts.gain}.`);
     }
     if (opts.csv) {
-        const written = writeTables(opts.csv, searchTables(result, sets, atResult, atDefaults));
+        const written = writeTables(opts.csv, searchTables(result, sets, atResult, atDefaults, scored));
         console.log(`\n## Tables\n${written.map(({ file, rows }) => `${file} (${rows} rows)`).join('\n')}`);
         if (sets.some(set => set.id.startsWith(LOCAL_PREFIX))) {
             console.log('They include the local data sets: keep them out of git (a folder under localdata/ is '

@@ -221,7 +221,7 @@ Options, after `--`: `--data`, `--seeds`, `--no-local` and `--set` (where to sta
 
 `--csv <folder>` also writes the result as tables, one CSV file each, to explore in a statistics package. They
 hold the report's numbers at full precision, and what the report leaves out: every feature at the defaults and
-at the result, violated or not.
+at the result, violated or not, and every setting the search scored, with each data set's score there.
 
 | File | One row per |
 |---|---|
@@ -231,6 +231,14 @@ at the result, violated or not.
 | `data-sets.csv` | data set: its score at the defaults and at the result |
 | `runs.csv` | data set and seed: both scores, and both fits' bends, extremes, inflections and steps |
 | `features.csv` | feature, per data set and seed: its violation, penalty and reading at both settings |
+| `settings.csv` | setting the search scored, data set and seed: a column per knob, the score there and the fit's bends, extremes, inflections and steps |
+
+`runs.csv` and `features.csv` are at two settings only, the defaults and the result (which `knobs.csv` gives);
+`settings.csv` has them all, the reviewed data sets at each. The search scores the start, every other value of
+every knob around it, and the same around each setting it moves to, so the settings lie along the knobs' axes
+through those points, not on a full grid. `differs_from_start` and `differs_from_result` name the knobs a setting
+has otherwise than there: the rows with one knob in `differs_from_result` are that knob's profile at the result,
+per data set and seed, and `setting_score` is the mean the search minimizes.
 
 A violation is as measured; a penalty is capped at 1 and multiplied by the feature's weight. A value that is not
 a finite number (the rounding limit's Infinity) is empty in its numeric column and spelled out in the `_label`
