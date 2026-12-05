@@ -38,6 +38,7 @@ import { stateToHash, hashToState, AN_MAX_SEGMENTS, MAX_N, PANE_COUNTS, FEATURE_
 import { fmtExp, sentence } from './format.js';
 import { createMainChart, drawLegend } from './chart.js';
 import { createTargets } from './targets.js';
+import { frameHeight } from '../core/targets.js';
 import { cellEdges } from './layout.js';
 import { onThemeChange } from './theme.js';
 import { toCsv, fitTables } from './export.js';
@@ -1514,8 +1515,8 @@ async function startup() {
         if (reason)
             return { id, local, source, region: null, fit: null, reason };
         const { fit } = view.phase2;
-        return { id, local, source, region, fit: { g: fit.g, bendAt: fit.bends?.map(b => b.x),
-            leaves: fit.maxRatio > 1 + LEAVE_TOL }, reason };
+        return { id, local, source, region, height: frameHeight(view.data.y),
+            fit: { g: fit.g, bendAt: fit.bends?.map(b => b.x), leaves: fit.maxRatio > 1 + LEAVE_TOL }, reason };
     }
 
     /** The chart model and Aₙ boxes for a computed view, with the display settings' hidden layers. */

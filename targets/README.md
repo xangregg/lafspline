@@ -26,13 +26,17 @@ When a data set has a target, the app shows its score under the chart: the share
 drawn (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served by `npm run serve` on this machine, the panel
 also has **Edit target** (or **Add a target**): a row per feature with its kind, stretch, weight and violation,
 bars on the chart for the stretches, and for the selected row a knob on the x axis at each end (a `band`: two
-more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). A selected `bow` or
-`sharpest` is drawn on the chart as well: the chord of the fit over its window (the stretch for a `bow`, the
-window of the sharpest bend for a `sharpest`), an arc for each limit, the range between them shaded, and a dashed
-arc for the fit's own reading, red when it is outside. An arc is the parabola with that bow on the chord, so its
-distance from the chord at the middle is the limit in median half-widths; the knob there moves the limit. The
-arcs show how much the fit may bend, not where it must run: the fit is judged by its reading, not by staying
-between them. **Save** writes the file here (a local data set's: in `localdata/targets/`) and `index.json`, the list of targets the app reads; other
+more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). A selected `bow` is
+drawn on the chart as well: the chord of the fit over the stretch, an arc for each limit, the range between them
+shaded, and a dashed arc for the fit's own reading, red when it is outside. An arc is the parabola with that bow
+on the chord, so its distance from the chord at the middle is the limit in median half-widths; the knob there
+moves the limit. The arcs show how much the fit may bend, not where it must run: the fit is judged by its
+reading, not by staying between them. A selected `sharpest` marks the piece of the fit that turns most, and from
+the piece's end draws directions: straight on (thin), each limit with a knob to drag, the turns allowed shaded
+between them, and dashed the direction the fit leaves in, red when it is outside. The directions are those of the
+frame the bend is read in (see Features), so the angle on screen is the degrees given only when the view has
+that frame's shape.
+**Save** writes the file here (a local data set's: in `localdata/targets/`) and `index.json`, the list of targets the app reads; other
 servers get a download instead. A target is not a setting: it is not in links or the undo history.
 
 ## Reviewing a file
@@ -53,7 +57,9 @@ after it 1, the rise after it 0.5, and a straight start to the fall 0.25.
 
 Heights are in half-widths of the region, the scale of what the data can tell apart. For `flat`, `straight` and
 `band`, which ask where the fit is on the stretch, it is the region's half-width there (**local**: the median of
-its half-widths over the stretch); for the rest it is the median half-width of the whole region.
+its half-widths over the stretch); for the rest it is the median half-width of the whole region. A `sharpest`
+alone is not a height: it is a turn in degrees, read in a frame as wide as the x range and as tall as the data's
+y range.
 
 | `kind` | What it asks of the fit on the stretch | Violation |
 |---|---|---|
@@ -61,7 +67,7 @@ its half-widths over the stretch); for the rest it is the median half-width of t
 | `straight` | a straight line at any slope | its largest distance from the line through its two ends, in local half-widths (0.05 is allowed) |
 | `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range |
 | `bending` | all its bending there, whichever way, as the same height, is between `lo` and `hi` (either may be left out) | how far the bending is outside the range, as a share: (bending − `hi`) / (`hi` + 1) over, (`lo` − bending) / `lo` under |
-| `sharpest` | its sharpest bend there, the largest bow over any window 5% of the x range wide, as a size, is between `lo` and `hi` (either may be left out; `hi` above 0) | how far the size is outside the range, as a share of the limit: (size − `hi`) / `hi` over, (`lo` − size) / `lo` under |
+| `sharpest` | its sharpest bend there, the most it turns over any piece of its curve 5% of the frame's width long, in degrees, is between `lo` and `hi` (either may be left out; `hi` above 0, both 180 at most) | how far the turn is outside the range, as a share of the limit: (turn − `hi`) / `hi` over, (`lo` − turn) / `lo` under |
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
 | `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
@@ -116,30 +122,43 @@ bending changes a little with the seed (the region's width does), so leave room:
 to 80 over seeds 1 to 5.
 
 `sharpest` is for how a bend is made: spread over its stretch, or all at one place. A `bow` and a `bending` read
-the same for both, since each adds up the changes of slope over the whole stretch. The sharpest bend is the
-largest bow, by size, over any window of one fixed width inside the stretch: 5% of the x range (`SHARP_WINDOW`),
-or the stretch itself when that is narrower. A bend spread over a long stretch puts little of itself in any one
-window; a kink puts all of itself in one. So:
+the same for both, since each adds up the changes of slope over the whole stretch. The sharpest bend is the most
+the fit's direction turns over any piece of its curve of one fixed length inside the stretch, in degrees. A bend
+spread over a long stretch puts little of its turn in any one piece; a kink puts all of it in one.
+
+Length along a curve and direction need x and y in one unit, so the fit is read as a shape, in a **frame** as
+wide as the x range and as tall as the data's y range: about the chart as first drawn. In it a direction of 45°
+crosses the frame from corner to corner, and a piece is 5% of the frame's width long (`SHARP_WINDOW`): 5% of the
+x range where the fit is level, and less of x the steeper it is. The piece has a fixed length along the curve and
+not a fixed width in x because that is where the eye finds a bend: where a level fit starts to climb it turns by
+most of a right angle in a short length, while further up, where its slope may change more, it only goes from
+steep to steeper. (Read by its change of slope over a fixed width, the Oklahoma earthquakes' climb had its
+sharpest bend halfway up, past the elbow.) So:
 
 - an upper limit asks for a soft bend, wherever on the stretch it is: the fit may bend as much as the `bow`
   beside it asks, but not all at once. A lower limit asks for a corner, as at a step;
-- the window does not change with the stretch, so one limit means the same on any stretch of a data set, and the
+- the piece does not change with the stretch, so one limit means the same on any stretch of a data set, and the
   reading does not grow with the stretch's length as a bow's does;
 - it is a size, with no direction: a `bow` on the same stretch says which way;
-- the numbers are small. Over seeds 1 to 5 the default fit's sharpest bend reads about 0.5 at a sine's turn
-  (the true curve: 0.35) and 0.2 on the exponential's rise (0.17);
-- a fit's corner reads far less than the true curve's, since the fit rounds a corner as far as the region lets
-  it: 0.7 to 1.0 at the corners of the step and the box (the true curve: 12), 1.6 to 2.8 at HeaviSine's jumps
-  (34), over seeds 1 to 5 and bend lengths 0.02 to 0.1. A lower limit is for the fit's reading, not the truth's;
-- a bend that fits inside one window reads the same as a kink, since a window's bow comes from the slopes at its
-  two ends. The default bend length (0.05 of the x range) is the window's width, so a shorter bend length shows
-  only where the fit bends much at one place: 0.31 at 0.02 against 0.20 at 0.05 on the exponential, but 0.57
-  against 0.52 at the sine's turn. A narrower window (`SHARP_WINDOW`) would tell them apart further down, and
-  read more noise;
-- noise in the fit reads as bends too, so a limit close to the true curve's reading is missed by a fit that
-  wiggles a little. Leave room, as for `bending`.
+- the reading has a ceiling. The graph of a function turns less than 180°, and a corner between level and a
+  steep rise turns less than 90°: a step's true corner reads 90°, the default fit's 77° to 79°. Where the fit is
+  steep on both sides of a turn, as at a narrow peak, the reading is near the ceiling whether the top is round
+  or pointed, and a limit cannot ask for a softer one: at a turn of sin(4πt) the true curve reads 96° to 99° and
+  the default fit 75° to 123° over seeds 1 to 5;
+- it does tell a soft bend from a sharp one where the curve is not steep on both sides. Over seeds 1 to 5 the
+  default fit reads 48° to 67° on the logistic ramp, whose true curve reads 23°, and 9° to 13° on the
+  exponential's rise (true: 5°);
+- a bend that fits inside one piece reads the same as a kink, the turn being read from the directions at the
+  piece's two ends. The fitter's bend length is in shares of the x range, and its default (0.05) is the piece's
+  length where the fit is level, so a shorter bend length shows only in part: on the exponential's rise 10° to
+  21° at 0.02 against 9° to 13° at 0.05, on the ramp 64° to 68° against 48° to 67°, and at the sine's turn not
+  at all. A shorter piece (`SHARP_WINDOW`) would tell them apart further down, and read more noise;
+- the fit's own small turns count: a straight line's default fit goes level at one end and reads 25° to 29°
+  there. Leave room, as for `bending`, and look at where the piece is;
+- the frame's height is the data's y range, so an outlier in y makes every direction flatter, and on a
+  simulated signal the reading changes a little with the seed.
 
-Its violation is a share of the limit, like a bending's: (size − `hi`) / `hi` over the range, (`lo` − size) /
+Its violation is a share of the limit, like a bending's: (turn − `hi`) / `hi` over the range, (`lo` − turn) /
 `lo` under it, so a bend twice as sharp as allowed is a miss. `hi` must be above 0; for no bend at all there is
 `straight`.
 

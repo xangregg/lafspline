@@ -177,7 +177,8 @@ export function createMainChart(container, opts = {}) {
     const hitY = interactive ? svg.append('rect').attr('class', 'axis-hit y') : null;
     // above the axis strips, so a knob takes the drag that would otherwise pan the axis under it
     const gTargets = interactive ? svg.append('g').attr('class', 'target-marks') : null;
-    // a bow's limit arcs, clipped to the plot and under the bars and knobs (which sit on its edges, unclipped)
+    // a bow's limit arcs and a sharpest bend's directions, clipped to the plot and under the bars and knobs (which
+    // sit on its edges, unclipped)
     const gTargetArcs = gTargets ? gTargets.append('g').attr('clip-path', `url(#${clipId})`) : null;
     const resetButton = interactive
         ? plot.append('button').attr('type', 'button').attr('class', 'reset-view').attr('hidden', '')
@@ -661,18 +662,28 @@ export function createMainChart(container, opts = {}) {
      * on the x axis, where an area's end may coincide with the stretch's). Dragging a knob reports the value under
      * the pointer; the caller clamps and rounds it and sets the marks again. Not part of the exported SVG.
      *
-     * A selected feature with arcs (a bow, a sharpest bend) shows its limits as heights on the fit: the chord from
+     * A selected feature with arcs (a bow) shows its limits as heights on the fit: the chord from
      * (x0, y0) to (x1, y1), and for each of lo, hi and fit that is given the parabola through the chord's ends
      * that is value · scale below it at the middle (above for a negative product). lo and hi are solid, with the
      * space between them shaded and a knob at the middle of each; fit, the fit's own reading, is dashed. A knob
      * dragged reports the value whose arc passes under the pointer.
      *
+     * A selected feature with turns (a sharpest bend) shows its limits as directions: the piece of curve through
+     * `points` is marked, and from `pivot` a line runs to end(value) for a turn of 0 (straight on, thin), for lo
+     * and hi (solid, a knob at the end of each) and for fit (dashed); the turns of `span`, those allowed, are
+     * shaded as a fan of `fan` such lines. A knob dragged reports value(x, y), the turn whose line passes under
+     * the pointer. The caller owns the geometry, which is that of the frame the turn is read in, not the view's.
+     *
      * @param {{features: {from: number, to: number, kind: string, lo?: number, hi?: number, area?: number[],
      *     arcs?: {x0: number, y0: number, x1: number, y1: number, scale: number, fit: number, lo?: number,
-     *     hi?: number, name: string}, violated: boolean}[], selected: number, editable: boolean,
-     *     onSelect: function(number): void, onMove: function(string, number): void}|null} spec  onMove: the field
-     *     ('from', 'to', 'lo', 'hi', 'area0', 'area1') and its value at the pointer, in data units (for a feature
-     *     with arcs, lo and hi in the arcs' units); arcs.scale: units of y per unit of lo, hi and fit
+     *     hi?: number, name: string}, turns?: {points: number[][], pivot: number[], fit: number, lo?: number,
+     *     hi?: number, span: number[], fan: number, name: string, unit: string, note: string,
+     *     end: function(number): number[], value: function(number, number): number}, violated: boolean}[],
+     *     selected: number, editable: boolean, onSelect: function(number): void,
+     *     onMove: function(string, number): void}|null} spec  onMove: the field ('from', 'to', 'lo', 'hi',
+     *     'area0', 'area1') and its value at the pointer, in data units (for a feature with arcs or turns, lo and
+     *     hi in their units); arcs.scale: units of y per unit of lo, hi and fit; turns.points, pivot and end's
+     *     result: [x, y] in data units
      */
     function setTargets(spec) {
         targetSpec = spec;
@@ -746,13 +757,39 @@ export function createMainChart(container, opts = {}) {
                 const cx = sx(xm);
                 const cy = sy(ym - a[field] * a.scale);
                 if (spec.editable && cx >= left - 0.5 && cx <= right + 0.5 && cy >= M.top - 0.5 && cy <= bottom + 0.5)
-                    knobs.push({ field, cx, cy, toValue: y => (ym - y) / a.scale });
+                    knobs.push({ field, cx, cy, toValue: (x, y) => (ym - y) / a.scale });
             }
             if (a.lo !== undefined && a.hi !== undefined)
                 lenses.push(`${path(points(a.lo))}L${path(points(a.hi).reverse()).slice(1)}Z`);
             arcs.push({ key: `fit${d.violated ? ' violated' : ''}`, d: path(points(a.fit)),
                 title: `the fit's ${a.name} now: ${Number(a.fit.toFixed(2))} half-widths` });
         }
+        // a sharpest bend's limits: directions from the end of the piece of curve that turns most
+        const pieces = [];
+        for (const d of chosen.filter(f => f.turns)) {
+            const t = d.turns;
+            const at = ([x, y]) => [sx(x), sy(y)];
+            const path = pts => `M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}`;
+            const ray = value => path([at(t.pivot), at(t.end(value))]);
+            pieces.push(path(t.points.map(at)));
+            chords.push(ray(0));
+            const [a, b] = t.span;
+            if (b > a) {
+                const fan = Array.from({ length: t.fan + 1 }, (_, k) => at(t.end(a + (b - a) * k / t.fan)));
+                lenses.push(`${path([at(t.pivot), ...fan])}Z`);
+            }
+            for (const field of ['lo', 'hi'].filter(name => t[name] !== undefined)) {
+                arcs.push({ key: field, d: ray(t[field]),
+                    title: `${t.name} at ${field === 'lo' ? 'least' : 'most'} ${t[field]}${t.unit}, ${t.note}` });
+                const [cx, cy] = at(t.end(t[field]));
+                if (spec.editable && cx >= left - 0.5 && cx <= right + 0.5 && cy >= M.top - 0.5 && cy <= bottom + 0.5)
+                    knobs.push({ field, cx, cy, toValue: t.value });
+            }
+            arcs.push({ key: `fit${d.violated ? ' violated' : ''}`, d: ray(t.fit),
+                title: `the fit's ${t.name} now: ${Number(t.fit.toFixed(1))}${t.unit}, ${t.note}` });
+        }
+        gTargetArcs.selectAll('path.target-piece').data(pieces).join('path').attr('class', 'target-piece')
+            .attr('d', d => d);
         gTargetArcs.selectAll('path.target-lens').data(lenses).join('path').attr('class', 'target-lens')
             .attr('d', d => d);
         gTargetArcs.selectAll('path.target-chord').data(chords).join('path').attr('class', 'target-chord')
@@ -777,9 +814,11 @@ export function createMainChart(container, opts = {}) {
                         return;
                     const [mx, my] = d3.pointer(event, svg.node());
                     const onX = knobDrag.field !== 'lo' && knobDrag.field !== 'hi';
-                    const at = onX ? sx.invert(mx) : sy.invert(my);
-                    // a limit drawn as an arc: the value whose arc is under the pointer, not the y there
-                    targetSpec.onMove(knobDrag.field, knobDrag.toValue ? knobDrag.toValue(at) : at);
+                    const x = sx.invert(mx);
+                    const y = sy.invert(my);
+                    // a limit drawn as an arc or a direction: the value whose line is under the pointer, not the
+                    // y there
+                    targetSpec.onMove(knobDrag.field, knobDrag.toValue ? knobDrag.toValue(x, y) : (onX ? x : y));
                 })
                 .on('pointerup pointercancel', () => {
                     knobDrag = null;

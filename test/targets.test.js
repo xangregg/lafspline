@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
-    targetIndex, prepareTargets, scoreSettings, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf, localHalf,
-    KINDS, VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW,
+    targetIndex, prepareTargets, scoreSettings, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
+    directionAt, frameHeight, localHalf, KINDS, VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
@@ -26,8 +26,8 @@ function fitOf(f, bendAt = []) {
 }
 
 /** The score of a curve against features, as a reviewed target. */
-function scoreOf(features, f, bendAt) {
-    return scoreTarget({ id: 't', reviewed: true, features }, region, fitOf(f, bendAt));
+function scoreOf(features, f, bendAt, height) {
+    return scoreTarget({ id: 't', reviewed: true, features }, region, fitOf(f, bendAt), height);
 }
 
 // level at 0 up to 0.4, a straight rise of 2 to 0.6, level after
@@ -219,57 +219,83 @@ test('bending is all the slope\'s changes over the stretch, whichever way, as th
     assert.ok(Math.abs(at(2, 4, x => 3 * x).violations[0] - 1) < TOL);
 });
 
-test('the sharpest bend is the largest bow over a window of fixed width, wherever it is on the stretch', () => {
-    const sharpest = (f, from, to) => sharpestOf(grid, grid.map(f), from, to, 1);
+test('the sharpest bend is the most the curve turns over a piece of fixed length, in the frame of the data', () => {
+    const DEG = 180 / Math.PI;
+    const TURN_TOL = 1e-9; // degrees
+    const sharpest = (f, from, to, height = 1) => sharpestOf(grid, grid.map(f), from, to, height);
     const bow = (f, from, to) => bowOf(grid, grid.map(f), from, to, 1).bow;
-    const W = SHARP_WINDOW; // of an x range of 1
-    assert.ok(Math.abs(sharpest(x => 3 * x, 0.2, 0.7).bow) < TOL);
-    // a parabola bends the same everywhere: every window bows c · W² / 8, either way up
-    assert.ok(Math.abs(sharpest(x => 4 * x * x, 0.2, 0.7).bow - W * W) < TOL);
-    assert.ok(Math.abs(sharpest(x => -4 * x * x, 0.2, 0.7).bow + W * W) < TOL);
-    // a stretch narrower than the window is its own window, also at the end of the grid
-    assert.ok(Math.abs(sharpest(x => 4 * x * x, 0.5, 0.52).bow - bow(x => 4 * x * x, 0.5, 0.52)) < TOL);
-    assert.deepEqual([sharpest(x => 4 * x * x, 0.5, 0.52).from, sharpest(x => 4 * x * x, 0.5, 0.52).to], [0.5, 0.52]);
-    assert.ok(Math.abs(sharpest(x => 4 * x * x, 0.97, 1).bow - bow(x => 4 * x * x, 0.97, 1)) < TOL);
+    const W = SHARP_WINDOW; // frame widths; the x range is 1
+    assert.equal(frameHeight([3, -1, 2]), 4);
+    assert.ok(Math.abs(sharpest(x => 3 * x, 0.2, 0.7).turn) < TURN_TOL);
 
-    // A kink and a parabola with the same slopes at the two ends of [0.2, 0.7] have the same bow and the same
-    // bending there; the kink turns all of it inside one window, the parabola a tenth (W over the length 0.5)
+    // A kink from level to a slope of 1, in a frame as tall as it is wide: 45°, either way up, read on a piece
+    // that has the kink inside it and is W long along the curve (less than W wide in x: part of it climbs)
     const kink = x => Math.max(x - 0.3, 0);
+    const sharp = sharpest(kink, 0.2, 0.7);
+    assert.ok(Math.abs(sharp.turn - 45) < TURN_TOL);
+    assert.ok(sharp.from < 0.3 && sharp.to > 0.3);
+    assert.ok(Math.abs((0.3 - sharp.from) + (sharp.to - 0.3) * Math.SQRT2 - W) < TOL);
+    assert.ok(Math.abs(sharpest(x => -kink(x), 0.2, 0.7).turn + 45) < TURN_TOL);
+    // the frame is the data's: in one twice as tall the same curve is half as steep
+    assert.ok(Math.abs(sharpest(kink, 0.2, 0.7, 2).turn - Math.atan(1 / 2) * DEG) < TURN_TOL);
+    assert.ok(Math.abs(directionAt(grid, grid.map(kink), 0.5, 2) - Math.atan(1 / 2) * DEG) < TURN_TOL);
+    // it does not grow with the stretch, and a kink outside the stretch is not read
+    assert.ok(Math.abs(sharpest(kink, 0, 1).turn - 45) < TURN_TOL);
+    assert.ok(Math.abs(sharpest(kink, 0.4, 0.9).turn) < TURN_TOL);
+
+    // A parabola with the kink's slopes at the two ends of [0.2, 0.7] has the same bow and the same bending
+    // there; the kink turns all of it inside one piece, the parabola a small share, most where it is level
     const soft = x => (x - 0.2) ** 2;
     assert.ok(Math.abs(bow(kink, 0.2, 0.7) - bow(soft, 0.2, 0.7)) < TOL);
     assert.ok(Math.abs(bendingOf(grid, grid.map(kink), 0.2, 0.7, 1) - bendingOf(grid, grid.map(soft), 0.2, 0.7, 1))
         < TOL);
-    const sharp = sharpest(kink, 0.2, 0.7);
-    assert.ok(Math.abs(sharp.bow - W / 8) < TOL);
-    assert.ok(sharp.from < 0.3 && sharp.to > 0.3 && Math.abs(sharp.to - sharp.from - W) < TOL);
-    assert.ok(Math.abs(sharpest(soft, 0.2, 0.7).bow - W / 8 / 10) < TOL);
-    // it does not grow with the stretch, and a kink outside the stretch is not read
-    assert.ok(Math.abs(sharpest(kink, 0, 1).bow - W / 8) < TOL);
-    assert.ok(Math.abs(sharpest(kink, 0.4, 0.9).bow) < TOL);
-    // a step bows 0 over its whole width; its two corners are as sharp as ever, one each way
+    const gentle = sharpest(soft, 0.2, 0.7);
+    assert.ok(gentle.turn > 5 && gentle.turn < 6.5, `${gentle.turn}`); // atan(2 · W) is 5.7°
+    assert.ok(Math.abs(gentle.from - 0.2) < TOL);
+    // a circle turns the same everywhere: a piece W long on a radius of 1 turns W radians (the curve is read on
+    // a grid: straight between its points, slopes over a grid step to either side)
+    const bowl = x => -Math.sqrt(1 - (x - 0.5) ** 2);
+    assert.ok(Math.abs(sharpest(bowl, 0.2, 0.8).turn - W * DEG) < 0.01);
+    assert.ok(Math.abs(sharpest(bowl, 0.3, 0.6).turn - W * DEG) < 0.01);
+    // a stretch whose curve is shorter than a piece is one piece, also at the end of the grid
+    const short = sharpest(soft, 0.5, 0.52);
+    assert.deepEqual([short.from, short.to], [0.5, 0.52]);
+    assert.ok(Math.abs(short.turn - (Math.atan(0.64) - Math.atan(0.6)) * DEG) < TURN_TOL);
+    assert.ok(Number.isFinite(sharpest(soft, 0.97, 1).turn));
+    // a step turns 0 from end to end; its two corners are as sharp as ever, one each way (in a frame 8 tall the
+    // rise of slope 10 has a slope of 1.25, and a piece reaches from the level across a corner)
     assert.ok(Math.abs(bow(step, 0.2, 0.8)) < TOL);
-    assert.ok(Math.abs(Math.abs(sharpest(step, 0.2, 0.8).bow) - 10 * W / 8) < TOL);
-    assert.ok(Math.abs(sharpest(x => -step(x), 0.5, 0.8).bow - 10 * W / 8) < TOL);
+    assert.ok(Math.abs(Math.abs(sharpest(step, 0.2, 0.8, 8).turn) - Math.atan(1.25) * DEG) < TURN_TOL);
+    assert.ok(Math.abs(sharpest(x => -step(x), 0.5, 0.8, 8).turn - Math.atan(1.25) * DEG) < TURN_TOL);
+
+    // Regression: a level curve that starts to climb, steeper and steeper. Its sharpest bend is where it turns
+    // up, not further up, where its slope changes most (which a window of fixed width in x, read by its change
+    // of slope, took for the sharpest: the Oklahoma earthquakes' climb was read halfway up, past the elbow)
+    const climb = x => 100 * Math.max(x - 0.4, 0) ** 3;
+    const elbow = sharpest(climb, 0.3, 1, climb(1));
+    assert.ok(elbow.from > 0.4 && elbow.to < 0.7, `${elbow.from} to ${elbow.to}`);
+    assert.ok(bow(climb, 0.95, 1) > 2 * bow(climb, elbow.from, elbow.from + W));
 
     // the violation is a share of the limit: over hi by (size − hi) / hi, under lo by (lo − size) / lo
-    const corner = x => 80 * kink(x); // its sharpest bend bows 80 · W / 8 = 0.5
-    const at = (lo, hi, f = corner) => scoreOf([{ kind: 'sharpest', from: 0.2, to: 0.7, lo, hi }], f);
-    assert.equal(at(undefined, 0.5 + TOL).total, 0);
-    assert.equal(at(0.4, 0.6).total, 0);
-    assert.ok(Math.abs(at(undefined, 0.4).violations[0] - 0.25) < TOL);
-    assert.ok(Math.abs(at(1, undefined).violations[0] - 0.5) < TOL);
-    // twice the limit is a miss, and more counts no further; the size is what counts, whichever way it bends
-    assert.ok(Math.abs(at(undefined, 0.25).violations[0] - 1) < 1e-6);
-    assert.equal(at(undefined, 0.1).score, 1);
-    assert.ok(Math.abs(at(undefined, 0.4, x => -corner(x)).violations[0] - 0.25) < TOL);
-    assert.match(at(undefined, 0.4).items[0].statement,
-        /its sharpest bend bows 0\.50 half-widths over \[0\.\d+, 0\.\d+\]/);
-    assert.match(at(undefined, 0.4).items[0].statement, /wanted at most 0\.4: 0\.10 over, as a share of 0\.4/);
-    assert.match(at(1, undefined).items[0].statement, /wanted at least 1: 0\.50 short, as a share of 1/);
-    assert.match(at(0.4, 0.6).readings[0], /its sharpest bend bows 0\.50 half-widths/);
+    const at = (lo, hi, f = kink) => scoreOf([{ kind: 'sharpest', from: 0.2, to: 0.7, lo, hi }], f, [], 1);
+    assert.equal(at(undefined, 45 + 1e-6).total, 0);
+    assert.equal(at(40, 50).total, 0);
+    assert.ok(Math.abs(at(undefined, 36).violations[0] - 0.25) < TOL);
+    assert.ok(Math.abs(at(90, undefined).violations[0] - 0.5) < TOL);
+    // twice the limit is a miss, and more counts no further; the size is what counts, whichever way it turns
+    assert.ok(Math.abs(at(undefined, 22.5).violations[0] - 1) < 1e-6);
+    assert.equal(at(undefined, 10).score, 1);
+    assert.ok(Math.abs(at(undefined, 36, x => -kink(x)).violations[0] - 0.25) < TOL);
+    assert.match(at(undefined, 36).items[0].statement, /its sharpest bend turns 45\.0° over \[0\.\d+, 0\.\d+\]/);
+    assert.match(at(undefined, 36).items[0].statement, /wanted at most 36°: 9\.0° over, as a share of 36°/);
+    assert.match(at(90, undefined).items[0].statement, /wanted at least 90°: 45\.0° short, as a share of 90°/);
+    assert.match(at(40, 50).readings[0], /its sharpest bend turns 45\.0° over .* wanted 40° to 50°/);
     // a straight line has no bend to be too sharp, and all of a wanted corner is missing
-    assert.equal(at(undefined, 0.1, x => 3 * x).violations[0], 0);
-    assert.ok(Math.abs(at(0.2, undefined, x => 3 * x).violations[0] - 1) < TOL);
+    assert.equal(at(undefined, 10, x => 3 * x).violations[0], 0);
+    assert.ok(Math.abs(at(20, undefined, x => 3 * x).violations[0] - 1) < TOL);
+    // the frame's height is the data's, which the curve does not have: without it the feature cannot be read
+    assert.throws(() => scoreOf([{ kind: 'sharpest', from: 0.2, to: 0.7, hi: 40 }], kink), /frame's height/);
+    assert.equal(scoreOf([{ kind: 'flat', from: 0, to: 0.2 }], kink).total, 0);
 });
 
 test('flat, straight and band are read in half-widths of the region on their stretch, the rest in its median', () => {
@@ -542,10 +568,11 @@ test('a malformed target is refused', () => {
     assert.throws(bad({ kind: 'bow', from: 0, to: 1, lo: 0.2, hi: 0.1 }), /lo not above hi/);
     assert.throws(bad({ kind: 'flat', from: 0, to: 1, lo: 0 }), /only band, bow, bending and sharpest/);
     assert.throws(bad({ kind: 'sharpest', from: 0, to: 1 }), /needs lo, hi or both/);
-    assert.throws(bad({ kind: 'sharpest', from: 0, to: 1, lo: -0.1, hi: 1 }), /0 or more/);
+    assert.throws(bad({ kind: 'sharpest', from: 0, to: 1, lo: -0.1, hi: 1 }), /0 to 180/);
+    assert.throws(bad({ kind: 'sharpest', from: 0, to: 1, hi: 181 }), /0 to 180/);
     assert.throws(bad({ kind: 'sharpest', from: 0, to: 1, hi: 0 }), /hi must be above 0/);
-    bad({ kind: 'sharpest', from: 0, to: 1, hi: 0.4 })();
-    bad({ kind: 'sharpest', from: 0, to: 1, lo: 0.5 })();
+    bad({ kind: 'sharpest', from: 0, to: 1, hi: 40 })();
+    bad({ kind: 'sharpest', from: 0, to: 1, lo: 60 })();
     bad({ kind: 'bow', from: 0, to: 1, hi: 0.1 })();
     bad({ kind: 'bow', from: 0, to: 1, lo: 0, hi: 0 })();
     assert.match(formatTarget({ id: 'x', reviewed: false, features: [{ kind: 'bow', from: 0, to: 1, lo: 0.2 }] }),

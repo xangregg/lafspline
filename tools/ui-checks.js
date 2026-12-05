@@ -11,7 +11,8 @@
 // 4. Anchors typed in the Fit section reach the chart as diamonds (a set slope as a tick) and the readouts as a row.
 // 5. The data set's target is scored under the chart, and on this machine its editor's knob on the x axis moves a
 //    feature's end, marks the target as unsaved, and Revert puts it back; a max has knobs along the top of the plot
-//    that move its area's ends; a bow has an arc on the chart for each limit, with a knob that moves the limit.
+//    that move its area's ends; a bow has an arc on the chart for each limit, with a knob that moves the limit;
+//    a sharpest bend has the piece of the fit that turns most marked, and a direction with a knob for its limit.
 //    Nothing is saved.
 // 6. A link to a data set that is not here, put in the address of the open page, shows the default data set and
 //    says so. (Regression: only a link the page was opened with was checked; on a change of the hash the name went
@@ -168,13 +169,35 @@
             hiMoved = hi() > hiBefore;
         }
         button('Revert').click();
+        // a sharpest bend's limit is a direction from the end of the piece that turns most; its knob dragged
+        // sets the limit to the turn of the line under the pointer, a whole number of degrees
+        const sharpKind = panel.querySelector('tr.selected select');
+        sharpKind.value = 'sharpest';
+        sharpKind.dispatchEvent(new Event('change', { bubbles: true }));
+        const turnBefore = hi();
+        const piece = svg().querySelectorAll('.target-piece').length;
+        const turnKnob = svg().querySelector('.target-knob.hi');
+        let turnMoved = false;
+        if (turnKnob) {
+            const q = turnKnob.getBoundingClientRect();
+            const drag = (type, dy) => turnKnob.dispatchEvent(new PointerEvent(type, { bubbles: true,
+                cancelable: true, clientX: q.x + q.width / 2, clientY: q.y + q.height / 2 + dy, button: 0,
+                pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+            drag('pointerdown', 0);
+            drag('pointermove', 12);
+            drag('pointerup', 12);
+            turnMoved = hi() !== turnBefore && Number.isInteger(hi()) && hi() >= 1 && hi() <= 180;
+        }
+        button('Revert').click();
         button('Done').click();
-        const arcsGone = svg().querySelectorAll('.target-arc').length === 0;
-        const ok = moved && unsaved && reverted && areaMoved && arcs === 2 && hiMoved && arcsGone;
+        const arcsGone = svg().querySelectorAll('.target-arc, .target-piece').length === 0;
+        const ok = moved && unsaved && reverted && areaMoved && arcs === 2 && hiMoved && piece === 1 && turnMoved
+            && arcsGone;
         if (!ok) {
             console.error(`targets: knob moved the end ${moved}, marked unsaved ${unsaved}, reverted ${reverted}, `
                 + `area knob moved the area's end ${areaMoved}, a bow's limit arcs ${arcs}, its knob moved the `
-                + `limit ${hiMoved}, arcs gone when done ${arcsGone}`);
+                + `limit ${hiMoved}, a sharpest bend's piece ${piece}, its knob moved the limit ${turnMoved}, `
+                + `marks gone when done ${arcsGone}`);
         }
         results.push({ key: 'targets', ok });
     }

@@ -1,8 +1,9 @@
 // The target of the data set on show (targets/<id>.json, core/targets.js): its score against the fit drawn, under
 // the chart, wherever the page is served; and, on this machine, an editor for it. The features' stretches are bars
 // on the chart, and the selected one has knobs on the x axis for its two ends (a band: also on the y axis for its
-// two values; a max or min: also along the top of the plot for the two ends of its local area; a bow or a sharpest
-// bend: its limits drawn as arcs on the fit, with a knob on each, see arcsOf).
+// two values; a max or min: also along the top of the plot for the two ends of its local area; a bow: its limits
+// drawn as arcs on the fit, with a knob on each, see arcsOf; a sharpest bend: the piece of the fit that turns
+// most, and its limits as directions from the piece's end, with a knob on each, see turnsOf).
 //
 // A target is no setting of the app: it is not in the link or the undo history, and editing it refits nothing. It
 // is scored against the fit as the settings now make it, so the total moves with the settings.
@@ -16,8 +17,8 @@
 // extension (key), since a local data set may have the id of a bundled one.
 
 import {
-    scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, sharpestOf, valueAt, localHalf, KINDS,
-    median, SHARP_WINDOW,
+    scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, sharpestOf, directionAt, valueAt,
+    localHalf, KINDS, median, SHARP_WINDOW, TURN_MOST,
 } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
@@ -34,8 +35,14 @@ const BOW_DIGITS = 2; // decimals of a bow, in half-widths
 // many half-widths, so its room goes with its size. At most, it also allows NEW_BOW_ROOM over, for a level stretch
 const NEW_BENDING_ROOM = 0.1;
 const BENDING_DIGITS = 3; // significant digits of a bending's range made here
-// A sharpest bend made here may be the fit's own and this share of it sharper (and at least a step of BOW_DIGITS)
+// A sharpest bend made here may be the fit's own and this share of it sharper (and at least a degree)
 const NEW_SHARPEST_ROOM = 0.1;
+const TURN_DIGITS = 0; // decimals of a sharpest bend's limit, in degrees
+// How far from the end of its piece of curve a sharpest bend's directions are drawn, in the frame it is read in
+// (frame widths): long enough to tell two directions a few degrees apart
+const TURN_RAY = 0.1;
+const TURN_FAN = 24; // directions drawn between the two limits to shade the turns allowed
+const DEGREES = 180 / Math.PI; // degrees per radian
 const SCORE_DIGITS = 3; // decimals of a target's score, which is 0 to 1
 const PENALTY_DIGITS = 2; // and of a feature's weighted violation
 
@@ -67,7 +74,8 @@ function roundTo(v, span) {
  * own bow there (NEW_BOW_ROOM), a bending around the fit's own bending (NEW_BENDING_ROOM), a bend count gets
  * [0, the fit's bends there], a max or min gets a local area around its stretch (NEW_AREA), a sharpest bend gets
  * an upper limit a little above the fit's own (NEW_SHARPEST_ROOM). lo and hi are kept only within a kind: a band's
- * are y values, a bow's are half-widths either way, a bending's and a sharpest bend's are 0 or more.
+ * are y values, a bow's are half-widths either way, a bending's are half-widths, 0 or more, and a sharpest bend's
+ * are degrees.
  */
 function shapedFor(feature, kind, ctx) {
     const next = { kind, from: feature.from, to: feature.to };
@@ -108,10 +116,11 @@ function shapedFor(feature, kind, ctx) {
                 next[field] = feature[field];
         }
         else {
-            const size = Math.abs(sharpestOf(ctx.region.grid, ctx.fit.g, feature.from, feature.to,
-                median(ctx.region.half)).bow);
-            const step = 10 ** -BOW_DIGITS;
-            next.hi = Number((Math.ceil(size * (1 + NEW_SHARPEST_ROOM) / step) * step + step).toFixed(BOW_DIGITS));
+            const size = ctx.height > 0
+                ? Math.abs(sharpestOf(ctx.region.grid, ctx.fit.g, feature.from, feature.to, ctx.height).turn) : 0;
+            const step = 10 ** -TURN_DIGITS;
+            next.hi = Math.min(Number((Math.ceil(size * (1 + NEW_SHARPEST_ROOM) / step) * step + step)
+                .toFixed(TURN_DIGITS)), TURN_MOST);
         }
     }
     if (kind === 'band') {
@@ -202,7 +211,7 @@ export function createTargets(container, chart, opts) {
         if (!ctx.region)
             return { reason: ctx.reason };
         try {
-            return { result: scoreTarget(target, ctx.region, ctx.fit) };
+            return { result: scoreTarget(target, ctx.region, ctx.fit, ctx.height) };
         }
         catch (err) {
             return { reason: err.message ?? String(err) };
@@ -210,28 +219,62 @@ export function createTargets(container, chart, opts) {
     }
 
     /**
-     * A bow's or a sharpest bend's limits as the chart draws them (chart.js setTargets, arcs). A bow is a height:
-     * how far a parabola bending that much is from its chord at the middle, in half-widths. So each limit is drawn
-     * as that parabola on the chord between the fit's two points at the ends of the window: the stretch for a bow,
-     * and for a sharpest bend the window where the fit bows most, on the side it bows to. The fit's own reading is
-     * drawn the same way. It is read from the slopes at the two ends, not from where the fit lies, so the fit's
-     * curve may leave the limits while its bow is inside them: arc against arcs is the comparison that holds.
+     * A bow's limits as the chart draws them (chart.js setTargets, arcs). A bow is a height: how far a parabola
+     * bending that much is from its chord at the middle, in half-widths. So each limit is drawn as that parabola
+     * on the chord between the fit's two points at the ends of the stretch, and the fit's own reading the same
+     * way. It is read from the slopes at the two ends, not from where the fit lies, so the fit's curve may leave
+     * the limits while its bow is inside them: arc against arcs is the comparison that holds.
      *
      * @returns {object|undefined}  undefined for other kinds, and while the stretch is not one
      */
     function arcsOf(f) {
-        if ((f.kind !== 'bow' && f.kind !== 'sharpest') || !(f.from < f.to))
+        if (f.kind !== 'bow' || !(f.from < f.to))
             return undefined;
         const { grid } = ctx.region;
         const s = median(ctx.region.half);
-        const sharpest = f.kind === 'sharpest';
-        const window = sharpest ? sharpestOf(grid, ctx.fit.g, f.from, f.to, s)
-            : { from: f.from, to: f.to, bow: bowOf(grid, ctx.fit.g, f.from, f.to, s).bow };
-        // a sharpest bend's limits are sizes: drawn on the side the fit bows to there
-        const side = sharpest && window.bow < 0 ? -1 : 1;
-        return { x0: window.from, x1: window.to, y0: valueAt(grid, ctx.fit.g, window.from),
-            y1: valueAt(grid, ctx.fit.g, window.to), scale: side * s, fit: side * window.bow, lo: f.lo, hi: f.hi,
-            name: sharpest ? 'sharpest bend' : 'bow' };
+        return { x0: f.from, x1: f.to, y0: valueAt(grid, ctx.fit.g, f.from), y1: valueAt(grid, ctx.fit.g, f.to),
+            scale: s, fit: bowOf(grid, ctx.fit.g, f.from, f.to, s).bow, lo: f.lo, hi: f.hi, name: 'bow' };
+    }
+
+    /**
+     * A sharpest bend as the chart draws it (chart.js setTargets, turns): the piece of the fit that turns most,
+     * and from the piece's end a line for each direction that matters. The curve comes into the piece in one
+     * direction; straight on is a turn of 0, each limit is that direction turned by the limit to the side the
+     * fit turns, and the fit's own reading is the direction it leaves the piece in, its tangent there.
+     *
+     * The directions are those of the frame the bend is read in (as wide as the x range, as tall as the data's y
+     * range), mapped to the chart, so a line is right wherever the view is zoomed to; the angle seen on screen
+     * is the degrees given only where the view has the frame's shape.
+     *
+     * @returns {object|undefined}  undefined for other kinds, and while the stretch is not one
+     */
+    function turnsOf(f) {
+        if (f.kind !== 'sharpest' || !(f.from < f.to) || !(ctx.height > 0))
+            return undefined;
+        const { grid } = ctx.region;
+        const { g } = ctx.fit;
+        const range = grid[grid.length - 1] - grid[0];
+        const piece = sharpestOf(grid, g, f.from, f.to, ctx.height);
+        const side = piece.turn < 0 ? -1 : 1; // the limits are sizes: drawn on the side the fit turns to
+        const entry = directionAt(grid, g, piece.from, ctx.height);
+        const pivot = [piece.to, valueAt(grid, g, piece.to)];
+        const points = [[piece.from, valueAt(grid, g, piece.from)],
+            ...Array.from(grid).filter(x => x > piece.from && x < piece.to).map(x => [x, valueAt(grid, g, x)]),
+            pivot];
+        // the graph of a function cannot turn past the vertical: the most a turn to this side can be
+        const most = side > 0 ? 90 - entry : 90 + entry;
+        return { points, pivot, fit: Math.abs(piece.turn), lo: f.lo, hi: f.hi, name: 'sharpest bend', unit: '°',
+            span: [f.lo ?? 0, Math.min(f.hi ?? TURN_MOST, most)], fan: TURN_FAN,
+            note: 'in a frame as wide as the x range and as tall as the data\'s y range',
+            end: value => {
+                const a = (entry + side * value) / DEGREES;
+                return [pivot[0] + TURN_RAY * Math.cos(a) * range, pivot[1] + TURN_RAY * Math.sin(a) * ctx.height];
+            },
+            value: (x, y) => {
+                const a = Math.atan2((y - pivot[1]) / ctx.height, (x - pivot[0]) / range) * DEGREES;
+                const turn = side * (a - entry);
+                return turn - 360 * Math.round(turn / 360);
+            } };
     }
 
     function marks(target, result) {
@@ -244,6 +287,7 @@ export function createTargets(container, chart, opts) {
             features: target.features.map((f, i) => ({ ...f,
                 area: f.kind === 'max' || f.kind === 'min' ? areaOf(f, ctx.region.grid) : undefined,
                 arcs: editing && i === selected ? arcsOf(f) : undefined,
+                turns: editing && i === selected ? turnsOf(f) : undefined,
                 violated: result ? result.penalties[i] > 0 : false })),
             selected: editing ? selected : -1,
             editable: editing,
@@ -290,12 +334,12 @@ export function createTargets(container, chart, opts) {
             return;
         }
         else if (f.kind === 'bow' || f.kind === 'sharpest') {
-            // a limit's arc dragged: half-widths, kept on its side of the other limit; a sharpest bend's is a
-            // size, and its upper limit stays above 0
-            const step = 10 ** -BOW_DIGITS;
-            v = Number(value.toFixed(BOW_DIGITS));
+            // a limit dragged: a bow's arc (half-widths) or a sharpest bend's direction (degrees: a size, its
+            // upper limit above 0), kept on its side of the other limit
+            const digits = f.kind === 'sharpest' ? TURN_DIGITS : BOW_DIGITS;
+            v = Number(value.toFixed(digits));
             if (f.kind === 'sharpest')
-                v = Math.max(v, field === 'hi' ? step : 0);
+                v = Math.min(Math.max(v, field === 'hi' ? 10 ** -digits : 0), TURN_MOST);
             if (field === 'lo' && f.hi !== undefined)
                 v = Math.min(v, f.hi);
             if (field === 'hi' && f.lo !== undefined)
@@ -339,12 +383,13 @@ export function createTargets(container, chart, opts) {
                 if (ctx.region && f.from < f.to) {
                     if (f.kind === 'bending')
                         value = bendingOf(ctx.region.grid, ctx.fit.g, f.from, f.to, s);
-                    else if (f.kind === 'sharpest')
-                        value = Math.abs(sharpestOf(ctx.region.grid, ctx.fit.g, f.from, f.to, s).bow);
-                    else
+                    else if (f.kind === 'sharpest' && ctx.height > 0)
+                        value = Math.abs(sharpestOf(ctx.region.grid, ctx.fit.g, f.from, f.to, ctx.height).turn);
+                    else if (f.kind === 'bow')
                         value = bowOf(ctx.region.grid, ctx.fit.g, f.from, f.to, s).bow;
                 }
-                now.textContent = Number.isFinite(value) ? ` now ${value.toFixed(BOW_DIGITS)}` : '';
+                const shown = f.kind === 'sharpest' ? `${value.toFixed(TURN_DIGITS)}°` : value.toFixed(BOW_DIGITS);
+                now.textContent = Number.isFinite(value) ? ` now ${shown}` : '';
             }
         });
         const save = container.querySelector('.target-save');
@@ -404,18 +449,21 @@ export function createTargets(container, chart, opts) {
         if (f.kind === 'bow' || f.kind === 'bending' || f.kind === 'sharpest') {
             const sized = f.kind !== 'bow'; // a size, 0 or more: it has no direction
             const name = { bow: 'Bow', bending: 'Bending', sharpest: 'Sharpest bend' }[f.kind];
+            const turned = f.kind === 'sharpest'; // degrees, not half-widths
             // either end may be left empty (open), not both: an emptied box that would leave none is put back;
-            // so is a size below 0, and a sharpest bend's upper limit of 0 (its violation is a share of it)
+            // so is a size below 0, and a sharpest bend's limit over 180° or upper limit of 0 (its violation is a
+            // share of it)
             const end = field => el('input', { type: 'number', step: 'any', value: f[field] ?? null,
-                min: sized ? 0 : null, placeholder: 'any', 'data-field': field,
-                'aria-label': `${name} at ${field === 'lo' ? 'least' : 'most'} (half-widths)`,
+                min: sized ? 0 : null, max: turned ? TURN_MOST : null, placeholder: 'any', 'data-field': field,
+                'aria-label': `${name} at ${field === 'lo' ? 'least' : 'most'} `
+                    + `(${turned ? 'degrees' : 'half-widths'})`,
                 onchange: event => {
                     const v = Number(event.target.value);
                     const other = field === 'lo' ? 'hi' : 'lo';
                     if (event.target.value === '' && f[other] !== undefined)
                         delete f[field];
                     else if (event.target.value === '' || !Number.isFinite(v) || (sized && v < 0)
-                        || (f.kind === 'sharpest' && field === 'hi' && v === 0))
+                        || (turned && (v > TURN_MOST || (field === 'hi' && v === 0))))
                         event.target.value = f[field] ?? '';
                     else
                         f[field] = v;
@@ -427,10 +475,11 @@ export function createTargets(container, chart, opts) {
                     + 'height (see the violation\'s tooltip for the rate)',
                 bending: 'The fit\'s bending on this stretch now, in half-widths: all its slope\'s changes there, '
                     + 'whichever way, as the same height as a bow (see the violation\'s tooltip for the bow)',
-                sharpest: `The fit's sharpest bend on this stretch now, in half-widths: the largest bow over any `
-                    + `window ${100 * SHARP_WINDOW}% of the x range wide (see the violation's tooltip for where)`,
+                sharpest: 'The fit\'s sharpest bend on this stretch now, in degrees: the most it turns over any '
+                    + `piece of its curve ${100 * SHARP_WINDOW}% of the frame's width long, in a frame as wide as `
+                    + 'the x range and as tall as the data\'s y range (see the violation\'s tooltip for where)',
             }[f.kind];
-            extra.push(el('label', { text: `${name.toLowerCase()} from ` }, [end('lo')]),
+            extra.push(el('label', { text: `${name.toLowerCase()}${turned ? ' (°)' : ''} from ` }, [end('lo')]),
                 el('label', { text: ' to ' }, [end('hi')]), el('span', { class: 'target-now', title: now }));
         }
         if (f.kind === 'max' || f.kind === 'min') {
@@ -508,14 +557,17 @@ export function createTargets(container, chart, opts) {
                 + 'grows with the square of the stretch\'s length. A bending is all the bending over the stretch, '
                 + 'whichever way, as the same height (the size of the bow where the fit bends one way only): the '
                 + 'amount of bend, however many bends make it up; its violation is a share of the range\'s end. '
-                + `A sharpest bend is the largest bow over any window ${100 * SHARP_WINDOW}% of the x range wide `
-                + 'inside the stretch: an upper limit asks for a smooth bend, a lower one for a corner (the '
-                + 'fit\'s corner at a step reads about 0.8, far less than the true curve\'s); a bend that fits '
-                + 'inside one window reads like a kink; its violation is a share of the limit. For a bow and a '
-                + 'sharpest bend the chart draws each limit as an arc on the chord between the fit\'s two ends '
-                + 'of the stretch (a sharpest bend: of the window where the fit bows most), with a knob to drag, '
-                + 'and dashed the fit\'s own reading as the same kind of arc: compare arc with arcs, since the '
-                + 'reading comes from the slopes at the two ends and not from where the fit lies. '
+                + 'For a bow the chart draws each limit as an arc on the chord between the fit\'s two ends of the '
+                + 'stretch, with a knob to drag, and dashed the fit\'s own reading as the same kind of arc: '
+                + 'compare arc with arcs, since the reading comes from the slopes at the two ends and not from '
+                + 'where the fit lies. A sharpest bend is the most the fit turns, in degrees, over any piece of '
+                + `its curve ${100 * SHARP_WINDOW}% of the frame's width long inside the stretch, in a frame as `
+                + 'wide as the x range and as tall as the data\'s y range: an upper limit asks for a smooth bend, '
+                + 'a lower one for a corner; a bend that fits inside one piece reads like a kink; its violation '
+                + 'is a share of the limit. The chart marks the piece that turns most, and from its end draws '
+                + 'straight on (thin), each limit as a direction with a knob to drag, and dashed the direction '
+                + 'the fit leaves in; the angle on screen is the degrees given only when the view has the '
+                + 'frame\'s shape. '
                 + 'Hover a violation for what the fit shows.' }),
             el('div', { class: 'target-actions' }, [
                 el('button', { type: 'button', text: 'Add a feature', onclick: () => {

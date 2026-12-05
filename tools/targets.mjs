@@ -30,7 +30,8 @@ import { SIGNALS } from '../src/core/signals.js';
 import { readDataset, datasetId } from '../src/core/datasets.js';
 import { loadDataSets, defaultRegion, fitAt, signature, KNOB_DEFAULTS } from './screen-knobs.mjs';
 import {
-    curveTurns, levelRuns, valueAt, median, scoreTarget, combineScores, formatTarget, TURN_RISE, CHANGE_RISE,
+    curveTurns, levelRuns, valueAt, median, scoreTarget, combineScores, formatTarget, frameHeight, TURN_RISE,
+    CHANGE_RISE,
 } from '../src/core/targets.js';
 
 export * from '../src/core/targets.js';
@@ -267,7 +268,7 @@ function draft(opts) {
         const fit = fitAt(region, KNOB_DEFAULTS);
         const target = draftTarget(id, region, fit);
         // a draft must describe the fit it came from; if it does not, the drafting rules and the scoring disagree
-        const check = scoreTarget(target, region, fit);
+        const check = scoreTarget(target, region, fit, frameHeight(y));
         if (check.total > 0)
             throw new Error(`${id}: its own draft scores ${check.total}: ${check.items[0].statement}`);
         writeFileSync(targetUrl(id), formatTarget(target));
@@ -289,7 +290,8 @@ function draft(opts) {
  *
  * @param {{data: Set<string>|null, seeds: number[], reviewed?: boolean, localData?: boolean, localDir?: URL}} opts
  *     reviewed: reviewed targets only; localData: the local data sets too (local:<id>), from localDir (localdata/)
- * @returns {{sets: {id: string, target: object, runs: {label: string, region: object}[]}[], missing: string[]}}
+ * @returns {{sets: {id: string, target: object, runs: {label: string, region: object, height: number}[]}[],
+ *     missing: string[]}}  a run's height: the data's y range (frameHeight), the frame of a sharpest bend
  *     runs: one per seed of a signal (label: the seed, '' with one seed or for an example); missing: data sets
  *     without a target
  */
@@ -312,7 +314,7 @@ export function prepareTargets(opts) {
         const set = byId.get(id);
         if (opts.reviewed && !set.target.reviewed)
             continue;
-        set.runs.push({ label: seed, region: defaultRegion(x, y) });
+        set.runs.push({ label: seed, region: defaultRegion(x, y), height: frameHeight(y) });
     }
     return { sets: [...byId.values()].filter(set => set.runs.length > 0), missing: [...missing] };
 }
@@ -335,10 +337,10 @@ export function prepareTargets(opts) {
  */
 export function scoreSettings(sets, knobs) {
     const rows = sets.map(({ id, target, runs }) => {
-        const scored = runs.map(({ label, region }) => {
+        const scored = runs.map(({ label, region, height }) => {
             try {
                 const fit = fitAt(region, knobs);
-                const result = scoreTarget(target, region, fit);
+                const result = scoreTarget(target, region, fit, height);
                 return { label, score: result.score, signature: signature(fit), items: result.items,
                     violations: result.violations, penalties: result.penalties, readings: result.readings,
                     leaves: result.leaves, shape: { bends: fit.bends, extremes: fit.extremes,
