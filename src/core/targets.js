@@ -15,6 +15,9 @@
 //   of which may be left out: straight is a bow of 0, a soft bend a small one, the corner of a step a large one;
 // - bending: all the fit's bending over the stretch, whichever way, as a height (bendingOf), is between lo and
 //   hi: the amount of bend where a count of bends would take many small ones for more than a few sharp ones;
+// - sharpest: the fit's sharpest bend there, the largest bow over any window of a fixed width inside the stretch
+//   (sharpestOf), is between lo and hi: an upper limit asks for a smooth bend, which a bow and a bending cannot (a
+//   kink and a soft bend have the same end slopes and the same total), a lower one for a corner;
 // - bends: the number of the fitter's bends whose middle is there is within count: [least, most]; each bend too
 //   many costs 1 / (most + 1), each too few 1 / least.
 // A fit's score on a data set is the weighted share of the target it misses (scoreTarget): each feature's
@@ -44,8 +47,12 @@ export const FLAT_RISE = 0.05;
 // should not outweigh the rest.
 export const VIOLATION_CAP = 1;
 
-export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'bending', 'up', 'down', 'not-falling', 'not-rising',
-    'max', 'min', 'band', 'bends']);
+export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'bending', 'sharpest', 'up', 'down', 'not-falling',
+    'not-rising', 'max', 'min', 'band', 'bends']);
+// The width of the window a sharpest bend is read over, as a share of the x range: the fitter's default bend
+// length (fit.js SHAPE_DEFAULTS.length), over which a rounded bend leaves its tangent by a half-width
+export const SHARP_WINDOW = 0.05;
+const SHARP_STEPS = 20; // places the window is tried at per window width along the stretch
 // A bending this far outside its range is rounding, not bending (half-widths): slopes that are equal add up to
 // some 1e-14, which would show a straight fit as violating a range that allows none
 const BENDING_ROUNDING = 1e-9;
@@ -295,6 +302,41 @@ export function bendingOf(grid, g, from, to, s) {
     return total * (to - from) / BOW_PARABOLA / s;
 }
 
+/**
+ * The curve's sharpest bend on [from, to]: the bow (bowOf) of the window of fixed width, SHARP_WINDOW of the x
+ * range, that bows most, wherever on the stretch that is. A stretch narrower than the window is its own window.
+ *
+ * It tells a smooth bend from a sharp one, which the stretch's bow and bending do not: a kink turns the slope by
+ * its whole change inside one window, a bend spread over the stretch by a share of it. A fit with more bends than
+ * it needs reads sharper, not smoother, each window being read on its own. Like the bow it is a height in
+ * half-widths; unlike it, it does not grow with the stretch, the window being the same everywhere, so the readings
+ * of different stretches and data sets compare.
+ *
+ * The window is tried at SHARP_STEPS places per width, from one end of the stretch to the other.
+ * O((to − from) / window · SHARP_STEPS) bows, each O(grid).
+ *
+ * @param {Float64Array} grid  x, ascending and evenly spaced
+ * @param {Float64Array} g     the fit on the grid
+ * @param {number} from        the stretch, units of x
+ * @param {number} to
+ * @param {number} s           median half-width of the region, units of y
+ * @returns {{bow: number, from: number, to: number}}  bow: of the window that bows most, with its sign (positive
+ *     where the slope increases), half-widths; from, to: that window, units of x
+ */
+export function sharpestOf(grid, g, from, to, s) {
+    const width = Math.min(SHARP_WINDOW * (grid[grid.length - 1] - grid[0]), to - from);
+    const room = to - from - width;
+    const places = Math.ceil(room / (width / SHARP_STEPS));
+    let best = { bow: 0, from, to: from + width };
+    for (let k = 0; k <= places; k++) {
+        const x = places > 0 ? from + room * k / places : from;
+        const { bow } = bowOf(grid, g, x, x + width, s);
+        if (Math.abs(bow) > Math.abs(best.bow))
+            best = { bow, from: x, to: x + width };
+    }
+    return best;
+}
+
 /** The farthest the values go back after going in direction dir (+1 up, −1 down): 0 when they never turn back. */
 function setback(ys, dir) {
     let best = -Infinity;
@@ -349,16 +391,21 @@ export function validateTarget(target, xl, xr) {
             fail(`${where}: weight must be 0 or more`);
         if (f.kind === 'band' && !(f.lo < f.hi))
             fail(`${where}: lo must be below hi`);
-        if (f.kind === 'bow' || f.kind === 'bending') {
+        if (f.kind === 'bow' || f.kind === 'bending' || f.kind === 'sharpest') {
             // an end left out is open: JSON has no infinity to write
             const given = [f.lo, f.hi].filter(v => v !== undefined);
             if (given.length === 0 || !given.every(v => Number.isFinite(v)) || f.lo > f.hi)
                 fail(`${where}: needs lo, hi or both (numbers, lo not above hi)`);
             if (f.kind === 'bending' && given.some(v => v < 0))
                 fail(`${where}: lo and hi must be 0 or more (bending has no direction)`);
+            if (f.kind === 'sharpest' && given.some(v => v < 0))
+                fail(`${where}: lo and hi must be 0 or more (the sharpest bend is read by its size)`);
+            // its violation is a share of the limit; a stretch with no bend at all is a straight
+            if (f.kind === 'sharpest' && f.hi === 0)
+                fail(`${where}: hi must be above 0 (for no bend at all, use straight)`);
         }
         else if (f.kind !== 'band' && (f.lo !== undefined || f.hi !== undefined)) {
-            fail(`${where}: only band, bow and bending have lo and hi`);
+            fail(`${where}: only band, bow, bending and sharpest have lo and hi`);
         }
         if (f.area !== undefined) {
             if (f.kind !== 'max' && f.kind !== 'min')
@@ -401,6 +448,10 @@ function bowRange(f) {
  *   would not do: over a long stretch the bending is many half-widths (a sine's four turns: some 90), and any
  *   miss would count as VIOLATION_CAP. The 1 beside hi keeps a range that allows none (hi: 0) from dividing by
  *   0, and makes bending of 1 there a miss, as it is for straight;
+ * - sharpest: how far the size of its sharpest bend (sharpestOf) is outside [lo, hi], as a share of the limit:
+ *   over hi by (size − hi) / hi, so twice the limit is a miss, under lo by (lo − size) / lo, so no bend is one. A
+ *   height would not do here either: a window is narrow, the sharpest corner a fit can make bows less than a
+ *   half-width over it, and no fit would ever come near missing the feature;
  * - bends: how far the number of bends with their middle on the stretch is outside count: [least, most], as a
  *   share of what was asked. Each bend over the most costs 1 / (most + 1), so a fit with twice the bends allowed
  *   and one more is a miss (and one bend where none was allowed); each bend short of the least costs 1 / least,
@@ -457,6 +508,22 @@ function violation(f, region, s, fit) {
         if (total < (f.lo ?? 0) - BENDING_ROUNDING) {
             return { penalty: (f.lo - total) / f.lo,
                 found: `${shown}: ${(f.lo - total).toFixed(2)} short, as a share of ${f.lo}` };
+        }
+        return { penalty: 0, found: shown };
+    }
+    if (f.kind === 'sharpest') {
+        const sharp = sharpestOf(grid, fit.g, f.from, f.to, s);
+        const size = Math.abs(sharp.bow);
+        const shown = `its sharpest bend bows ${sharp.bow.toFixed(2)} half-widths over `
+            + `[${Number(sharp.from.toPrecision(4))}, ${Number(sharp.to.toPrecision(4))}], wanted ${bowRange(f)}`;
+        if (size > (f.hi ?? Infinity)) {
+            return { penalty: (size - f.hi) / f.hi,
+                found: `${shown}: ${(size - f.hi).toFixed(2)} over, as a share of ${f.hi}` };
+        }
+        // lo is above 0 here, the size being 0 or more
+        if (size < (f.lo ?? 0)) {
+            return { penalty: (f.lo - size) / f.lo,
+                found: `${shown}: ${(f.lo - size).toFixed(2)} short, as a share of ${f.lo}` };
         }
         return { penalty: 0, found: shown };
     }

@@ -1366,3 +1366,35 @@ body.gallery #targets-panel {
 .target-knob.area1 {
     stroke-dasharray: 3 2;
 }
+
+/* a bow's or a sharpest bend's limits, drawn on the fit: the chord between the fit's two ends, an arc for each limit
+   with the space between them shaded, and dashed the fit's own reading as the same kind of arc */
+.target-chord {
+    fill: none;
+    stroke: var(--series-7);
+    stroke-width: 1;
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.target-arc {
+    fill: none;
+    stroke: var(--series-7);
+    stroke-width: 1.5;
+    pointer-events: stroke;
+}
+
+.target-arc.fit {
+    stroke-width: 2;
+    stroke-dasharray: 5 3;
+}
+
+.target-arc.fit.violated {
+    stroke: var(--violation);
+}
+
+.target-lens {
+    fill: var(--series-7);
+    opacity: 0.18;
+    pointer-events: none;
+}

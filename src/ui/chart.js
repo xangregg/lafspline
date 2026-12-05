@@ -45,6 +45,7 @@ const TARGET_BAR = 4; // px: height of a feature's bar along the bottom of the p
 const TARGET_LANE = 6; // px from one feature's bar to the next above it
 const TARGET_KNOB = 7; // px: radius of a knob on an axis
 const TARGET_REACH = 1; // px: height of the line through a max or min feature's bar that shows its local area
+const TARGET_ARC_POINTS = 32; // segments a bow's limit arc is drawn with
 const MIN_HEIGHT = 200; // px, the shortest plot the resize grip allows
 const MAX_HEIGHT = 1200; // px, the tallest
 const HEIGHT_KEY = 'lafspline:chart-height'; // localStorage key for the viewer's chosen plot height
@@ -176,6 +177,8 @@ export function createMainChart(container, opts = {}) {
     const hitY = interactive ? svg.append('rect').attr('class', 'axis-hit y') : null;
     // above the axis strips, so a knob takes the drag that would otherwise pan the axis under it
     const gTargets = interactive ? svg.append('g').attr('class', 'target-marks') : null;
+    // a bow's limit arcs, clipped to the plot and under the bars and knobs (which sit on its edges, unclipped)
+    const gTargetArcs = gTargets ? gTargets.append('g').attr('clip-path', `url(#${clipId})`) : null;
     const resetButton = interactive
         ? plot.append('button').attr('type', 'button').attr('class', 'reset-view').attr('hidden', '')
             .text('Reset axes').attr('title', 'Show all the data again (or double-click the plot)')
@@ -658,10 +661,18 @@ export function createMainChart(container, opts = {}) {
      * on the x axis, where an area's end may coincide with the stretch's). Dragging a knob reports the value under
      * the pointer; the caller clamps and rounds it and sets the marks again. Not part of the exported SVG.
      *
+     * A selected feature with arcs (a bow, a sharpest bend) shows its limits as heights on the fit: the chord from
+     * (x0, y0) to (x1, y1), and for each of lo, hi and fit that is given the parabola through the chord's ends
+     * that is value · scale below it at the middle (above for a negative product). lo and hi are solid, with the
+     * space between them shaded and a knob at the middle of each; fit, the fit's own reading, is dashed. A knob
+     * dragged reports the value whose arc passes under the pointer.
+     *
      * @param {{features: {from: number, to: number, kind: string, lo?: number, hi?: number, area?: number[],
-     *     violated: boolean}[], selected: number, editable: boolean, onSelect: function(number): void,
-     *     onMove: function(string, number): void}|null} spec  onMove: the field ('from', 'to', 'lo', 'hi',
-     *     'area0', 'area1') and its value at the pointer, in data units
+     *     arcs?: {x0: number, y0: number, x1: number, y1: number, scale: number, fit: number, lo?: number,
+     *     hi?: number, name: string}, violated: boolean}[], selected: number, editable: boolean,
+     *     onSelect: function(number): void, onMove: function(string, number): void}|null} spec  onMove: the field
+     *     ('from', 'to', 'lo', 'hi', 'area0', 'area1') and its value at the pointer, in data units (for a feature
+     *     with arcs, lo and hi in the arcs' units); arcs.scale: units of y per unit of lo, hi and fit
      */
     function setTargets(spec) {
         targetSpec = spec;
@@ -715,6 +726,40 @@ export function createMainChart(container, opts = {}) {
                     knobs.push({ field, cx: left, cy: sy(d[field]) });
             }
         }
+        // a bow's limits: arcs on the chord between the fit's two ends, each this far from it at the middle
+        const arcs = [];
+        const lenses = [];
+        const chords = [];
+        for (const d of chosen.filter(f => f.arcs)) {
+            const a = d.arcs;
+            const xm = (a.x0 + a.x1) / 2;
+            const ym = (a.y0 + a.y1) / 2;
+            const points = value => Array.from({ length: TARGET_ARC_POINTS + 1 }, (_, k) => {
+                const t = k / TARGET_ARC_POINTS;
+                return [sx(a.x0 + t * (a.x1 - a.x0)), sy(a.y0 + t * (a.y1 - a.y0) - value * a.scale * 4 * t * (1 - t))];
+            });
+            const path = pts => `M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}`;
+            chords.push(path([[sx(a.x0), sy(a.y0)], [sx(a.x1), sy(a.y1)]]));
+            for (const field of ['lo', 'hi'].filter(name => a[name] !== undefined)) {
+                arcs.push({ key: field, d: path(points(a[field])),
+                    title: `${a.name} at ${field === 'lo' ? 'least' : 'most'} ${a[field]} half-widths` });
+                const cx = sx(xm);
+                const cy = sy(ym - a[field] * a.scale);
+                if (spec.editable && cx >= left - 0.5 && cx <= right + 0.5 && cy >= M.top - 0.5 && cy <= bottom + 0.5)
+                    knobs.push({ field, cx, cy, toValue: y => (ym - y) / a.scale });
+            }
+            if (a.lo !== undefined && a.hi !== undefined)
+                lenses.push(`${path(points(a.lo))}L${path(points(a.hi).reverse()).slice(1)}Z`);
+            arcs.push({ key: `fit${d.violated ? ' violated' : ''}`, d: path(points(a.fit)),
+                title: `the fit's ${a.name} now: ${Number(a.fit.toFixed(2))} half-widths` });
+        }
+        gTargetArcs.selectAll('path.target-lens').data(lenses).join('path').attr('class', 'target-lens')
+            .attr('d', d => d);
+        gTargetArcs.selectAll('path.target-chord').data(chords).join('path').attr('class', 'target-chord')
+            .attr('d', d => d);
+        gTargetArcs.selectAll('path.target-arc').data(arcs).join('path').attr('class', d => `target-arc ${d.key}`)
+            .attr('d', d => d.d)
+            .selectAll('title').data(d => [d]).join('title').text(d => d.title);
         gTargets.selectAll('circle.target-knob').data(knobs, d => d.field).join(
             enter => enter.append('circle').attr('class', d => `target-knob ${d.field}`).attr('r', TARGET_KNOB)
                 .on('pointerdown', function (event, d) {
@@ -732,7 +777,9 @@ export function createMainChart(container, opts = {}) {
                         return;
                     const [mx, my] = d3.pointer(event, svg.node());
                     const onX = knobDrag.field !== 'lo' && knobDrag.field !== 'hi';
-                    targetSpec.onMove(knobDrag.field, onX ? sx.invert(mx) : sy.invert(my));
+                    const at = onX ? sx.invert(mx) : sy.invert(my);
+                    // a limit drawn as an arc: the value whose arc is under the pointer, not the y there
+                    targetSpec.onMove(knobDrag.field, knobDrag.toValue ? knobDrag.toValue(at) : at);
                 })
                 .on('pointerup pointercancel', () => {
                     knobDrag = null;

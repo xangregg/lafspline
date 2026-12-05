@@ -155,6 +155,12 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   simulation's `n`, `sigma`, `seed`, `showTruth` and the columns), then `view`, `panes` and pasted `data`.
 - `src/ui/chart.js`: axis titles (the model's `xLabel` and `yLabel`) below the x axis and up the left of the y axis on
   full charts, in 14 px more margin on those two sides (`TITLED_MARGIN`); compact (gallery) charts have none.
+- `src/ui/chart.js`: `setTargets(spec)` draws a target's features for lafspline's target editor: a bar per stretch
+  under the plot, the chosen one's stretch shaded, and knobs to drag (its ends on the x axis, a band's limits on the
+  y axis, a max or min's area along the top). A chosen feature with `arcs` (a bow, a sharpest bend) also gets the
+  chord of the fit over its window, a parabolic arc per limit with the range between them shaded, a dashed arc for
+  the fit's own reading, and a knob at each limit arc's middle; such a knob's `toValue` turns the pointer's y into
+  the limit, in the feature's units, before `onMove` gets it.
 - `tools/check-page.mjs`: `--eval` runs only once `--until` is met, and an exception in it is listed with the other
   problems instead of ending the run, so a page that never started (modules reset by an overloaded server) reports
   why rather than an expression's TypeError. The dev server is now `tools/serve.py` (lafspline's own).

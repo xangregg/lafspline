@@ -26,7 +26,13 @@ When a data set has a target, the app shows its score under the chart: the share
 drawn (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served by `npm run serve` on this machine, the panel
 also has **Edit target** (or **Add a target**): a row per feature with its kind, stretch, weight and violation,
 bars on the chart for the stretches, and for the selected row a knob on the x axis at each end (a `band`: two
-more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). **Save** writes the file here (a local data set's: in `localdata/targets/`) and `index.json`, the list of targets the app reads; other
+more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). A selected `bow` or
+`sharpest` is drawn on the chart as well: the chord of the fit over its window (the stretch for a `bow`, the
+window of the sharpest bend for a `sharpest`), an arc for each limit, the range between them shaded, and a dashed
+arc for the fit's own reading, red when it is outside. An arc is the parabola with that bow on the chord, so its
+distance from the chord at the middle is the limit in median half-widths; the knob there moves the limit. The
+arcs show how much the fit may bend, not where it must run: the fit is judged by its reading, not by staying
+between them. **Save** writes the file here (a local data set's: in `localdata/targets/`) and `index.json`, the list of targets the app reads; other
 servers get a download instead. A target is not a setting: it is not in links or the undo history.
 
 ## Reviewing a file
@@ -55,6 +61,7 @@ its half-widths over the stretch); for the rest it is the median half-width of t
 | `straight` | a straight line at any slope | its largest distance from the line through its two ends, in local half-widths (0.05 is allowed) |
 | `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range |
 | `bending` | all its bending there, whichever way, as the same height, is between `lo` and `hi` (either may be left out) | how far the bending is outside the range, as a share: (bending − `hi`) / (`hi` + 1) over, (`lo` − bending) / `lo` under |
+| `sharpest` | its sharpest bend there, the largest bow over any window 5% of the x range wide, as a size, is between `lo` and `hi` (either may be left out; `hi` above 0) | how far the size is outside the range, as a share of the limit: (size − `hi`) / `hi` over, (`lo` − size) / `lo` under |
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
 | `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
@@ -81,8 +88,8 @@ its own: how far a parabola bending that much is from its chord at the middle of
 allows, 0.05, is in local half-widths). Three things follow from the definition:
 
 - the average is the slope at `to` less the slope at `from`, over the length, so only the two end slopes count: a
-  soft bend and a kink inside the stretch read the same. To ask for softness, use a narrow stretch with an upper
-  limit, or two stretches side by side;
+  soft bend and a kink inside the stretch read the same. To ask for softness, add a `sharpest` with an upper
+  limit;
 - a stretch across a whole step, level at both ends, reads 0. A high bow at a step means a stretch over one of
   its corners;
 - as a height it grows with the square of the stretch's length, so a range belongs to its stretch. The editor
@@ -108,6 +115,34 @@ is a share of what was asked and not a height: (bending − `hi`) / (`hi` + 1) o
 bending changes a little with the seed (the region's width does), so leave room: the sine's default fit reads 72
 to 80 over seeds 1 to 5.
 
+`sharpest` is for how a bend is made: spread over its stretch, or all at one place. A `bow` and a `bending` read
+the same for both, since each adds up the changes of slope over the whole stretch. The sharpest bend is the
+largest bow, by size, over any window of one fixed width inside the stretch: 5% of the x range (`SHARP_WINDOW`),
+or the stretch itself when that is narrower. A bend spread over a long stretch puts little of itself in any one
+window; a kink puts all of itself in one. So:
+
+- an upper limit asks for a soft bend, wherever on the stretch it is: the fit may bend as much as the `bow`
+  beside it asks, but not all at once. A lower limit asks for a corner, as at a step;
+- the window does not change with the stretch, so one limit means the same on any stretch of a data set, and the
+  reading does not grow with the stretch's length as a bow's does;
+- it is a size, with no direction: a `bow` on the same stretch says which way;
+- the numbers are small. Over seeds 1 to 5 the default fit's sharpest bend reads about 0.5 at a sine's turn
+  (the true curve: 0.35) and 0.2 on the exponential's rise (0.17);
+- a fit's corner reads far less than the true curve's, since the fit rounds a corner as far as the region lets
+  it: 0.7 to 1.0 at the corners of the step and the box (the true curve: 12), 1.6 to 2.8 at HeaviSine's jumps
+  (34), over seeds 1 to 5 and bend lengths 0.02 to 0.1. A lower limit is for the fit's reading, not the truth's;
+- a bend that fits inside one window reads the same as a kink, since a window's bow comes from the slopes at its
+  two ends. The default bend length (0.05 of the x range) is the window's width, so a shorter bend length shows
+  only where the fit bends much at one place: 0.31 at 0.02 against 0.20 at 0.05 on the exponential, but 0.57
+  against 0.52 at the sine's turn. A narrower window (`SHARP_WINDOW`) would tell them apart further down, and
+  read more noise;
+- noise in the fit reads as bends too, so a limit close to the true curve's reading is missed by a fit that
+  wiggles a little. Leave room, as for `bending`.
+
+Its violation is a share of the limit, like a bending's: (size − `hi`) / `hi` over the range, (`lo` − size) /
+`lo` under it, so a bend twice as sharp as allowed is a miss. `hi` must be above 0; for no bend at all there is
+`straight`.
+
 A `bends` count is violated by a share of what was asked, so that a fit one bend over is told from a fit ten
 over. Each bend over the most costs 1 / (most + 1): with at most 3, one too many is 0.25, and 7 bends or more
 miss the feature; with none allowed, the first bend misses it. Each bend short of the least costs 1 / least, so a
@@ -121,7 +156,7 @@ A fit's score on a data set is the share of the target it misses, from 0 (every 
 
 - each feature's violation counts up to 1. Heights are in half-widths of the region (see Features), the scale of
   what the data can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh
-  the rest. The violations of `max`, `min`, `bends` and `bending` are shares, 1 for a miss;
+  the rest. The violations of `max`, `min`, `bends`, `bending` and `sharpest` are shares, 1 for a miss;
 - the violations, times their weights, are added up and divided by the sum of the weights. So a weight says how
   much a feature matters beside the others of its target, and a data set does not count for more because more
   was written about it;
