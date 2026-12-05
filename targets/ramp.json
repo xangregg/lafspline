@@ -6,9 +6,8 @@
     "draftedFrom": "the fit at the app's defaults: 3·0·1·1 (bends·extremes·inflections·steps)",
     "features": [
         { "kind": "flat", "from": 0.002, "to": 0.382, "weight": 1 },
-        { "kind": "up", "from": 0.382, "to": 0.67, "weight": 1 },
         { "kind": "flat", "from": 0.712, "to": 1, "weight": 1 },
-        { "kind": "bending", "from": 0.318, "to": 0.732, "lo": 6, "hi": 8, "weight": 1 },
-        { "kind": "not-falling", "from": 0.104, "to": 1, "weight": 1 }
+        { "kind": "not-falling", "from": 0.104, "to": 1, "weight": 1 },
+        { "kind": "sharpest", "from": 0.445, "to": 0.601, "hi": 7, "weight": 1 }
     ]
 }

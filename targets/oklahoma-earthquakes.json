@@ -12,6 +12,8 @@
         { "kind": "flat", "from": 2021.3, "to": 2025.9583, "weight": 1 },
         { "kind": "band", "from": 2015, "to": 2015.9, "lo": 64.2, "hi": 79, "weight": 1 },
         { "kind": "band", "from": 2011.1, "to": 2013.5, "lo": 0, "hi": 27.6, "weight": 1 },
-        { "kind": "band", "from": 2018.1, "to": 2021.1, "lo": 0, "hi": 25, "weight": 1 }
+        { "kind": "band", "from": 2018.1, "to": 2021.1, "lo": 0, "hi": 25, "weight": 1 },
+        { "kind": "sharpest", "from": 2011.2, "to": 2014.4, "lo": 70, "weight": 1 },
+        { "kind": "sharpest", "from": 2016.9, "to": 2021.4, "hi": 65, "weight": 1 }
     ]
 }

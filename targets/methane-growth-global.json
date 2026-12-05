@@ -7,10 +7,10 @@
     "features": [
         { "kind": "down", "from": 1984, "to": 2001.5, "weight": 1 },
         { "kind": "min", "from": 2001.5, "to": 2005.6, "area": [1998, 2008], "weight": 1 },
-        { "kind": "up", "from": 2005.6, "to": 2021, "weight": 1 },
-        { "kind": "bending", "from": 1984, "to": 2025, "lo": 3, "hi": 4.5, "weight": 1 },
+        { "kind": "sharpest", "from": 1984, "to": 2013.8, "hi": 110, "weight": 1 },
         { "kind": "not-rising", "from": 2021.9, "to": 2025, "weight": 1 },
-        { "kind": "down", "from": 2022.2, "to": 2025, "weight": 1 },
-        { "kind": "band", "from": 2023.5, "to": 2025, "lo": 3.4, "hi": 11, "weight": 1 }
+        { "kind": "down", "from": 2022.2, "to": 2025, "weight": 0.5 },
+        { "kind": "band", "from": 2023.5, "to": 2025, "lo": 3.4, "hi": 11, "weight": 1 },
+        { "kind": "sharpest", "from": 2016.3, "to": 2024.6, "hi": 155, "weight": 1 }
     ]
 }

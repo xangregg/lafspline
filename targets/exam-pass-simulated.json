@@ -10,6 +10,8 @@
         { "kind": "flat", "from": 4.54, "to": 6.49, "weight": 1 },
         { "kind": "bends", "from": 0.59, "to": 6.49, "count": [0, 2], "weight": 1 },
         { "kind": "band", "from": 0.6, "to": 1.29, "lo": -0.05, "hi": 0.05, "weight": 1 },
-        { "kind": "band", "from": 5.7, "to": 6.49, "lo": 0.95, "hi": 1.05, "weight": 1 }
+        { "kind": "band", "from": 5.7, "to": 6.49, "lo": 0.95, "hi": 1.05, "weight": 1 },
+        { "kind": "sharpest", "from": 1.77, "to": 2.72, "hi": 50, "weight": 1 },
+        { "kind": "sharpest", "from": 3.53, "to": 5.03, "hi": 50, "weight": 1 }
     ]
 }

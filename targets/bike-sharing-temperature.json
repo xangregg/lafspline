@@ -9,6 +9,7 @@
         { "kind": "up", "from": 5.1, "to": 24.4, "weight": 1 },
         { "kind": "flat", "from": 24.4, "to": 29.2, "weight": 1 },
         { "kind": "not-rising", "from": 29.4, "to": 35.328, "weight": 1 },
-        { "kind": "bending", "from": 4.7, "to": 25.1, "lo": 1.95, "hi": 2.4, "weight": 1 }
+        { "kind": "sharpest", "from": 4.7, "to": 13.4, "lo": 50, "hi": 116, "weight": 1 },
+        { "kind": "sharpest", "from": 17.4, "to": 28.9, "hi": 29, "weight": 1 }
     ]
 }

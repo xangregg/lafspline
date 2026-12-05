@@ -6,11 +6,10 @@
     "draftedFrom": "the fit at the app's defaults: 4·1·2·2 (bends·extremes·inflections·steps)",
     "features": [
         { "kind": "not-falling", "from": -40, "to": -13, "weight": 1 },
-        { "kind": "up", "from": -13, "to": 9, "weight": 1 },
         { "kind": "max", "from": 9, "to": 19, "area": [1, 33], "weight": 1 },
-        { "kind": "down", "from": 19, "to": 65, "weight": 1 },
         { "kind": "bends", "from": -40, "to": 65, "count": [0, 4], "weight": 1 },
         { "kind": "bow", "from": 47, "to": 65, "lo": 0.25, "weight": 1 },
-        { "kind": "flat", "from": 61, "to": 65, "weight": 1 }
+        { "kind": "flat", "from": 61, "to": 65, "weight": 1 },
+        { "kind": "sharpest", "from": 2, "to": 23, "hi": 136, "weight": 1 }
     ]
 }

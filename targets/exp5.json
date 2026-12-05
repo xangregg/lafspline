@@ -6,7 +6,6 @@
     "draftedFrom": "the fit at the app's defaults: 7·0·0·1 (bends·extremes·inflections·steps)",
     "features": [
         { "kind": "bow", "from": 0.001, "to": 0.158, "lo": 0, "hi": 0.1, "weight": 1 },
-        { "kind": "up", "from": 0.158, "to": 1, "weight": 1 },
         { "kind": "bow", "from": 0.628, "to": 0.815, "lo": 2, "hi": 3.5, "weight": 1 },
         { "kind": "bow", "from": 0.824, "to": 1, "lo": 2.4, "hi": 4, "weight": 1 },
         { "kind": "bow", "from": 0.434, "to": 0.614, "lo": 0.7, "hi": 1.5, "weight": 1 },

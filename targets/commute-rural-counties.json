@@ -8,9 +8,8 @@
         { "kind": "down", "from": 0, "to": 29, "weight": 1 },
         { "kind": "flat", "from": 29, "to": 41, "weight": 1 },
         { "kind": "up", "from": 41, "to": 82, "weight": 1 },
-        { "kind": "max", "from": 88, "to": 98, "area": [70, 100], "weight": 1 },
         { "kind": "bow", "from": 15, "to": 58, "lo": 0, "hi": 2, "weight": 1 },
-        { "kind": "bow", "from": 87, "to": 100, "lo": -1, "hi": 0, "weight": 1 },
+        { "kind": "sharpest", "from": 87, "to": 100, "hi": 35, "weight": 1 },
         { "kind": "flat", "from": 97, "to": 100, "weight": 1 }
     ]
 }
