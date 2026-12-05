@@ -157,16 +157,33 @@ function parseArgs(argv) {
     return opts;
 }
 
-/** logRatio=-2.3,flat=0.2 as an object, each name one of KNOB_DEFAULTS'. */
-function parseSettings(text) {
+/**
+ * logRatio=-2.3,flat=0.2 as an object, each name one of KNOB_DEFAULTS'. Infinity is a value (a rounding limit
+ * that does not limit), so what formatSettings writes can be read back.
+ *
+ * @param {string} text
+ * @returns {Partial<typeof KNOB_DEFAULTS>}
+ */
+export function parseSettings(text) {
     const settings = {};
     for (const part of text.split(',')) {
         const [name, value] = part.split('=');
-        if (!(name in KNOB_DEFAULTS) || value === undefined || !Number.isFinite(Number(value)))
+        if (!(name in KNOB_DEFAULTS) || value === undefined || value === '' || Number.isNaN(Number(value)))
             throw new Error(`--set ${part}: name=number, the name one of ${Object.keys(KNOB_DEFAULTS).join(', ')}`);
         settings[name] = Number(value);
     }
     return settings;
+}
+
+/**
+ * Settings as --set reads them: the knobs that differ from the defaults ('' when none does).
+ *
+ * @param {typeof KNOB_DEFAULTS} knobs
+ * @returns {string}
+ */
+export function formatSettings(knobs) {
+    return Object.keys(KNOB_DEFAULTS).filter(name => knobs[name] !== KNOB_DEFAULTS[name])
+        .map(name => `${name}=${knobs[name]}`).join(',');
 }
 
 /** A target's features on one line, for reading the drafts without opening the files. */
@@ -264,16 +281,17 @@ export function scoreSettings(sets, knobs) {
         drafts: combineScores(rows.filter(row => !row.reviewed)) };
 }
 
-function score(opts) {
-    const { sets, missing } = prepareTargets(opts);
-    const knobs = { ...KNOB_DEFAULTS, ...opts.set };
-    const at = scoreSettings(sets, knobs);
-    // with --set, the defaults' scores beside the settings', so a data set made worse shows
-    const base = opts.set ? scoreSettings(sets, KNOB_DEFAULTS) : null;
+/**
+ * Prints the scores of settings on every data set, with their violated features, and the two combined lines.
+ *
+ * @param {ReturnType<typeof scoreSettings>} at
+ * @param {ReturnType<typeof scoreSettings>|null} base  the defaults' scores on the same sets, to print beside
+ *     them with the change, so a data set made worse shows; null to leave them out
+ * @param {{reviewed?: boolean, missing?: string[]}} [opts]  reviewed: the drafts were left out
+ */
+export function printScores(at, base, opts = {}) {
     const fmt = v => v.toFixed(SCORE_DIGITS);
     const change = v => (Math.abs(v) < 0.5 * 10 ** -SCORE_DIGITS ? fmt(0) : (v > 0 ? '+' : '') + fmt(v));
-    if (opts.set)
-        console.log(`settings: ${Object.entries(opts.set).map(([k, v]) => `${k} = ${v}`).join(', ')}\n`);
     console.log(`${'data set'.padEnd(32)}${'target'.padEnd(10)}${'fit'.padEnd(10)}${'score'.padStart(7)}`
         + (base ? `${'defaults'.padStart(10)}${'change'.padStart(9)}` : ''));
     at.rows.forEach((row, k) => {
@@ -304,8 +322,17 @@ function score(opts) {
     console.log(line('reviewed targets, what a search minimizes', at.reviewed, base?.reviewed));
     if (!opts.reviewed)
         console.log(line('drafts, which describe the fit at the defaults', at.drafts, base?.drafts));
-    if (missing.length)
-        console.log(`no target: ${missing.join(', ')}`);
+    if (opts.missing?.length)
+        console.log(`no target: ${opts.missing.join(', ')}`);
+}
+
+function score(opts) {
+    const { sets, missing } = prepareTargets(opts);
+    const at = scoreSettings(sets, { ...KNOB_DEFAULTS, ...opts.set });
+    if (opts.set)
+        console.log(`settings: ${Object.entries(opts.set).map(([k, v]) => `${k} = ${v}`).join(', ')}\n`);
+    // with --set, the defaults' scores beside the settings', so a data set made worse shows
+    printScores(at, opts.set ? scoreSettings(sets, KNOB_DEFAULTS) : null, { reviewed: opts.reviewed, missing });
 }
 
 function main() {

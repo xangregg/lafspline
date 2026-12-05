@@ -98,6 +98,28 @@ go after `--`:
 - `--set logRatio=-2.3,flat=0.2`: these settings instead, with the defaults' scores and the change beside them;
 - `--data ozone-annual,step`: these data sets only.
 
+## Searching the settings
+
+`npm run targets:search` looks for the phase-2 settings the reviewed targets like best: it minimizes their mean
+score, starting from the defaults.
+
+- **How:** each round scores every other value of every knob on the screen's grids (`KNOB_VALUES` in
+  `tools/screen-knobs.mjs`) with the rest held, and makes the one move that lowers the score most. It stops when
+  no move lowers the score by more than 0.001, the last digit the report shows; smaller gains are a fit shifting
+  a hair inside a violation, not a feature won. On a plateau it stays put, so a knob the targets do not care
+  about keeps its default.
+- **What it finds:** a local optimum on those grids. A gain that needs two knobs moved at once is not found, nor
+  a value between two grid values. The regions stay at the app's defaults.
+- **What it prints:** the moves, the result beside the defaults (and which knobs ended at the end of their
+  grid), each knob's score across its grid at the result, and every target at the result beside the defaults,
+  drafts included, so what the result does to the data sets not yet judged shows. It ends with the `--set` to
+  score the result again and a link for the app (which has no rounding limit setting).
+- **With few reviewed targets** the result is what suits those data sets, and the report says so. With none it
+  refuses.
+
+Options, after `--`: `--data`, `--seeds` and `--set` (where to start) as for the scores; `--knobs logRatio,flat`
+to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain.
+
 The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as
 the default fit has): it is there so that a tidier fit wins among fits that show the same features.
 

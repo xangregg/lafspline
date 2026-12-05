@@ -19,7 +19,8 @@
     "sim:band": "node tools/sim-band.mjs",
     "screen:knobs": "node tools/screen-knobs.mjs",
     "targets:draft": "node tools/targets.mjs draft",
-    "targets:score": "node tools/targets.mjs score"
+    "targets:score": "node tools/targets.mjs score",
+    "targets:search": "node tools/search-settings.mjs"
   },
   "devDependencies": {
     "highs": "1.15.4"

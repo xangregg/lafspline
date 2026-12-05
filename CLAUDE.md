@@ -44,6 +44,8 @@ tools/ui-checks.js      in-page UI regression checks, run by npm run check:ui
 tools/screen-knobs.mjs  sensitivity screen of the phase-2 settings over the examples and signals (npm run screen:knobs)
 tools/targets.mjs       drafts and scores the targets (npm run targets:draft, targets:score); the scoring itself is
                         src/core/targets.js, and the app's score panel and editor src/ui/targets.js
+tools/search-settings.mjs  searches the phase-2 settings for the reviewed targets' best mean score (npm run
+                        targets:search): a coordinate search on the screen's grids, from the defaults
 targets/                what a good fit shows on each data set: weighted features per stretch of x (JSON, see its README); drafts until reviewed
 tools/serve.py          the dev server (http.server with a longer connection queue than python3 -m http.server); it
                         writes one thing, a target the app's editor saves (PUT targets/<id>.json, from this machine only)

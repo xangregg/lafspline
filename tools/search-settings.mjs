@@ -1,0 +1,239 @@
+// Search over the phase-2 settings for the ones the reviewed targets like best.
+//
+// What is minimized is the mean score of the reviewed targets (tools/targets.mjs scoreSettings: each data set 0 to
+// 1, a signal by its mean over the seeds). The drafts are left out of it: they describe the fit at the defaults,
+// score 0 there, and would hold any search where it starts. They are scored once at the result, beside the
+// defaults, to show what the result does to the data sets nobody has judged yet.
+//
+// The search is a coordinate search on the screen's grids (screen-knobs.mjs KNOB_VALUES), from the defaults: each
+// round scores every other value of every knob with the rest held, and takes the one move that lowers the score
+// most; it stops when no move lowers it. That is simple and repeatable, and it fits the objective, which is flat
+// over wide stretches of every knob (a fit changes in jumps) so that slopes say little. It finds a local optimum
+// on these grids: a gain that needs two knobs moved at once is not found, nor a value between two grid values.
+// On a plateau it stays where it is, so a knob the targets do not care about keeps its default.
+//
+// The regions are the app's defaults throughout (defaultRegion): the search moves the fit's settings only.
+//
+// Usage: node tools/search-settings.mjs [--data ozone-annual,step] [--seeds 1,2,3] [--knobs logRatio,flat]
+//        [--set flat=0.2] [--rounds 20] [--gain 0.001]
+//   --data: the data sets (default: all with a target); --seeds: seeds of the simulated signals;
+//   --knobs: the knobs moved (default: all of KNOB_VALUES); --set: where to start, in place of the defaults;
+//   --rounds: moves at most; --gain: what a move must lower the score by (SEARCH_GAIN).
+
+import { KNOB_DEFAULTS, KNOB_VALUES } from './screen-knobs.mjs';
+import { prepareTargets, scoreSettings, printScores, parseSettings, formatSettings } from './targets.mjs';
+
+// A move must lower the score by more than this (scores are 0 to 1): the last digit the report shows. Smaller
+// gains are a fit shifting a hair inside a violation, not a feature won: on ozone alone a gain of 1e-6 moved four
+// knobs for 0.0003 in all, and cost the 32 drafts 0.36 on average.
+export const SEARCH_GAIN = 0.001;
+export const MAX_ROUNDS = 20; // moves at most; each round scores every other value of every knob
+const SCORE_DIGITS = 3; // decimals of a score in the report
+const APP_URL = 'http://localhost:8002/';
+// the knobs a link to the app can carry (src/ui/urlstate.js); the rounding limit is not a setting of the app
+const LINK_KNOBS = Object.freeze(['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'epsilon',
+    'logKappa']);
+
+/** A setting as a cache key: the knobs by name, so the order they were written in does not matter. */
+function keyOf(knobs) {
+    return Object.keys(knobs).sort().map(name => `${name}=${knobs[name]}`).join(',');
+}
+
+/**
+ * Coordinate search on grids, by best improvement: each round scores every other grid value of every knob with
+ * the rest held, and makes the one move that lowers the objective most, until no move lowers it by more than
+ * SEARCH_GAIN or maxRounds moves are made. Taking the best move of a round, not the first, makes the result
+ * independent of the order of the knobs. Among moves that lower it equally, the one that goes least far along its
+ * grid is taken (then the knob first by name), and a setting no better than the current one is never moved to, so
+ * the search stays put on a plateau. Each setting is scored once. O(rounds × total grid values) evaluations.
+ *
+ * @param {function(Object<string, number>): number} objective  lower is better; NaN counts as the worst
+ * @param {Object<string, number>} start  every setting the objective needs, moved or not
+ * @param {Object<string, number[]>} grids  the knobs moved and their values; start's value is added where missing
+ * @param {{maxRounds?: number, gain?: number, onMove?: function(object): void}} [opts]  onMove: called with each
+ *     move as it is made
+ * @returns {{knobs: Object<string, number>, score: number, startScore: number,
+ *     moves: {knob: string, from: number, to: number, score: number, evaluations: number}[], converged: boolean,
+ *     evaluations: number, profile: Object<string, {value: number, score: number}[]>, edges: string[]}}
+ *     knobs: the result; moves: in order, with the score after each and the settings scored so far; converged:
+ *     false when maxRounds stopped it; evaluations: distinct settings scored; profile: each knob's score across
+ *     its grid at the result, the rest held; edges: the knobs that ended at an end of their grid
+ */
+export function searchGrid(objective, start, grids, opts = {}) {
+    const maxRounds = opts.maxRounds ?? MAX_ROUNDS;
+    const gain = opts.gain ?? SEARCH_GAIN;
+    const values = {};
+    for (const [knob, grid] of Object.entries(grids))
+        values[knob] = [...new Set([...grid, start[knob]])].sort((a, b) => a - b);
+    const cache = new Map();
+    const score = knobs => {
+        const key = keyOf(knobs);
+        if (!cache.has(key)) {
+            const v = objective(knobs);
+            cache.set(key, Number.isNaN(v) ? Infinity : v);
+        }
+        return cache.get(key);
+    };
+    /** Every knob's scores across its grid at a setting: one round's evaluations, and the result's profile. */
+    const sweep = at => {
+        const profile = {};
+        for (const knob of Object.keys(values))
+            profile[knob] = values[knob].map(value => ({ value, score: score({ ...at, [knob]: value }) }));
+        return profile;
+    };
+    let current = { ...start };
+    let best = score(current);
+    const startScore = best;
+    const moves = [];
+    let converged = false;
+    let profile = sweep(current);
+    while (moves.length < maxRounds) {
+        let move = null;
+        for (const knob of Object.keys(values).sort()) {
+            const here = values[knob].indexOf(current[knob]);
+            profile[knob].forEach((cell, k) => {
+                if (!(cell.score < best - gain))
+                    return;
+                const far = Math.abs(k - here);
+                // better by more than the gain, or as good and nearer: knobs come by name, so an equal one is kept
+                if (!move || cell.score < move.score - gain
+                    || (Math.abs(cell.score - move.score) <= gain && far < move.far))
+                    move = { knob, to: cell.value, score: cell.score, far };
+            });
+        }
+        if (!move) {
+            converged = true;
+            break;
+        }
+        const made = { knob: move.knob, from: current[move.knob], to: move.to, score: move.score };
+        current = { ...current, [move.knob]: move.to };
+        best = move.score;
+        profile = sweep(current);
+        moves.push({ ...made, evaluations: cache.size });
+        opts.onMove?.(moves[moves.length - 1]);
+    }
+    const edges = Object.keys(values).filter(knob => values[knob].length > 1
+        && (current[knob] === values[knob][0] || current[knob] === values[knob][values[knob].length - 1]));
+    return { knobs: current, score: best, startScore, moves, converged, evaluations: cache.size, profile, edges };
+}
+
+function parseArgs(argv) {
+    const opts = { data: null, seeds: [1], knobs: Object.keys(KNOB_VALUES), set: {}, rounds: MAX_ROUNDS,
+        gain: SEARCH_GAIN };
+    for (let i = 0; i < argv.length; i++) {
+        if (argv[i] === '--data')
+            opts.data = new Set(argv[++i].split(','));
+        else if (argv[i] === '--seeds')
+            opts.seeds = argv[++i].split(',').map(Number);
+        else if (argv[i] === '--knobs')
+            opts.knobs = argv[++i].split(',');
+        else if (argv[i] === '--set')
+            opts.set = parseSettings(argv[++i]);
+        else if (argv[i] === '--rounds')
+            opts.rounds = Number(argv[++i]);
+        else if (argv[i] === '--gain')
+            opts.gain = Number(argv[++i]);
+        else
+            throw new Error(`unknown argument ${argv[i]}`);
+    }
+    for (const knob of opts.knobs) {
+        if (!(knob in KNOB_VALUES))
+            throw new Error(`--knobs ${knob}: one of ${Object.keys(KNOB_VALUES).join(', ')}`);
+    }
+    if (!(opts.rounds >= 1))
+        throw new Error('--rounds: a number, 1 or more');
+    if (!(opts.gain >= 0))
+        throw new Error('--gain: a number, 0 or more');
+    return opts;
+}
+
+/**
+ * A link to the app at these settings, and the knobs it cannot carry.
+ *
+ * @param {typeof KNOB_DEFAULTS} knobs
+ * @returns {{url: string, left: string[]}}  url: the settings that differ from the defaults, without a data set;
+ *     left: the differing knobs that are not settings of the app
+ */
+export function appLink(knobs) {
+    const changed = Object.keys(KNOB_DEFAULTS).filter(name => knobs[name] !== KNOB_DEFAULTS[name]);
+    const carried = changed.filter(name => LINK_KNOBS.includes(name));
+    return { url: `${APP_URL}#${carried.map(name => `${name}=${knobs[name]}`).join('&')}`,
+        left: changed.filter(name => !LINK_KNOBS.includes(name)) };
+}
+
+function main() {
+    const opts = parseArgs(process.argv.slice(2));
+    const fmt = v => (Number.isFinite(v) ? v.toFixed(SCORE_DIGITS) : 'none');
+    const began = performance.now();
+    const { sets, missing } = prepareTargets(opts);
+    const reviewed = sets.filter(set => set.target.reviewed);
+    if (reviewed.length === 0) {
+        // without one the mean is not a number, nothing compares below it, and the start would pass for an optimum
+        console.error('No reviewed target among these data sets: there is nothing to search for. Review a target '
+            + '(set "reviewed": true in targets/<id>.json, or tick it in the app\'s editor) and run this again.');
+        process.exit(1);
+    }
+    const start = { ...KNOB_DEFAULTS, ...opts.set };
+    const grids = Object.fromEntries(opts.knobs.map(knob => [knob, KNOB_VALUES[knob]]));
+    console.log(`# Search over the settings: ${reviewed.length} reviewed target${reviewed.length === 1 ? '' : 's'} `
+        + `(${reviewed.map(set => set.id).join(', ')})`
+        + (opts.seeds.length > 1 ? `, signals at seeds ${opts.seeds.join(', ')}` : ''));
+    console.log(`Knobs moved: ${opts.knobs.join(', ')}. Start: ${formatSettings(start) || 'the defaults'}. A move `
+        + `must lower the score by more than ${opts.gain}.`);
+    if (reviewed.length === 1) {
+        console.log(`One target only: the result is what suits ${reviewed[0].id}, not a general setting. The table `
+            + 'at the end shows what it does to the other data sets.');
+    }
+    const objective = knobs => scoreSettings(reviewed, knobs).reviewed.mean;
+    const result = searchGrid(objective, start, grids, { maxRounds: opts.rounds, gain: opts.gain, onMove: move => {
+        console.log(`move ${move.knob} ${move.from} → ${move.to}: score ${fmt(move.score)} `
+            + `(${move.evaluations} settings scored)`);
+    } });
+    console.log(`start ${fmt(result.startScore)} → result ${fmt(result.score)}: `
+        + (result.converged ? `no further move lowers the score, after ${result.moves.length} `
+            + `move${result.moves.length === 1 ? '' : 's'}` : `stopped at the limit of ${opts.rounds} moves, NOT `
+            + 'converged (raise --rounds)')
+        + `; ${result.evaluations} settings scored.`);
+
+    console.log('\n## Result');
+    console.log(`${'knob'.padEnd(16)}${'default'.padStart(9)}${'result'.padStart(9)}`);
+    for (const knob of Object.keys(KNOB_DEFAULTS)) {
+        const moved = result.knobs[knob] !== KNOB_DEFAULTS[knob];
+        console.log(`${knob.padEnd(16)}${String(KNOB_DEFAULTS[knob]).padStart(9)}`
+            + `${String(result.knobs[knob]).padStart(9)}${moved ? '  changed' : ''}`
+            + `${result.edges.includes(knob) ? '  at the end of its grid: the best may lie beyond' : ''}`
+            + `${opts.knobs.includes(knob) ? '' : '  not moved'}`);
+    }
+
+    console.log('\n## Each knob across its grid at the result, the others held ([ ]: the result)');
+    for (const [knob, cells] of Object.entries(result.profile)) {
+        console.log(`${knob.padEnd(16)}${cells.map(cell => (cell.value === result.knobs[knob]
+            ? `[${cell.value}: ${fmt(cell.score)}]` : `${cell.value}: ${fmt(cell.score)}`)).join('  ')}`);
+    }
+
+    console.log('\n## Every target at the result, beside the defaults');
+    printScores(scoreSettings(sets, result.knobs), scoreSettings(sets, KNOB_DEFAULTS), { missing });
+
+    console.log('\n## Notes');
+    console.log('- A local optimum on these grids: a gain that needs two knobs moved at once is not found, nor a '
+        + 'value between two grid values.');
+    console.log('- Only reviewed targets were searched on. The drafts describe the fit at the defaults, so a change '
+        + 'in their scores says the fit changed there, not that it got worse.');
+    console.log('- The regions are the app\'s defaults throughout.');
+    const settings = formatSettings(result.knobs);
+    if (settings) {
+        const link = appLink(result.knobs);
+        console.log(`- To score these settings again: npm run targets:score -- --set ${settings}`);
+        console.log(`- In the app (add &source=… for a data set): ${link.url}`
+            + (link.left.length ? ` . Not in the link, because the app has no such setting: ${link.left.join(', ')}.`
+                : ''));
+    }
+    else {
+        console.log('- The result is the defaults: no move on these grids lowers the reviewed targets\' score by '
+            + `more than ${opts.gain}.`);
+    }
+    console.log(`\n${((performance.now() - began) / 1000).toFixed(0)} s.`);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`)
+    main();
