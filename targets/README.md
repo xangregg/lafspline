@@ -36,18 +36,27 @@ after it 1, the rise after it 0.5, and a straight start to the fall 0.25.
 
 ## Features
 
-Heights are in median half-widths of the region.
+Heights are in half-widths of the region, the scale of what the data can tell apart. For `flat`, `straight` and
+`band`, which ask where the fit is on the stretch, it is the region's half-width there (**local**: the median of
+its half-widths over the stretch); for the rest it is the median half-width of the whole region.
 
 | `kind` | What it asks of the fit on the stretch | Violation |
 |---|---|---|
-| `flat` | level | its range of values there (0.05 is allowed) |
-| `straight` | a straight line at any slope | its largest distance from the line through its two ends (0.05 is allowed) |
+| `flat` | level | its range of values there, in local half-widths (0.05 is allowed) |
+| `straight` | a straight line at any slope | its largest distance from the line through its two ends, in local half-widths (0.05 is allowed) |
 | `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range |
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
 | `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
-| `band` | stays between `lo` and `hi` (y values) | its largest excursion outside |
+| `band` | stays between `lo` and `hi` (y values) | its largest excursion outside, in local half-widths |
 | `bends` | the number of bends with their middle there is within `count: [least, most]` | 1 / (most + 1) for each bend too many, 1 / least for each too few |
+
+The local half-width matters where the region is much wider than usual, at the ends or where the data are
+sparse. A fit can move several median half-widths there without leaving the region, so in median half-widths a
+`band` or a `flat` would be missed (1) long before the fit is near the region's edge; in local ones it is missed
+when the fit is a half-width of the region there outside. It works the other way where the region is narrow: the same
+distance in y counts for more. Each of these violations says the local half-width in y, so it can be checked on
+the chart.
 
 A `max` or `min` has two ranges: the stretch, where the highest or lowest must lie, and around it the area it is
 the highest or lowest of (the whole x range when `area` is left out). The top or bottom is wherever the fit is
@@ -58,8 +67,8 @@ asks the fit to turn; `up` and `down` beside the stretch do.
 A `bow` generalizes `straight` to "bends this much": a little for a soft transition, a lot for the corner of a
 step. It is the fit's average second derivative over the stretch, written as a height so that it has no units of
 its own: how far a parabola bending that much is from its chord at the middle of the stretch (average × length²
-/ 8), in half-widths, positive where the slope increases. So `straight` is a bow of 0, and 0.05 is the size of
-what `straight` allows. Three things follow from the definition:
+/ 8), in median half-widths, positive where the slope increases. So `straight` is a bow of 0 (what `straight`
+allows, 0.05, is in local half-widths). Three things follow from the definition:
 
 - the average is the slope at `to` less the slope at `from`, over the length, so only the two end slopes count: a
   soft bend and a kink inside the stretch read the same. To ask for softness, use a narrow stretch with an upper
@@ -81,8 +90,9 @@ All but `bends` are read from the curve itself; `bends` uses the fitter's own co
 
 A fit's score on a data set is the share of the target it misses, from 0 (every feature shown) to 1 (all missed):
 
-- each feature's violation counts up to 1. Heights are in half-widths of the region, the scale of what the data
-  can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh the rest;
+- each feature's violation counts up to 1. Heights are in half-widths of the region (see Features), the scale of
+  what the data can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh
+  the rest;
 - the violations, times their weights, are added up and divided by the sum of the weights. So a weight says how
   much a feature matters beside the others of its target, and a data set does not count for more because more
   was written about it;

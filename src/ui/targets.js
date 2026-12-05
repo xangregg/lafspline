@@ -10,7 +10,9 @@
 // an error in the console). Saving is a PUT to the dev server (tools/serve.py), which writes the file and the
 // index; another server gets a download to put in targets/ by hand.
 
-import { scoreTarget, validateTarget, formatTarget, areaOf, bowOf, KINDS, median } from '../core/targets.js';
+import {
+    scoreTarget, validateTarget, formatTarget, areaOf, bowOf, localHalf, KINDS, median,
+} from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
 const TARGET_INDEX = 'index.json'; // in TARGET_DIR: a JSON array of the ids that have a target
@@ -48,9 +50,10 @@ function roundTo(v, span) {
 
 /**
  * A feature with the fields its kind needs and no others, keeping what it has: a band gets lo and hi around the
- * fit on its stretch (a half-width of room on each side), a bow gets them around the fit's own bow there
- * (NEW_BOW_ROOM), a bend count gets [0, the fit's bends there], a max or min gets a local area around its stretch
- * (NEW_AREA). lo and hi are kept only within a kind: a band's are y values, a bow's are half-widths.
+ * fit on its stretch (a half-width of the region there of room on each side), a bow gets them around the fit's
+ * own bow there (NEW_BOW_ROOM), a bend count gets [0, the fit's bends there], a max or min gets a local area
+ * around its stretch (NEW_AREA). lo and hi are kept only within a kind: a band's are y values, a bow's are
+ * half-widths.
  */
 function shapedFor(feature, kind, ctx) {
     const next = { kind, from: feature.from, to: feature.to };
@@ -74,7 +77,7 @@ function shapedFor(feature, kind, ctx) {
         }
     }
     if (kind === 'band') {
-        const s = median(ctx.region.half);
+        const s = localHalf(ctx.region, feature.from, feature.to);
         const values = Array.from(ctx.fit.g).filter((v, j) => ctx.region.grid[j] >= feature.from
             && ctx.region.grid[j] <= feature.to);
         const inside = values.length ? values : Array.from(ctx.fit.g);
@@ -389,7 +392,9 @@ export function createTargets(container, chart, opts) {
             el('table', {}, [
                 el('thead', {}, [el('tr', {}, ['kind', 'from (x)', 'to (x)', '', 'weight', 'violation', '']
                     .map(text => el('th', { text, title: text === 'violation' ? 'The feature\'s violation, counted '
-                        + 'up to 1, times its weight. Hover a value for what the fit shows.' : null })))]),
+                        + 'up to 1, times its weight. Heights are in half-widths of the region: for flat, '
+                        + 'straight and band its half-width on the stretch (local), for the rest its median '
+                        + 'half-width. Hover a value for what the fit shows.' : null })))]),
                 el('tbody', {}, rows),
             ]),
             el('p', { class: 'target-hint', text: 'Click a row or its bar on the chart to select it; drag the knobs on '

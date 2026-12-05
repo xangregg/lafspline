@@ -25,18 +25,21 @@
 // The files (targets/<id>.json), their drafting and the command line are in tools/targets.mjs; the app shows a
 // target's score and edits it (src/ui/targets.js).
 
-// Reading a curve. Heights are in median half-widths of the region, lengths in shares of the x range.
+// Reading a curve. Heights are in half-widths of the region: its median half-width, but for flat, straight and
+// band, which read the fit against the region on their own stretch and use the median half-width there
+// (localHalf). Lengths are in shares of the x range.
 // A turn of the curve counts when the fit leaves it by more than this on both sides (curveTurns); and where the fit
 // is within this of its lowest or highest over an area, it is at its bottom or top there (max, min)
 export const TURN_RISE = 0.05;
-export const FLAT_TOL = 0.05; // a flat or straight stretch may be off by this much without penalty
+export const FLAT_TOL = 0.05; // a flat or straight stretch may be off by this much (local half-widths)
 export const CHANGE_RISE = 0.05; // up and down must move the fit at least this far
 // A grid interval is level when its slope, kept up over the whole x range, would rise less than this many median
 // half-widths. Exactly flat pieces pass; a slow drift does not.
 export const FLAT_RISE = 0.05;
 
-// A feature's violation counts up to this. Heights are in half-widths of the region, the scale of what the data
-// can tell apart, so a feature off by 1 is missed, and how much further off it is should not outweigh the rest.
+// A feature's violation counts up to this. Heights are in half-widths of the region (overall, or on the stretch),
+// the scale of what the data can tell apart, so a feature off by 1 is missed, and how much further off it is
+// should not outweigh the rest.
 export const VIOLATION_CAP = 1;
 
 export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'up', 'down', 'not-falling', 'not-rising', 'max',
@@ -44,7 +47,7 @@ export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'up', 'down', 'no
 const BOW_PARABOLA = 8; // a parabola of second derivative c is c·L²/8 off its chord at the middle of a stretch L
 const FEATURE_FIELDS = Object.freeze(['kind', 'from', 'to', 'area', 'lo', 'hi', 'count', 'weight', 'note']);
 
-/** The median of the values (the region's half-widths: the unit of every height here). */
+/** The median of the values (the region's half-widths: the unit of the heights here). */
 export function median(values) {
     const sorted = Float64Array.from(values).sort();
     const mid = sorted.length >> 1;
@@ -144,6 +147,22 @@ function pointsOver(grid, g, from, to) {
 }
 
 /**
+ * The half-width of the region on a stretch: the median of its half-widths at the two ends and at the grid points
+ * between them. It is the unit of flat, straight and band, which ask where the fit is on the stretch: what the
+ * data can tell apart there. Where the region is several times its median width (the ends, sparse data) a fit
+ * moves several median half-widths without leaving it, and in that unit such a feature would be missed long before
+ * the fit is anywhere near the region's edge.
+ *
+ * @param {{grid: Float64Array, half: Float64Array}} region
+ * @param {number} from  units of x
+ * @param {number} to    units of x
+ * @returns {number}  units of y
+ */
+export function localHalf(region, from, to) {
+    return median(pointsOver(region.grid, region.half, from, to).ys);
+}
+
+/**
  * The local area of a max or min feature: its area, or the whole x range without one.
  *
  * @param {{area?: number[]}} f
@@ -224,8 +243,8 @@ function slopeAt(grid, g, x) {
  * across a whole step (level at both ends) reads 0.
  *
  * It is reported as a height, the bow: how far a parabola with that second derivative is from its chord at the
- * middle of the stretch, average · length² / BOW_PARABOLA, in half-widths. That is on the scale of straight's
- * FLAT_TOL and adds up with the other kinds' violations, but it grows with the square of the stretch's length;
+ * middle of the stretch, average · length² / BOW_PARABOLA, in half-widths (s). That adds up with the other
+ * kinds' violations (straight is a bow of 0), but it grows with the square of the stretch's length;
  * rate is the same average with x in shares of the x range, which does not. Positive where the slope increases
  * (the curve hangs below its chord).
  *
@@ -330,7 +349,8 @@ function bowRange(f) {
 
 /**
  * One feature's violation by a fit, before its weight; 0 when the feature holds. Heights are in median
- * half-widths of the region (s):
+ * half-widths of the region (s), but for flat, straight and band, which are in half-widths of the region on the
+ * stretch (localHalf):
  * - flat: the fit's range of values on the stretch, beyond FLAT_TOL;
  * - straight: its largest distance from the line through its two ends there, beyond FLAT_TOL;
  * - not-falling, not-rising: the farthest it turns back, beyond TURN_RISE (what makes a turn);
@@ -348,14 +368,19 @@ function bowRange(f) {
  *
  * @returns {{penalty: number, found: string}}  found: what the fit shows instead, for the report
  */
-function violation(f, grid, s, fit) {
+function violation(f, region, s, fit) {
+    const { grid } = region;
     const { xs, ys } = pointsOver(grid, fit.g, f.from, f.to);
-    const span = (Math.max(...ys) - Math.min(...ys)) / s;
-    if (f.kind === 'flat')
-        return { penalty: Math.max(span - FLAT_TOL, 0), found: `spans ${span.toFixed(2)} half-widths` };
+    const local = localHalf(region, f.from, f.to);
+    // the unit in y, so that a height in local half-widths can be checked against the chart
+    const unit = `local half-widths (${Number(local.toPrecision(3))} each)`;
+    if (f.kind === 'flat') {
+        const span = (Math.max(...ys) - Math.min(...ys)) / local;
+        return { penalty: Math.max(span - FLAT_TOL, 0), found: `spans ${span.toFixed(2)} ${unit}` };
+    }
     if (f.kind === 'straight') {
-        const off = offChord(xs, ys) / s;
-        return { penalty: Math.max(off - FLAT_TOL, 0), found: `${off.toFixed(2)} half-widths off a straight line` };
+        const off = offChord(xs, ys) / local;
+        return { penalty: Math.max(off - FLAT_TOL, 0), found: `${off.toFixed(2)} ${unit} off a straight line` };
     }
     if (f.kind === 'up' || f.kind === 'down' || f.kind === 'not-falling' || f.kind === 'not-rising') {
         const dir = f.kind === 'up' || f.kind === 'not-falling' ? 1 : -1;
@@ -379,8 +404,8 @@ function violation(f, grid, s, fit) {
                 + `half-widths per x range squared), wanted ${bowRange(f)}` };
     }
     if (f.kind === 'band') {
-        const out = Math.max(f.lo - Math.min(...ys), Math.max(...ys) - f.hi, 0) / s;
-        return { penalty: out, found: `${out.toFixed(2)} half-widths outside [${f.lo}, ${f.hi}]` };
+        const out = Math.max(f.lo - Math.min(...ys), Math.max(...ys) - f.hi, 0) / local;
+        return { penalty: out, found: `${out.toFixed(2)} ${unit} outside [${f.lo}, ${f.hi}]` };
     }
     const have = fit.bendAt.filter(x => x >= f.from && x <= f.to).length;
     const [least, most] = f.count;
@@ -431,7 +456,7 @@ export function scoreTarget(target, region, fit) {
             return;
         }
         const weight = f.weight ?? 1;
-        const { penalty, found } = violation(f, grid, s, fit);
+        const { penalty, found } = violation(f, region, s, fit);
         const counted = Math.min(penalty, VIOLATION_CAP);
         weights += weight;
         violations.push(penalty);

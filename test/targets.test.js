@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
-    targetIndex, prepareTargets, scoreSettings, bowOf, KINDS, VIOLATION_CAP,
+    targetIndex, prepareTargets, scoreSettings, bowOf, localHalf, KINDS, VIOLATION_CAP,
     FLAT_TOL, TURN_RISE,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
@@ -172,6 +172,46 @@ test('a bow is the average second derivative over the stretch, as the height of 
     assert.match(at(0.4, undefined).items[0].statement, /bows 0\.25 half-widths .* of 8\.00 .*wanted at least 0\.4/);
     // every feature has a reading, violated or not
     assert.match(at(0.2, 0.3).readings[0], /bows 0\.25 half-widths/);
+});
+
+test('flat, straight and band are read in half-widths of the region on their stretch, the rest in its median', () => {
+    // a region 4 times wider over the last fifth of x: its median half-width is 1, on [0.85, 1] it is 4
+    const wide = { grid, half: Float64Array.from(grid, x => (x > 0.8 ? 4 : 1)) };
+    assert.equal(localHalf(wide, 0.85, 1), 4);
+    assert.equal(localHalf(wide, 0.2, 0.5), 1);
+    // between two grid points (0.9 and 0.91) the half-widths at the two ends are all there is
+    assert.equal(localHalf(wide, 0.902, 0.908), 4);
+    // across the change: more of the stretch's points are on the wide side
+    assert.equal(localHalf(wide, 0.7, 1), 4);
+
+    const of = (features, f, where) => scoreTarget({ id: 't', reviewed: true, features }, where, fitOf(f));
+    // a fit of slope 8, from 0 at x = 0.85: 1.2 above a band whose top it meets at x = 0.85
+    const rise = x => 8 * (x - 0.85);
+    const band = [{ kind: 'band', from: 0.85, to: 1, lo: -1, hi: 0 }];
+    assert.ok(Math.abs(of(band, rise, wide).violations[0] - 1.2 / 4) < TOL);
+    assert.ok(Math.abs(of(band, rise, region).violations[0] - 1.2) < TOL);
+    assert.match(of(band, rise, wide).items[0].statement, /0\.30 local half-widths \(4 each\) outside \[-1, 0\]/);
+    const flat = [{ kind: 'flat', from: 0.85, to: 1 }];
+    assert.ok(Math.abs(of(flat, rise, wide).violations[0] - (1.2 / 4 - FLAT_TOL)) < TOL);
+    // a parabola 0.125 off its chord at the middle of [0.85, 0.95]: within what straight allows where the
+    // half-width is 4 (0.03 of it), not where it is 1; and one 0.5 off
+    const bowl = x => 50 * (x - 0.9) ** 2;
+    const straight = [{ kind: 'straight', from: 0.85, to: 0.95 }];
+    assert.equal(of(straight, bowl, wide).violations[0], 0);
+    assert.ok(Math.abs(of(straight, bowl, region).violations[0] - (0.125 - FLAT_TOL)) < TOL);
+    assert.ok(Math.abs(of(straight, x => 4 * bowl(x), wide).violations[0] - (0.5 / 4 - FLAT_TOL)) < TOL);
+    assert.ok(Math.abs(of(straight, x => 4 * bowl(x), region).violations[0] - (0.5 - FLAT_TOL)) < TOL);
+
+    // a turn back and a bow there are in median half-widths, as wide as the region is on the stretch
+    const others = [{ kind: 'down', from: 0.85, to: 1 }, { kind: 'bow', from: 0.85, to: 0.95, hi: 0 }];
+    const wideOthers = of(others, x => 4 * bowl(x), wide).violations;
+    const evenOthers = of(others, x => 4 * bowl(x), region).violations;
+    assert.ok(wideOthers[0] > 1 && wideOthers[1] > 0.4);
+    assert.ok(Math.abs(wideOthers[0] - evenOthers[0]) < TOL && Math.abs(wideOthers[1] - evenOthers[1]) < TOL);
+
+    // a band between two grid points is still judged
+    const narrow = of([{ kind: 'band', from: 0.902, to: 0.908, lo: -1, hi: 0 }], rise, wide);
+    assert.ok(Math.abs(narrow.violations[0] - 8 * (0.908 - 0.85) / 4) < TOL);
 });
 
 test('a bend count costs each bend too many 1 / (most + 1) and each too few 1 / least', () => {
