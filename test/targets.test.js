@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
-    targetIndex, prepareTargets, scoreSettings, loadLocalDataSets, targetUrl, bowOf, localHalf, KINDS,
+    targetIndex, prepareTargets, scoreSettings, loadLocalDataSets, targetUrl, bowOf, bendingOf, localHalf, KINDS,
     VIOLATION_CAP,
     FLAT_TOL, TURN_RISE,
 } from '../tools/targets.mjs';
@@ -176,6 +176,48 @@ test('a bow is the average second derivative over the stretch, as the height of 
     assert.match(at(0.4, undefined).items[0].statement, /bows 0\.25 half-widths .* of 8\.00 .*wanted at least 0\.4/);
     // every feature has a reading, violated or not
     assert.match(at(0.2, 0.3).readings[0], /bows 0\.25 half-widths/);
+});
+
+test('bending is all the slope\'s changes over the stretch, whichever way, as the height a bow has', () => {
+    const bending = (f, from, to) => bendingOf(grid, grid.map(f), from, to, 1);
+    const bow = (f, from, to) => bowOf(grid, grid.map(f), from, to, 1).bow;
+    assert.ok(Math.abs(bending(x => 3 * x, 0.2, 0.7)) < TOL);
+    // bending one way only, it is the size of the bow: a parabola, either way up, and one kink
+    const parabola = x => 4 * x * x;
+    assert.ok(Math.abs(bending(parabola, 0.2, 0.7) - 0.25) < TOL);
+    assert.ok(Math.abs(bending(x => -parabola(x), 0.2, 0.7) - 0.25) < TOL);
+    assert.ok(Math.abs(bending(x => Math.max(x - 0.3, 0), 0.2, 0.7) - 0.5 / 8) < TOL);
+    // a stretch between two grid points, and one at the end of the grid
+    assert.ok(Math.abs(bending(parabola, 0.502, 0.507) - bow(parabola, 0.502, 0.507)) < TOL);
+    assert.ok(bending(parabola, 0.502, 0.507) > 0);
+    assert.ok(Math.abs(bending(parabola, 0.9, 1) - bow(parabola, 0.9, 1)) < TOL);
+    // a whole step bows 0 and bends twice: slope 0 to 10 and back, over a length of 0.6: 20 · 0.6 / 8
+    assert.ok(Math.abs(bow(step, 0.2, 0.8)) < TOL);
+    assert.ok(Math.abs(bending(step, 0.2, 0.8) - 1.5) < TOL);
+    // one period of a sine: its slope goes 2π, −2π, 2π, so 8π · 1 / 8, less what a grid of 101 points rounds off
+    assert.ok(Math.abs(bending(wave, 0, 1) - Math.PI) < 0.01);
+    assert.ok(Math.abs(bow(wave, 0, 1)) < TOL);
+    // never less than the size of the bow, wherever the stretch is cut
+    for (const [from, to] of [[0.1, 0.4], [0.13, 0.777], [0.25, 0.75], [0.6, 1]])
+        assert.ok(bending(wave, from, to) >= Math.abs(bow(wave, from, to)) - TOL);
+
+    // the violation is a share of what was asked: over hi by (bending − hi) / (hi + 1), under lo by its share of lo
+    const at = (lo, hi, f = step) => scoreOf([{ kind: 'bending', from: 0.2, to: 0.8, lo, hi }], f);
+    assert.equal(at(1, 2).total, 0);
+    assert.equal(at(undefined, 1.5).total, 0);
+    assert.ok(Math.abs(at(0, 0.5).violations[0] - 1 / 1.5) < TOL);
+    assert.ok(Math.abs(at(3, undefined).violations[0] - 0.5) < TOL);
+    assert.match(at(0, 0.5).items[0].statement,
+        /bends 1\.50 half-widths in all \(a bow of -?0\.00\), wanted 0 to 0\.5: 1\.00 over, as a share of 0\.5 \+ 1/);
+    assert.match(at(3, undefined).items[0].statement, /wanted at least 3: 1\.50 short, as a share of 3/);
+    assert.match(at(1, 2).readings[0], /bends 1\.50 half-widths in all/);
+    // none allowed: a bending of 1 is a miss, as for straight, and more counts no further
+    assert.ok(Math.abs(at(0, 0).violations[0] - 1.5) < TOL);
+    assert.equal(at(0, 0).score, 1);
+    // a straight line: none is none (no 0 / 0 from lo: 0, and equal slopes' rounding is not bending), and all of
+    // what was asked is missing
+    assert.equal(at(0, 0, x => 3 * x).violations[0], 0);
+    assert.ok(Math.abs(at(2, 4, x => 3 * x).violations[0] - 1) < TOL);
 });
 
 test('flat, straight and band are read in half-widths of the region on their stretch, the rest in its median', () => {
@@ -423,8 +465,12 @@ test('a malformed target is refused', () => {
     assert.throws(bad({ kind: 'band', from: 0, to: 1, lo: 2, hi: 1 }), /lo/);
     assert.throws(bad({ kind: 'bends', from: 0, to: 1, count: [2, 1] }), /least, most/);
     assert.throws(bad({ kind: 'bow', from: 0, to: 1 }), /needs lo, hi or both/);
+    assert.throws(bad({ kind: 'bending', from: 0, to: 1 }), /needs lo, hi or both/);
+    assert.throws(bad({ kind: 'bending', from: 0, to: 1, lo: 2, hi: 1 }), /lo not above hi/);
+    assert.throws(bad({ kind: 'bending', from: 0, to: 1, lo: -1, hi: 1 }), /0 or more/);
+    validateTarget({ id: 'x', reviewed: false, features: [{ kind: 'bending', from: 0, to: 1, hi: 0 }] }, 0, 1);
     assert.throws(bad({ kind: 'bow', from: 0, to: 1, lo: 0.2, hi: 0.1 }), /lo not above hi/);
-    assert.throws(bad({ kind: 'flat', from: 0, to: 1, lo: 0 }), /only band and bow/);
+    assert.throws(bad({ kind: 'flat', from: 0, to: 1, lo: 0 }), /only band, bow and bending/);
     bad({ kind: 'bow', from: 0, to: 1, hi: 0.1 })();
     bad({ kind: 'bow', from: 0, to: 1, lo: 0, hi: 0 })();
     assert.match(formatTarget({ id: 'x', reviewed: false, features: [{ kind: 'bow', from: 0, to: 1, lo: 0.2 }] }),

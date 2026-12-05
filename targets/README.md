@@ -54,6 +54,7 @@ its half-widths over the stretch); for the rest it is the median half-width of t
 | `flat` | level | its range of values there, in local half-widths (0.05 is allowed) |
 | `straight` | a straight line at any slope | its largest distance from the line through its two ends, in local half-widths (0.05 is allowed) |
 | `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range |
+| `bending` | all its bending there, whichever way, as the same height, is between `lo` and `hi` (either may be left out) | how far the bending is outside the range, as a share: (bending − `hi`) / (`hi` + 1) over, (`lo` − bending) / `lo` under |
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
 | `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
@@ -88,6 +89,25 @@ allows, 0.05, is in local half-widths). Three things follow from the definition:
   shows the fit's bow now beside the range, and the violation's tooltip gives the same average with x in shares
   of the x range, which does not depend on the length.
 
+`bending` is for the amount of bend where the number of bends says little: a smooth fit of a sine or an
+exponential is made of many small bends, and a count takes them for more than a few sharp ones. It adds up the
+sizes of all the changes of the fit's slope over the stretch, whichever way they go, where the bow has their net,
+and is written as the same height. So:
+
+- where the fit bends one way only, its bending is the size of its bow; it is more by twice what the fit bends
+  the other way. A bow and a bending on the same stretch say how much the fit bends and how much it wiggles;
+- over a stretch where the fit turns back and forth, the bow reads about 0 and the bending says how much: a
+  sine's four turns read some 90 over the whole range, and a fit that cuts their corners reads less;
+- it says how much, not where: a series of bows says where;
+- an upper limit over the whole range does what a bend count was for, a tidier fit among fits that show the same
+  features, without taking a smooth curve for an untidy one.
+
+Like the bow it grows with the stretch's length, and over a long stretch it is many half-widths, so its violation
+is a share of what was asked and not a height: (bending − `hi`) / (`hi` + 1) over the range, (`lo` − bending) /
+`lo` under it. With none allowed (`hi`: 0) a bending of 1 is a miss, as for `straight`. A simulated signal's
+bending changes a little with the seed (the region's width does), so leave room: the sine's default fit reads 72
+to 80 over seeds 1 to 5.
+
 A `bends` count is violated by a share of what was asked, so that a fit one bend over is told from a fit ten
 over. Each bend over the most costs 1 / (most + 1): with at most 3, one too many is 0.25, and 7 bends or more
 miss the feature; with none allowed, the first bend misses it. Each bend short of the least costs 1 / least, so a
@@ -101,7 +121,7 @@ A fit's score on a data set is the share of the target it misses, from 0 (every 
 
 - each feature's violation counts up to 1. Heights are in half-widths of the region (see Features), the scale of
   what the data can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh
-  the rest;
+  the rest. The violations of `max`, `min`, `bends` and `bending` are shares, 1 for a miss;
 - the violations, times their weights, are added up and divided by the sum of the weights. So a weight says how
   much a feature matters beside the others of its target, and a data set does not count for more because more
   was written about it;

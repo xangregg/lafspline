@@ -15,7 +15,7 @@
 // extension (key), since a local data set may have the id of a bundled one.
 
 import {
-    scoreTarget, validateTarget, formatTarget, areaOf, bowOf, localHalf, KINDS, median,
+    scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, localHalf, KINDS, median,
 } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
@@ -28,6 +28,10 @@ const NEW_TO = 0.6;
 const NEW_AREA = 1; // a max or min made here gets an area this many widths of its stretch wider on each side
 const NEW_BOW_ROOM = 0.1; // half-widths: a bow made here allows the fit's own bow and this much to either side
 const BOW_DIGITS = 2; // decimals of a bow, in half-widths
+// A bending made here allows the fit's own and this share of it to either side: bending over a long stretch is
+// many half-widths, so its room goes with its size. At most, it also allows NEW_BOW_ROOM over, for a level stretch
+const NEW_BENDING_ROOM = 0.1;
+const BENDING_DIGITS = 3; // significant digits of a bending's range made here
 const SCORE_DIGITS = 3; // decimals of a target's score, which is 0 to 1
 const PENALTY_DIGITS = 2; // and of a feature's weighted violation
 
@@ -56,9 +60,9 @@ function roundTo(v, span) {
 /**
  * A feature with the fields its kind needs and no others, keeping what it has: a band gets lo and hi around the
  * fit on its stretch (a half-width of the region there of room on each side), a bow gets them around the fit's
- * own bow there (NEW_BOW_ROOM), a bend count gets [0, the fit's bends there], a max or min gets a local area
- * around its stretch (NEW_AREA). lo and hi are kept only within a kind: a band's are y values, a bow's are
- * half-widths.
+ * own bow there (NEW_BOW_ROOM), a bending around the fit's own bending (NEW_BENDING_ROOM), a bend count gets
+ * [0, the fit's bends there], a max or min gets a local area around its stretch (NEW_AREA). lo and hi are kept
+ * only within a kind: a band's are y values, a bow's are half-widths either way, a bending's are 0 or more.
  */
 function shapedFor(feature, kind, ctx) {
     const next = { kind, from: feature.from, to: feature.to };
@@ -79,6 +83,18 @@ function shapedFor(feature, kind, ctx) {
             const { bow } = bowOf(ctx.region.grid, ctx.fit.g, feature.from, feature.to, median(ctx.region.half));
             next.lo = Number((bow - NEW_BOW_ROOM).toFixed(BOW_DIGITS));
             next.hi = Number((bow + NEW_BOW_ROOM).toFixed(BOW_DIGITS));
+        }
+    }
+    if (kind === 'bending') {
+        if (feature.kind === 'bending') {
+            for (const field of ['lo', 'hi'].filter(name => feature[name] !== undefined))
+                next[field] = feature[field];
+        }
+        else {
+            const total = bendingOf(ctx.region.grid, ctx.fit.g, feature.from, feature.to, median(ctx.region.half));
+            next.lo = Number((total * (1 - NEW_BENDING_ROOM)).toPrecision(BENDING_DIGITS));
+            next.hi = Number(Math.max(total * (1 + NEW_BENDING_ROOM), total + NEW_BOW_ROOM)
+                .toPrecision(BENDING_DIGITS));
         }
     }
     if (kind === 'band') {
@@ -263,9 +279,13 @@ export function createTargets(container, chart, opts) {
             const now = row.querySelector('.target-now');
             if (now) {
                 const f = target.features[Number(row.dataset.index)];
-                const bow = ctx.region && f.from < f.to
-                    ? bowOf(ctx.region.grid, ctx.fit.g, f.from, f.to, median(ctx.region.half)).bow : NaN;
-                now.textContent = Number.isFinite(bow) ? ` now ${bow.toFixed(BOW_DIGITS)}` : '';
+                const s = ctx.region ? median(ctx.region.half) : NaN;
+                let value = NaN;
+                if (ctx.region && f.from < f.to) {
+                    value = f.kind === 'bending' ? bendingOf(ctx.region.grid, ctx.fit.g, f.from, f.to, s)
+                        : bowOf(ctx.region.grid, ctx.fit.g, f.from, f.to, s).bow;
+                }
+                now.textContent = Number.isFinite(value) ? ` now ${value.toFixed(BOW_DIGITS)}` : '';
             }
         });
         const save = container.querySelector('.target-save');
@@ -322,26 +342,33 @@ export function createTargets(container, chart, opts) {
             extra.push(el('label', { text: 'y from ' }, [number(f, 'lo', i)]),
                 el('label', { text: ' to ' }, [number(f, 'hi', i)]));
         }
-        if (f.kind === 'bow') {
-            // either end may be left empty (open), not both: an emptied box that would leave none is put back
+        if (f.kind === 'bow' || f.kind === 'bending') {
+            const bending = f.kind === 'bending';
+            const name = bending ? 'Bending' : 'Bow';
+            // either end may be left empty (open), not both: an emptied box that would leave none is put back;
+            // so is a bending below 0, which has no direction
             const end = field => el('input', { type: 'number', step: 'any', value: f[field] ?? null,
-                placeholder: 'any', 'data-field': field,
-                'aria-label': field === 'lo' ? 'Bow at least (half-widths)' : 'Bow at most (half-widths)',
+                min: bending ? 0 : null, placeholder: 'any', 'data-field': field,
+                'aria-label': `${name} at ${field === 'lo' ? 'least' : 'most'} (half-widths)`,
                 onchange: event => {
                     const v = Number(event.target.value);
                     const other = field === 'lo' ? 'hi' : 'lo';
                     if (event.target.value === '' && f[other] !== undefined)
                         delete f[field];
-                    else if (event.target.value === '' || !Number.isFinite(v))
+                    else if (event.target.value === '' || !Number.isFinite(v) || (bending && v < 0))
                         event.target.value = f[field] ?? '';
                     else
                         f[field] = v;
                     selected = i;
                     refresh();
                 } });
-            extra.push(el('label', { text: 'bow from ' }, [end('lo')]), el('label', { text: ' to ' }, [end('hi')]),
-                el('span', { class: 'target-now', title: 'The fit\'s bow on this stretch now, in half-widths: its '
-                    + 'average second derivative there as a height (see the violation\'s tooltip for the rate)' }));
+            extra.push(el('label', { text: `${name.toLowerCase()} from ` }, [end('lo')]),
+                el('label', { text: ' to ' }, [end('hi')]),
+                el('span', { class: 'target-now', title: bending
+                    ? 'The fit\'s bending on this stretch now, in half-widths: all its slope\'s changes there, '
+                        + 'whichever way, as the same height as a bow (see the violation\'s tooltip for the bow)'
+                    : 'The fit\'s bow on this stretch now, in half-widths: its average second derivative there '
+                        + 'as a height (see the violation\'s tooltip for the rate)' }));
         }
         if (f.kind === 'max' || f.kind === 'min') {
             // without an area the feature is read over the whole x range: the boxes show that as placeholders
@@ -415,7 +442,10 @@ export function createTargets(container, chart, opts) {
                 + 'the knobs along the top of the plot to move the area\'s ends (the whole x range when left '
                 + 'empty). A bow is the fit\'s average second derivative over the stretch as a height in '
                 + 'half-widths (straight is 0; an empty end is open); it sees only the slopes at the two ends, and '
-                + 'grows with the square of the stretch\'s length. Hover a violation for what the fit shows.' }),
+                + 'grows with the square of the stretch\'s length. A bending is all the bending over the stretch, '
+                + 'whichever way, as the same height (the size of the bow where the fit bends one way only): the '
+                + 'amount of bend, however many bends make it up; its violation is a share of the range\'s end. '
+                + 'Hover a violation for what the fit shows.' }),
             el('div', { class: 'target-actions' }, [
                 el('button', { type: 'button', text: 'Add a feature', onclick: () => {
                     target.features.push({ kind: 'flat', from: roundTo(grid[0] + NEW_FROM * range, range),

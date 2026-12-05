@@ -13,6 +13,8 @@
 // - band: the fit stays between two y values (lo, hi);
 // - bow: the fit's average second derivative over the stretch, as a height (bowOf), is between lo and hi, either
 //   of which may be left out: straight is a bow of 0, a soft bend a small one, the corner of a step a large one;
+// - bending: all the fit's bending over the stretch, whichever way, as a height (bendingOf), is between lo and
+//   hi: the amount of bend where a count of bends would take many small ones for more than a few sharp ones;
 // - bends: the number of the fitter's bends whose middle is there is within count: [least, most]; each bend too
 //   many costs 1 / (most + 1), each too few 1 / least.
 // A fit's score on a data set is the weighted share of the target it misses (scoreTarget): each feature's
@@ -42,8 +44,11 @@ export const FLAT_RISE = 0.05;
 // should not outweigh the rest.
 export const VIOLATION_CAP = 1;
 
-export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'up', 'down', 'not-falling', 'not-rising', 'max',
-    'min', 'band', 'bends']);
+export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'bending', 'up', 'down', 'not-falling', 'not-rising',
+    'max', 'min', 'band', 'bends']);
+// A bending this far outside its range is rounding, not bending (half-widths): slopes that are equal add up to
+// some 1e-14, which would show a straight fit as violating a range that allows none
+const BENDING_ROUNDING = 1e-9;
 const BOW_PARABOLA = 8; // a parabola of second derivative c is c·L²/8 off its chord at the middle of a stretch L
 const FEATURE_FIELDS = Object.freeze(['kind', 'from', 'to', 'area', 'lo', 'hi', 'count', 'weight', 'note']);
 
@@ -261,6 +266,35 @@ export function bowOf(grid, g, from, to, s) {
     return { bow: mean * (to - from) ** 2 / BOW_PARABOLA / s, rate: mean * range ** 2 / s };
 }
 
+/**
+ * All the curve's bending over [from, to], whichever way it bends: the sum of the sizes of its slope's changes
+ * along the stretch, where the bow (bowOf) has their net. It is written as the same height, total · length /
+ * BOW_PARABOLA in half-widths (s), so the two compare: the bending is the size of the bow where the curve bends
+ * one way only, and more by twice what it bends the other way. Many small bends count as much as one sharp bend
+ * of their sum, which a count of bends does not see.
+ *
+ * The slopes are read as bowOf reads them (slopeAt), at the two ends and at the grid points between them, so
+ * that the bending is never less than the size of the bow.
+ *
+ * @param {Float64Array} grid  x, ascending and evenly spaced
+ * @param {Float64Array} g     the fit on the grid
+ * @param {number} from        the stretch, units of x
+ * @param {number} to
+ * @param {number} s           median half-width of the region, units of y
+ * @returns {number}  half-widths, 0 or more
+ */
+export function bendingOf(grid, g, from, to, s) {
+    const { xs } = pointsOver(grid, g, from, to);
+    let total = 0;
+    let before = slopeAt(grid, g, xs[0]);
+    for (let k = 1; k < xs.length; k++) {
+        const slope = slopeAt(grid, g, xs[k]);
+        total += Math.abs(slope - before);
+        before = slope;
+    }
+    return total * (to - from) / BOW_PARABOLA / s;
+}
+
 /** The farthest the values go back after going in direction dir (+1 up, −1 down): 0 when they never turn back. */
 function setback(ys, dir) {
     let best = -Infinity;
@@ -315,14 +349,16 @@ export function validateTarget(target, xl, xr) {
             fail(`${where}: weight must be 0 or more`);
         if (f.kind === 'band' && !(f.lo < f.hi))
             fail(`${where}: lo must be below hi`);
-        if (f.kind === 'bow') {
+        if (f.kind === 'bow' || f.kind === 'bending') {
             // an end left out is open: JSON has no infinity to write
             const given = [f.lo, f.hi].filter(v => v !== undefined);
             if (given.length === 0 || !given.every(v => Number.isFinite(v)) || f.lo > f.hi)
                 fail(`${where}: needs lo, hi or both (numbers, lo not above hi)`);
+            if (f.kind === 'bending' && given.some(v => v < 0))
+                fail(`${where}: lo and hi must be 0 or more (bending has no direction)`);
         }
         else if (f.kind !== 'band' && (f.lo !== undefined || f.hi !== undefined)) {
-            fail(`${where}: only band and bow have lo and hi`);
+            fail(`${where}: only band, bow and bending have lo and hi`);
         }
         if (f.area !== undefined) {
             if (f.kind !== 'max' && f.kind !== 'min')
@@ -338,7 +374,7 @@ export function validateTarget(target, xl, xr) {
     }
 }
 
-/** A bow feature's range in words. */
+/** A bow or bending feature's range in words. */
 function bowRange(f) {
     if (f.lo === undefined)
         return `at most ${f.hi}`;
@@ -360,6 +396,11 @@ function bowRange(f) {
  *   on that side: 0 to 1, near 1 for a fit that rises or falls right through the area;
  * - band: its largest excursion outside [lo, hi];
  * - bow: how far its bow (bowOf) is outside [lo, hi];
+ * - bending: how far its bending (bendingOf) is outside [lo, hi], as a share of what was asked, like the bend
+ *   count it stands in for: over hi by (bending − hi) / (hi + 1), under lo by (lo − bending) / lo. A height
+ *   would not do: over a long stretch the bending is many half-widths (a sine's four turns: some 90), and any
+ *   miss would count as VIOLATION_CAP. The 1 beside hi keeps a range that allows none (hi: 0) from dividing by
+ *   0, and makes bending of 1 there a miss, as it is for straight;
  * - bends: how far the number of bends with their middle on the stretch is outside count: [least, most], as a
  *   share of what was asked. Each bend over the most costs 1 / (most + 1), so a fit with twice the bends allowed
  *   and one more is a miss (and one bend where none was allowed); each bend short of the least costs 1 / least,
@@ -402,6 +443,22 @@ function violation(f, region, s, fit) {
         return { penalty: Math.max((f.lo ?? -Infinity) - bow, bow - (f.hi ?? Infinity), 0),
             found: `bows ${bow.toFixed(2)} half-widths (an average second derivative of ${rate.toPrecision(3)} `
                 + `half-widths per x range squared), wanted ${bowRange(f)}` };
+    }
+    if (f.kind === 'bending') {
+        const total = bendingOf(grid, fit.g, f.from, f.to, s);
+        const { bow } = bowOf(grid, fit.g, f.from, f.to, s);
+        const shown = `bends ${total.toFixed(2)} half-widths in all (a bow of ${bow.toFixed(2)}), `
+            + `wanted ${bowRange(f)}`;
+        if (total > (f.hi ?? Infinity) + BENDING_ROUNDING) {
+            return { penalty: (total - f.hi) / (f.hi + 1),
+                found: `${shown}: ${(total - f.hi).toFixed(2)} over, as a share of ${f.hi} + 1` };
+        }
+        // lo is above 0 here, the bending being 0 or more
+        if (total < (f.lo ?? 0) - BENDING_ROUNDING) {
+            return { penalty: (f.lo - total) / f.lo,
+                found: `${shown}: ${(f.lo - total).toFixed(2)} short, as a share of ${f.lo}` };
+        }
+        return { penalty: 0, found: shown };
     }
     if (f.kind === 'band') {
         const out = Math.max(f.lo - Math.min(...ys), Math.max(...ys) - f.hi, 0) / local;
