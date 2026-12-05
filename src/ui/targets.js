@@ -10,7 +10,7 @@
 // an error in the console). Saving is a PUT to the dev server (tools/serve.py), which writes the file and the
 // index; another server gets a download to put in targets/ by hand.
 
-import { scoreTarget, validateTarget, formatTarget, areaOf, KINDS, median } from '../core/targets.js';
+import { scoreTarget, validateTarget, formatTarget, areaOf, bowOf, KINDS, median } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
 const TARGET_INDEX = 'index.json'; // in TARGET_DIR: a JSON array of the ids that have a target
@@ -19,6 +19,8 @@ const MIN_STRETCH = 0.005; // share of the x range a stretch keeps when one knob
 const NEW_FROM = 0.4; // a new feature's stretch, as shares of the x range
 const NEW_TO = 0.6;
 const NEW_AREA = 1; // a max or min made here gets an area this many widths of its stretch wider on each side
+const NEW_BOW_ROOM = 0.1; // half-widths: a bow made here allows the fit's own bow and this much to either side
+const BOW_DIGITS = 2; // decimals of a bow, in half-widths
 const SCORE_DIGITS = 2;
 
 function el(tag, props = {}, children = []) {
@@ -45,8 +47,9 @@ function roundTo(v, span) {
 
 /**
  * A feature with the fields its kind needs and no others, keeping what it has: a band gets lo and hi around the
- * fit on its stretch (a half-width of room on each side), a bend count gets [0, the fit's bends there], a max or
- * min gets a local area around its stretch (NEW_AREA).
+ * fit on its stretch (a half-width of room on each side), a bow gets them around the fit's own bow there
+ * (NEW_BOW_ROOM), a bend count gets [0, the fit's bends there], a max or min gets a local area around its stretch
+ * (NEW_AREA). lo and hi are kept only within a kind: a band's are y values, a bow's are half-widths.
  */
 function shapedFor(feature, kind, ctx) {
     const next = { kind, from: feature.from, to: feature.to };
@@ -58,14 +61,26 @@ function shapedFor(feature, kind, ctx) {
         next.area = feature.area ?? [Math.max(roundTo(feature.from - room, xr - xl), xl),
             Math.min(roundTo(feature.to + room, xr - xl), xr)];
     }
+    if (kind === 'bow') {
+        if (feature.kind === 'bow') {
+            for (const field of ['lo', 'hi'].filter(name => feature[name] !== undefined))
+                next[field] = feature[field];
+        }
+        else {
+            const { bow } = bowOf(ctx.region.grid, ctx.fit.g, feature.from, feature.to, median(ctx.region.half));
+            next.lo = Number((bow - NEW_BOW_ROOM).toFixed(BOW_DIGITS));
+            next.hi = Number((bow + NEW_BOW_ROOM).toFixed(BOW_DIGITS));
+        }
+    }
     if (kind === 'band') {
         const s = median(ctx.region.half);
         const values = Array.from(ctx.fit.g).filter((v, j) => ctx.region.grid[j] >= feature.from
             && ctx.region.grid[j] <= feature.to);
         const inside = values.length ? values : Array.from(ctx.fit.g);
         const span = Math.max(...ctx.fit.g) - Math.min(...ctx.fit.g) + 2 * s;
-        next.lo = feature.lo ?? roundTo(Math.min(...inside) - s, span);
-        next.hi = feature.hi ?? roundTo(Math.max(...inside) + s, span);
+        const own = feature.kind === 'band' ? feature : {};
+        next.lo = own.lo ?? roundTo(Math.min(...inside) - s, span);
+        next.hi = own.hi ?? roundTo(Math.max(...inside) + s, span);
     }
     if (kind === 'bends') {
         const have = (ctx.fit.bendAt ?? []).filter(x => x >= feature.from && x <= feature.to).length;
@@ -227,6 +242,15 @@ export function createTargets(container, chart, opts) {
             const cell = row.querySelector('.target-penalty');
             cell.textContent = Number.isFinite(p) ? p.toFixed(SCORE_DIGITS) : '–';
             cell.classList.toggle('violated', p > 0);
+            // what the fit shows there, violated or not: the number a range is set against
+            cell.title = result?.readings[Number(row.dataset.index)] ?? '';
+            const now = row.querySelector('.target-now');
+            if (now) {
+                const f = target.features[Number(row.dataset.index)];
+                const bow = ctx.region && f.from < f.to
+                    ? bowOf(ctx.region.grid, ctx.fit.g, f.from, f.to, median(ctx.region.half)).bow : NaN;
+                now.textContent = Number.isFinite(bow) ? ` now ${bow.toFixed(BOW_DIGITS)}` : '';
+            }
         });
         const save = container.querySelector('.target-save');
         if (save)
@@ -275,6 +299,27 @@ export function createTargets(container, chart, opts) {
         if (f.kind === 'band') {
             extra.push(el('label', { text: 'y from ' }, [number(f, 'lo', i)]),
                 el('label', { text: ' to ' }, [number(f, 'hi', i)]));
+        }
+        if (f.kind === 'bow') {
+            // either end may be left empty (open), not both: an emptied box that would leave none is put back
+            const end = field => el('input', { type: 'number', step: 'any', value: f[field] ?? null,
+                placeholder: 'any', 'data-field': field,
+                'aria-label': field === 'lo' ? 'Bow at least (half-widths)' : 'Bow at most (half-widths)',
+                onchange: event => {
+                    const v = Number(event.target.value);
+                    const other = field === 'lo' ? 'hi' : 'lo';
+                    if (event.target.value === '' && f[other] !== undefined)
+                        delete f[field];
+                    else if (event.target.value === '' || !Number.isFinite(v))
+                        event.target.value = f[field] ?? '';
+                    else
+                        f[field] = v;
+                    selected = i;
+                    refresh();
+                } });
+            extra.push(el('label', { text: 'bow from ' }, [end('lo')]), el('label', { text: ' to ' }, [end('hi')]),
+                el('span', { class: 'target-now', title: 'The fit\'s bow on this stretch now, in half-widths: its '
+                    + 'average second derivative there as a height (see the violation\'s tooltip for the rate)' }));
         }
         if (f.kind === 'max' || f.kind === 'min') {
             // without an area the feature is read over the whole x range: the boxes show that as placeholders
@@ -343,7 +388,9 @@ export function createTargets(container, chart, opts) {
                 + 'the x axis to move its ends (a band: also the knobs on the y axis). A max or min asks that the '
                 + 'fit\'s highest or lowest over its area lie on its stretch, a level top or bottom counting: drag '
                 + 'the knobs along the top of the plot to move the area\'s ends (the whole x range when left '
-                + 'empty).' }),
+                + 'empty). A bow is the fit\'s average second derivative over the stretch as a height in '
+                + 'half-widths (straight is 0; an empty end is open); it sees only the slopes at the two ends, and '
+                + 'grows with the square of the stretch\'s length. Hover a violation for what the fit shows.' }),
             el('div', { class: 'target-actions' }, [
                 el('button', { type: 'button', text: 'Add a feature', onclick: () => {
                     target.features.push({ kind: 'flat', from: roundTo(grid[0] + NEW_FROM * range, range),

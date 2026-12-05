@@ -11,6 +11,8 @@
 //   that ends level there is a minimum; one off the stretch costs its distance in x, as a share of the way to
 //   the area's end;
 // - band: the fit stays between two y values (lo, hi);
+// - bow: the fit's average second derivative over the stretch, as a height (bowOf), is between lo and hi, either
+//   of which may be left out: straight is a bow of 0, a soft bend a small one, the corner of a step a large one;
 // - bends: the number of the fitter's bends whose middle is there is within count: [least, most].
 // A fit's score is the weighted sum of its violations (scoreTarget): 0 is a fit that shows every feature. All but
 // bends judge the curve itself, on the region's grid, never the settings or the fitter's bookkeeping.
@@ -28,8 +30,9 @@ export const CHANGE_RISE = 0.05; // up and down must move the fit at least this 
 // half-widths. Exactly flat pieces pass; a slow drift does not.
 export const FLAT_RISE = 0.05;
 
-export const KINDS = Object.freeze(['flat', 'straight', 'up', 'down', 'not-falling', 'not-rising', 'max', 'min',
-    'band', 'bends']);
+export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'up', 'down', 'not-falling', 'not-rising', 'max',
+    'min', 'band', 'bends']);
+const BOW_PARABOLA = 8; // a parabola of second derivative c is c·L²/8 off its chord at the middle of a stretch L
 const FEATURE_FIELDS = Object.freeze(['kind', 'from', 'to', 'area', 'lo', 'hi', 'count', 'weight', 'note']);
 
 /** The median of the values (the region's half-widths: the unit of every height here). */
@@ -194,6 +197,42 @@ function extremeOff(grid, g, from, to, area, sign, tol) {
     return best;
 }
 
+/**
+ * The curve's slope at x, read over one grid step to either side (less at an end of the grid), so that it changes
+ * steadily across a grid interval and a stretch narrower than one still has a slope at each end.
+ */
+function slopeAt(grid, g, x) {
+    const last = grid.length - 1;
+    const h = (grid[last] - grid[0]) / last;
+    const x0 = Math.max(x - h, grid[0]);
+    const x1 = Math.min(x + h, grid[last]);
+    return (valueAt(grid, g, x1) - valueAt(grid, g, x0)) / (x1 - x0);
+}
+
+/**
+ * The curve's average second derivative over [from, to]: its slope at to less its slope at from, over the length.
+ * Only the two end slopes enter, so it does not tell a soft bend from a kink inside the stretch, and a stretch
+ * across a whole step (level at both ends) reads 0.
+ *
+ * It is reported as a height, the bow: how far a parabola with that second derivative is from its chord at the
+ * middle of the stretch, average · length² / BOW_PARABOLA, in half-widths. That is on the scale of straight's
+ * FLAT_TOL and adds up with the other kinds' violations, but it grows with the square of the stretch's length;
+ * rate is the same average with x in shares of the x range, which does not. Positive where the slope increases
+ * (the curve hangs below its chord).
+ *
+ * @param {Float64Array} grid  x, ascending and evenly spaced
+ * @param {Float64Array} g     the fit on the grid
+ * @param {number} from        the stretch, units of x
+ * @param {number} to
+ * @param {number} s           median half-width of the region, units of y
+ * @returns {{bow: number, rate: number}}  bow: half-widths; rate: half-widths per x range squared
+ */
+export function bowOf(grid, g, from, to, s) {
+    const range = grid[grid.length - 1] - grid[0];
+    const mean = (slopeAt(grid, g, to) - slopeAt(grid, g, from)) / (to - from);
+    return { bow: mean * (to - from) ** 2 / BOW_PARABOLA / s, rate: mean * range ** 2 / s };
+}
+
 /** The farthest the values go back after going in direction dir (+1 up, −1 down): 0 when they never turn back. */
 function setback(ys, dir) {
     let best = -Infinity;
@@ -246,6 +285,15 @@ export function validateTarget(target, xl, xr) {
             fail(`${where}: weight must be 0 or more`);
         if (f.kind === 'band' && !(f.lo < f.hi))
             fail(`${where}: lo must be below hi`);
+        if (f.kind === 'bow') {
+            // an end left out is open: JSON has no infinity to write
+            const given = [f.lo, f.hi].filter(v => v !== undefined);
+            if (given.length === 0 || !given.every(v => Number.isFinite(v)) || f.lo > f.hi)
+                fail(`${where}: needs lo, hi or both (numbers, lo not above hi)`);
+        }
+        else if (f.kind !== 'band' && (f.lo !== undefined || f.hi !== undefined)) {
+            fail(`${where}: only band and bow have lo and hi`);
+        }
         if (f.area !== undefined) {
             if (f.kind !== 'max' && f.kind !== 'min')
                 fail(`${where}: only max and min have an area`);
@@ -260,6 +308,15 @@ export function validateTarget(target, xl, xr) {
     }
 }
 
+/** A bow feature's range in words. */
+function bowRange(f) {
+    if (f.lo === undefined)
+        return `at most ${f.hi}`;
+    if (f.hi === undefined)
+        return `at least ${f.lo}`;
+    return `${f.lo} to ${f.hi}`;
+}
+
 /**
  * One feature's violation by a fit, before its weight; 0 when the feature holds. Heights are in median
  * half-widths of the region (s):
@@ -271,6 +328,7 @@ export function validateTarget(target, xl, xr) {
  *   within TURN_RISE of its highest or lowest there), as a share of the distance from the stretch to the area's end
  *   on that side: 0 to 1, near 1 for a fit that rises or falls right through the area;
  * - band: its largest excursion outside [lo, hi];
+ * - bow: how far its bow (bowOf) is outside [lo, hi];
  * - bends: how far the number of bends with their middle on the stretch is outside count.
  *
  * @returns {{penalty: number, found: string}}  found: what the fit shows instead, for the report
@@ -299,6 +357,12 @@ function violation(f, grid, s, fit) {
             found: `the fit's ${f.kind === 'min' ? 'lowest' : 'highest'} over [${area.join(', ')}] is at `
                 + `${Number(off.at.toPrecision(5))}, ${Number(off.distance.toPrecision(3))} off the stretch` };
     }
+    if (f.kind === 'bow') {
+        const { bow, rate } = bowOf(grid, fit.g, f.from, f.to, s);
+        return { penalty: Math.max((f.lo ?? -Infinity) - bow, bow - (f.hi ?? Infinity), 0),
+            found: `bows ${bow.toFixed(2)} half-widths (an average second derivative of ${rate.toPrecision(3)} `
+                + `half-widths per x range squared), wanted ${bowRange(f)}` };
+    }
     if (f.kind === 'band') {
         const out = Math.max(f.lo - Math.min(...ys), Math.max(...ys) - f.hi, 0) / s;
         return { penalty: out, found: `${out.toFixed(2)} half-widths outside [${f.lo}, ${f.hi}]` };
@@ -316,9 +380,10 @@ function violation(f, grid, s, fit) {
  * @param {{g: Float64Array, bendAt?: number[]}} fit  the fit on the grid, and the middle of each of its bends (x);
  *     without bendAt (a fit that does not count bends) the bends features cannot be judged
  * @returns {{total: number, items: {statement: string, penalty: number, index: number}[], penalties: number[],
- *     skipped: number}}  items: the violated features only, penalty with the weight applied, index in
- *     target.features; penalties: every feature's, NaN for one not judged; skipped: features not judged, which
- *     the total leaves out
+ *     readings: string[], skipped: number}}  items: the violated features only, penalty with the weight applied,
+ *     index in target.features; penalties: every feature's, NaN for one not judged; readings: what the fit shows
+ *     for every feature, violated or not ('' for one not judged); skipped: features not judged, which the total
+ *     leaves out
  */
 export function scoreTarget(target, region, fit) {
     const { grid } = region;
@@ -326,23 +391,26 @@ export function scoreTarget(target, region, fit) {
     validateTarget(target, grid[0], grid[grid.length - 1]);
     const items = [];
     const penalties = [];
+    const readings = [];
     let skipped = 0;
     target.features.forEach((f, index) => {
         if (f.kind === 'bends' && !fit.bendAt) {
             penalties.push(NaN);
+            readings.push('');
             skipped++;
             return;
         }
         const weight = f.weight ?? 1;
         const { penalty, found } = violation(f, grid, s, fit);
         penalties.push(weight * penalty);
+        readings.push(found);
         if (weight * penalty > 0) {
             items.push({ statement: `${f.kind} [${f.from}, ${f.to}]: ${found}`
                 + (weight === 1 ? '' : ` (${penalty.toFixed(2)} × weight ${weight})`), penalty: weight * penalty,
                 index });
         }
     });
-    return { total: items.reduce((a, item) => a + item.penalty, 0), items, penalties, skipped };
+    return { total: items.reduce((a, item) => a + item.penalty, 0), items, penalties, readings, skipped };
 }
 
 /** A target as JSON, one feature per line so that a file reads as a list and diffs by feature. */

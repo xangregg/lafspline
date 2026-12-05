@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
-    curveTurns, levelRuns, draftTarget, scoreTarget, validateTarget, formatTarget, readTarget, targetIndex, KINDS,
+    curveTurns, levelRuns, draftTarget, scoreTarget, validateTarget, formatTarget, readTarget, targetIndex, bowOf,
+    KINDS,
     FLAT_TOL, TURN_RISE,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
@@ -140,6 +141,38 @@ test('a min is the fit\'s lowest over its area: 0 on the stretch, else its dista
     assert.match(top.items[0].statement, /highest over/);
 });
 
+test('a bow is the average second derivative over the stretch, as the height of a parabola\'s bow', () => {
+    const bow = (f, from, to) => bowOf(grid, grid.map(f), from, to, 1);
+    // y = 4x²: second derivative 8 everywhere, so a stretch of length L bows L² and the rate is 8
+    const parabola = x => 4 * x * x;
+    assert.ok(Math.abs(bow(parabola, 0.2, 0.7).bow - 0.25) < TOL);
+    assert.ok(Math.abs(bow(parabola, 0.2, 0.7).rate - 8) < 1e-9);
+    // a stretch narrower than a grid step, between two grid points
+    assert.ok(Math.abs(bow(parabola, 0.502, 0.507).rate - 8) < 1e-6);
+    // the sign is the second derivative's
+    assert.ok(Math.abs(bow(x => -parabola(x), 0.2, 0.7).bow + 0.25) < TOL);
+    // a straight line bows 0, and so does a whole step: level at both ends
+    assert.ok(Math.abs(bow(x => 3 * x, 0.2, 0.7).bow) < TOL);
+    assert.ok(Math.abs(bow(step, 0.2, 0.8).bow) < TOL);
+    // one corner of the step, slope 0 to 10 across [0.35, 0.45]: 10 · 0.1 / 8
+    assert.ok(Math.abs(bow(step, 0.35, 0.45).bow - 0.125) < TOL);
+    assert.ok(Math.abs(bow(step, 0.55, 0.65).bow + 0.125) < TOL);
+    // only the two end slopes enter: a kink at 0.3 and one at 0.6 between the same slopes read the same
+    const kink = at => x => Math.max(x - at, 0);
+    assert.ok(Math.abs(bow(kink(0.3), 0.2, 0.7).bow - bow(kink(0.6), 0.2, 0.7).bow) < TOL);
+    assert.ok(Math.abs(bow(kink(0.3), 0.2, 0.7).bow - 0.5 / 8) < TOL);
+
+    // the violation is how far the bow is outside the range, in half-widths; an end left out is open
+    const at = (lo, hi) => scoreOf([{ kind: 'bow', from: 0.2, to: 0.7, lo, hi }], parabola);
+    assert.equal(at(0.2, 0.3).total, 0);
+    assert.ok(Math.abs(at(0, 0.1).total - 0.15) < TOL);
+    assert.ok(Math.abs(at(0.4, undefined).total - 0.15) < TOL);
+    assert.equal(at(undefined, 0.3).total, 0);
+    assert.match(at(0.4, undefined).items[0].statement, /bows 0\.25 half-widths .* of 8\.00 .*wanted at least 0\.4/);
+    // every feature has a reading, violated or not
+    assert.match(at(0.2, 0.3).readings[0], /bows 0\.25 half-widths/);
+});
+
 test('a bend count is left out, and said to be, for a fit that does not count bends', () => {
     const features = [{ kind: 'bends', from: 0, to: 1, count: [0, 0] }, { kind: 'flat', from: 0, to: 0.3 }];
     const result = scoreTarget({ id: 't', reviewed: true, features }, region, { g: grid.map(step) });
@@ -203,6 +236,13 @@ test('a malformed target is refused', () => {
     assert.throws(bad({ kind: 'flat', from: 0, to: 1, weight: -1 }), /weight/);
     assert.throws(bad({ kind: 'band', from: 0, to: 1, lo: 2, hi: 1 }), /lo/);
     assert.throws(bad({ kind: 'bends', from: 0, to: 1, count: [2, 1] }), /least, most/);
+    assert.throws(bad({ kind: 'bow', from: 0, to: 1 }), /needs lo, hi or both/);
+    assert.throws(bad({ kind: 'bow', from: 0, to: 1, lo: 0.2, hi: 0.1 }), /lo not above hi/);
+    assert.throws(bad({ kind: 'flat', from: 0, to: 1, lo: 0 }), /only band and bow/);
+    bad({ kind: 'bow', from: 0, to: 1, hi: 0.1 })();
+    bad({ kind: 'bow', from: 0, to: 1, lo: 0, hi: 0 })();
+    assert.match(formatTarget({ id: 'x', reviewed: false, features: [{ kind: 'bow', from: 0, to: 1, lo: 0.2 }] }),
+        /"lo": 0\.2 \}/);
     assert.throws(bad({ kind: 'min', from: 0.2, to: 0.4, area: [0.3, 0.8] }), /contain the stretch/);
     assert.throws(bad({ kind: 'min', from: 0.2, to: 0.4, area: [0.1, 1.2] }), /area reaches outside/);
     assert.throws(bad({ kind: 'flat', from: 0.2, to: 0.4, area: [0.1, 0.8] }), /only max and min/);

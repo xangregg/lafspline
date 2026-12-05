@@ -42,6 +42,7 @@ Heights are in median half-widths of the region.
 |---|---|---|
 | `flat` | level | its range of values there (0.05 is allowed) |
 | `straight` | a straight line at any slope | its largest distance from the line through its two ends (0.05 is allowed) |
+| `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range |
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
 | `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
@@ -53,6 +54,21 @@ the highest or lowest of (the whole x range when `area` is left out). The top or
 within 0.05 of its highest or lowest over the area, so a level one counts whole: a fall that ends level has its
 minimum where it is level, and a fit that rises or falls right through the area scores close to 1. Nothing here
 asks the fit to turn; `up` and `down` beside the stretch do.
+
+A `bow` generalizes `straight` to "bends this much": a little for a soft transition, a lot for the corner of a
+step. It is the fit's average second derivative over the stretch, written as a height so that it has no units of
+its own: how far a parabola bending that much is from its chord at the middle of the stretch (average × length²
+/ 8), in half-widths, positive where the slope increases. So `straight` is a bow of 0, and 0.05 is the size of
+what `straight` allows. Three things follow from the definition:
+
+- the average is the slope at `to` less the slope at `from`, over the length, so only the two end slopes count: a
+  soft bend and a kink inside the stretch read the same. To ask for softness, use a narrow stretch with an upper
+  limit, or two stretches side by side;
+- a stretch across a whole step, level at both ends, reads 0. A high bow at a step means a stretch over one of
+  its corners;
+- as a height it grows with the square of the stretch's length, so a range belongs to its stretch. The editor
+  shows the fit's bow now beside the range, and the violation's tooltip gives the same average with x in shares
+  of the x range, which does not depend on the length.
 
 All but `bends` are read from the curve itself; `bends` uses the fitter's own count, as the app's readout does.
 

@@ -1269,6 +1269,12 @@ body.gallery #targets-panel {
     font-variant-numeric: tabular-nums;
 }
 
+.target-now {
+    color: var(--muted, inherit);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 .target-penalty.violated {
     color: var(--violation);
 }
