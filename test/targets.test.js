@@ -356,16 +356,34 @@ test('scores of data sets combine by their mean, by the targets\' weights, with 
     assert.equal(none.worst, null);
 });
 
+/**
+ * A draft of a prepared data set's target from the fit at the defaults on its first run, which scores 0 there.
+ * The file's own target is a judgment and may ask for more than the defaults show, so a test that needs a known
+ * score drafts its own.
+ *
+ * @param {{id: string, runs: {region: object}[]}} set  from prepareTargets
+ * @returns {object}  the draft, not reviewed
+ */
+function draftAtDefaults(set) {
+    const [{ region: first }] = set.runs;
+    return draftTarget(set.id, first, fitAt(first, KNOB_DEFAULTS));
+}
+
 test('settings are scored over data sets: a signal by its mean over seeds, reviewed targets apart from drafts', () => {
-    const { sets, missing } = prepareTargets({ data: new Set(['ozone-annual', 'step']), seeds: [1, 2] });
-    assert.deepEqual(missing, []);
-    assert.deepEqual(sets.map(set => [set.id, set.runs.map(run => run.label)]),
-        [['ozone-annual', ['']], ['step', ['1', '2']]]);
+    const prepared = prepareTargets({ data: new Set(['ozone-annual', 'step']), seeds: [1, 2] });
+    assert.deepEqual(prepared.missing, []);
+    assert.deepEqual(prepared.sets.map(set => [set.id, set.runs.map(run => run.label), set.target]),
+        [['ozone-annual', [''], readTarget('ozone-annual')], ['step', ['1', '2'], readTarget('step')]]);
+    // The files say what a good fit shows, which the fit at the defaults need not: their scores are only known
+    // to be in range. What a score must be is checked on a draft made here from seed 1 at the defaults.
+    const filed = scoreSettings(prepared.sets, KNOB_DEFAULTS);
+    assert.ok(filed.rows.every(row => row.score >= 0 && row.score <= 1));
+    const sets = prepared.sets.map(set => (set.id === 'step' ? { ...set, target: draftAtDefaults(set) } : set));
     const at = scoreSettings(sets, KNOB_DEFAULTS);
     const [ozone, signal] = at.rows;
     assert.equal(ozone.reviewed, readTarget('ozone-annual').reviewed);
-    assert.ok(ozone.score >= 0 && ozone.score <= 1);
-    // the signal's draft describes seed 1 at the defaults
+    assert.equal(ozone.score, filed.rows[0].score);
+    assert.equal(signal.reviewed, false);
     assert.equal(signal.runs[0].score, 0);
     assert.ok(Math.abs(signal.score - (signal.runs[0].score + signal.runs[1].score) / 2) < TOL);
     const groups = at.rows.reduce((a, row) => a + (row.reviewed ? 0 : 1), 0);

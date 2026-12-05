@@ -5,8 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { searchGrid, appLink, SEARCH_GAIN } from '../tools/search-settings.mjs';
-import { prepareTargets, scoreSettings, parseSettings, formatSettings } from '../tools/targets.mjs';
-import { KNOB_DEFAULTS, KNOB_VALUES } from '../tools/screen-knobs.mjs';
+import { prepareTargets, scoreSettings, draftTarget, parseSettings, formatSettings } from '../tools/targets.mjs';
+import { KNOB_DEFAULTS, KNOB_VALUES, fitAt } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
 
 const GRIDS = { a: [0, 1, 2, 3, 4], b: [-2, -1, 0, 1, 2], c: [10, 20, 30] };
@@ -100,8 +100,12 @@ test('settings are written as --set reads them, Infinity included; a link carrie
 
 test('a search on a real target does not end worse than it starts, and its score is the one scored again', () => {
     const { sets } = prepareTargets({ data: new Set(['nile-flow']), seeds: [1] });
-    // the Nile's draft, taken as reviewed for the test: it scores 0 at the defaults, so start away from them
-    const nile = sets.map(set => ({ ...set, target: { ...set.target, reviewed: true } }));
+    // A draft of the Nile made here from the fit at the defaults, taken as reviewed for the test: it scores 0
+    // there, so start away from them. Not the file's target, which is a judgment the defaults need not meet.
+    const nile = sets.map(set => {
+        const [{ region }] = set.runs;
+        return { ...set, target: { ...draftTarget(set.id, region, fitAt(region, KNOB_DEFAULTS)), reviewed: true } };
+    });
     const objective = knobs => scoreSettings(nile, knobs).reviewed.mean;
     const start = { ...KNOB_DEFAULTS, logRatio: -3 };
     const result = searchGrid(objective, start, { logRatio: KNOB_VALUES.logRatio });
