@@ -4,10 +4,13 @@
     "note": "Falling then rising or level",
     "view": "http://localhost:8002/#source=example%3Aozone-annual",
     "features": [
-        { "kind": "min", "from": 1992.5, "to": 1997.4, "weight": 5 },
+        { "kind": "min", "from": 1993, "to": 1997.4, "area": [1990, 2001], "weight": 5 },
         { "kind": "down", "from": 1979, "to": 1992.5, "weight": 1 },
         { "kind": "straight", "from": 1979, "to": 1984.7, "weight": 0.25, "note": "ideally a straight fall with a soft landing; a slight extra bend costs little" },
         { "kind": "not-falling", "from": 1997.4, "to": 2025, "weight": 1 },
-        { "kind": "up", "from": 1997.4, "to": 2008.4, "weight": 0.5 }
+        { "kind": "up", "from": 1997.4, "to": 2008.4, "weight": 0.5 },
+        { "kind": "bow", "from": 1979.3, "to": 1991.8, "lo": 0.2, "hi": 0.5, "weight": 1 },
+        { "kind": "bow", "from": 1990.5, "to": 2000.7, "lo": 0.34, "hi": 0.54, "weight": 1 },
+        { "kind": "band", "from": 1979.9, "to": 1981.2, "lo": 201.4, "hi": 213.5, "weight": 0.5 }
     ]
 }
