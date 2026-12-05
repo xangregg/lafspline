@@ -11,6 +11,7 @@
         { "kind": "up", "from": 1997.4, "to": 2008.4, "weight": 0.5 },
         { "kind": "bow", "from": 1979.3, "to": 1991.8, "lo": 0.2, "hi": 0.5, "weight": 1 },
         { "kind": "bow", "from": 1990.5, "to": 2000.7, "lo": 0.34, "hi": 0.54, "weight": 1 },
-        { "kind": "band", "from": 1979.9, "to": 1981.2, "lo": 201.4, "hi": 213.5, "weight": 0.5 }
+        { "kind": "band", "from": 1979.9, "to": 1980.6, "lo": 201.4, "hi": 218, "weight": 0.5 },
+        { "kind": "bow", "from": 1993.8, "to": 1998.2, "lo": 0.07, "hi": 0.15, "weight": 0.5 }
     ]
 }

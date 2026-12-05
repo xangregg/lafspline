@@ -1,12 +1,16 @@
 {
     "id": "exp5",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=exp5",
     "draftedFrom": "the fit at the app's defaults: 7·0·0·1 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "flat", "from": 0.001, "to": 0.158, "weight": 1 },
+        { "kind": "bow", "from": 0.001, "to": 0.158, "lo": 0, "hi": 0.1, "weight": 1 },
         { "kind": "up", "from": 0.158, "to": 1, "weight": 1 },
-        { "kind": "bends", "from": 0.001, "to": 1, "count": [0, 7], "weight": 0.25 }
+        { "kind": "bow", "from": 0.628, "to": 0.815, "lo": 2, "hi": 3.5, "weight": 1 },
+        { "kind": "bow", "from": 0.824, "to": 1, "lo": 2.4, "hi": 4, "weight": 1 },
+        { "kind": "bow", "from": 0.434, "to": 0.614, "lo": 0.7, "hi": 1.5, "weight": 1 },
+        { "kind": "bow", "from": 0.186, "to": 0.385, "lo": 0.2, "hi": 0.7, "weight": 1 },
+        { "kind": "bow", "from": 0.04, "to": 0.971, "lo": 30, "hi": 50, "weight": 1 }
     ]
 }

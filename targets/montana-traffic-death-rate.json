@@ -1,14 +1,15 @@
 {
     "id": "montana-traffic-death-rate",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=example%3Amontana-traffic-death-rate",
     "draftedFrom": "the fit at the app's defaults: 4·0·2·2 (bends·extremes·inflections·steps)",
     "features": [
         { "kind": "down", "from": 1980, "to": 1990.6, "weight": 1 },
         { "kind": "flat", "from": 1990.6, "to": 2004.5, "weight": 1 },
-        { "kind": "down", "from": 2004.5, "to": 2019.9, "weight": 1 },
-        { "kind": "flat", "from": 2019.9, "to": 2023, "weight": 1 },
-        { "kind": "bends", "from": 1980, "to": 2023, "count": [0, 4], "weight": 0.25 }
+        { "kind": "down", "from": 2004.5, "to": 2019.4, "weight": 1 },
+        { "kind": "flat", "from": 2016.6, "to": 2023, "weight": 1 },
+        { "kind": "straight", "from": 1981.4, "to": 1986.7, "weight": 1 },
+        { "kind": "bow", "from": 1985.6, "to": 1992.1, "lo": 0.95, "hi": 1.2, "weight": 1 }
     ]
 }

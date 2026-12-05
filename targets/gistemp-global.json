@@ -1,14 +1,17 @@
 {
     "id": "gistemp-global",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=example%3Agistemp-global",
     "draftedFrom": "the fit at the app's defaults: 4·0·2·2 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "flat", "from": 1880, "to": 1913, "weight": 1 },
-        { "kind": "up", "from": 1913, "to": 1948, "weight": 1 },
-        { "kind": "flat", "from": 1948, "to": 1968, "weight": 1 },
+        { "kind": "flat", "from": 1880, "to": 1895, "weight": 1 },
+        { "kind": "up", "from": 1913, "to": 1942, "weight": 1 },
+        { "kind": "flat", "from": 1953, "to": 1968, "weight": 1 },
         { "kind": "up", "from": 1968, "to": 2025, "weight": 1 },
-        { "kind": "bends", "from": 1880, "to": 2025, "count": [0, 4], "weight": 0.25 }
+        { "kind": "bow", "from": 1981, "to": 2025, "lo": 0.5, "weight": 0.25 },
+        { "kind": "up", "from": 1954, "to": 2025, "weight": 1 },
+        { "kind": "band", "from": 2024, "to": 2025, "lo": 1.07, "hi": 1.24, "weight": 1 },
+        { "kind": "band", "from": 1941, "to": 1944, "lo": 0.03, "hi": 0.14, "weight": 1 }
     ]
 }

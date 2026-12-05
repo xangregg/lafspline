@@ -1,6 +1,6 @@
 {
     "id": "exam-pass-simulated",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=example%3Aexam-pass-simulated",
     "draftedFrom": "the fit at the app's defaults: 2·0·1·1 (bends·extremes·inflections·steps)",
@@ -8,6 +8,8 @@
         { "kind": "flat", "from": 0.59, "to": 1.96, "weight": 1 },
         { "kind": "up", "from": 1.96, "to": 4.54, "weight": 1 },
         { "kind": "flat", "from": 4.54, "to": 6.49, "weight": 1 },
-        { "kind": "bends", "from": 0.59, "to": 6.49, "count": [0, 2], "weight": 0.25 }
+        { "kind": "bends", "from": 0.59, "to": 6.49, "count": [0, 2], "weight": 1 },
+        { "kind": "band", "from": 0.6, "to": 1.29, "lo": -0.05, "hi": 0.05, "weight": 1 },
+        { "kind": "band", "from": 5.7, "to": 6.49, "lo": 0.95, "hi": 1.05, "weight": 1 }
     ]
 }

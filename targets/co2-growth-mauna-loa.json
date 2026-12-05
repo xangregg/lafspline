@@ -10,6 +10,7 @@
         { "kind": "not-falling", "from": 2018.3, "to": 2025, "weight": 1 },
         { "kind": "up", "from": 1996.5, "to": 2019.2, "weight": 1 },
         { "kind": "bow", "from": 1981.9, "to": 1998.6, "lo": 0, "hi": 0.2, "weight": 1 },
-        { "kind": "not-falling", "from": 1959, "to": 1963.8, "weight": 1 }
+        { "kind": "flat", "from": 1959, "to": 1963.8, "weight": 0.5 },
+        { "kind": "flat", "from": 2021.3, "to": 2025, "weight": 0.5 }
     ]
 }

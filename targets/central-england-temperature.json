@@ -1,14 +1,15 @@
 {
     "id": "central-england-temperature",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=example%3Acentral-england-temperature",
     "draftedFrom": "the fit at the app's defaults: 5·0·4·3 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "flat", "from": 1659, "to": 1680, "weight": 1 },
-        { "kind": "up", "from": 1680, "to": 1748, "weight": 1 },
-        { "kind": "flat", "from": 1748, "to": 1909, "weight": 1 },
-        { "kind": "up", "from": 1909, "to": 2025, "weight": 1 },
-        { "kind": "bends", "from": 1659, "to": 2025, "count": [0, 5], "weight": 0.25 }
+        { "kind": "not-rising", "from": 1659, "to": 1689, "weight": 1 },
+        { "kind": "up", "from": 1694, "to": 1730, "weight": 1 },
+        { "kind": "flat", "from": 1757, "to": 1884, "weight": 1 },
+        { "kind": "not-falling", "from": 1909, "to": 1970, "weight": 0.3 },
+        { "kind": "up", "from": 1969, "to": 2025, "weight": 1 },
+        { "kind": "bow", "from": 1988, "to": 2025, "lo": 0.1, "hi": 0.4, "weight": 1 }
     ]
 }

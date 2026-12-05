@@ -1,15 +1,15 @@
 {
     "id": "box",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=box",
     "draftedFrom": "the fit at the app's defaults: 3·1·2·1 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "flat", "from": 0.002, "to": 0.406, "weight": 1 },
-        { "kind": "up", "from": 0.406, "to": 0.451, "weight": 1 },
-        { "kind": "max", "from": 0.451, "to": 0.551, "area": [0.002, 1], "weight": 1 },
-        { "kind": "down", "from": 0.551, "to": 0.596, "weight": 1 },
-        { "kind": "flat", "from": 0.596, "to": 1, "weight": 1 },
-        { "kind": "bends", "from": 0.002, "to": 1, "count": [0, 3], "weight": 0.25 }
+        { "kind": "flat", "from": 0.002, "to": 0.448, "weight": 1 },
+        { "kind": "up", "from": 0.425, "to": 0.497, "weight": 1 },
+        { "kind": "band", "from": 0.495, "to": 0.507, "lo": 0.767, "hi": 1.097, "weight": 1 },
+        { "kind": "down", "from": 0.505, "to": 0.582, "weight": 1 },
+        { "kind": "flat", "from": 0.557, "to": 1, "weight": 1 },
+        { "kind": "bends", "from": 0.002, "to": 1, "count": [0, 4], "weight": 0.25 }
     ]
 }
