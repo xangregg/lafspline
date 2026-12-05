@@ -165,6 +165,24 @@ score, starting from the defaults.
 Options, after `--`: `--data`, `--seeds`, `--no-local` and `--set` (where to start) as for the scores;
 `--knobs logRatio,flat` to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain.
 
+`--csv <folder>` also writes the result as tables, one CSV file each, to explore in a statistics package. They
+hold the report's numbers at full precision, and what the report leaves out: every feature at the defaults and
+at the result, violated or not.
+
+| File | One row per |
+|---|---|
+| `moves.csv` | step of the search (0 is the start): the knob moved and the score after it |
+| `knobs.csv` | knob: its default and its result |
+| `profile.csv` | value on a knob's grid: the score there at the result, the others held |
+| `data-sets.csv` | data set: its score at the defaults and at the result |
+| `runs.csv` | data set and seed: both scores, and both fits' bends, extremes, inflections and steps |
+| `features.csv` | feature, per data set and seed: its violation, penalty and reading at both settings |
+
+A violation is as measured; a penalty is capped at 1 and multiplied by the feature's weight. A value that is not
+a finite number (the rounding limit's Infinity) is empty in its numeric column and spelled out in the `_label`
+column beside it. The tables include the local data sets unless `--no-local` is given, so write them where git
+does not look: a folder under `localdata/` is ignored (`--csv localdata/search-results/<name>`).
+
 The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as
 the default fit has): it is there so that a tidier fit wins among fits that show the same features. One bend too
 many then costs a data set 0.25 / (most + 1) of its total weight, which over many data sets can be less than

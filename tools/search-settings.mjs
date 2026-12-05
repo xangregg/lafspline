@@ -15,14 +15,20 @@
 // The regions are the app's defaults throughout (defaultRegion): the search moves the fit's settings only.
 //
 // Usage: node tools/search-settings.mjs [--data ozone-annual,step] [--seeds 1,2,3] [--knobs logRatio,flat]
-//        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--no-local]
+//        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--no-local] [--csv folder]
 //   --data: the data sets (default: all with a target, those in localdata/ included as local:<id>; --no-local
 //   leaves them out); --seeds: seeds of the simulated signals;
 //   --knobs: the knobs moved (default: all of KNOB_VALUES); --set: where to start, in place of the defaults;
 //   --rounds: moves at most; --gain: what a move must lower the score by (SEARCH_GAIN).
+//   --csv: also write the result as tables (searchTables), one CSV file each, into this folder: the report's
+//   numbers at full precision, and every feature at the defaults and at the result, violated or not.
 
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { SIGNALS } from '../src/core/signals.js';
 import { KNOB_DEFAULTS, KNOB_VALUES } from './screen-knobs.mjs';
-import { prepareTargets, scoreSettings, printScores, parseSettings, formatSettings } from './targets.mjs';
+import {
+    prepareTargets, scoreSettings, printScores, parseSettings, formatSettings, LOCAL_PREFIX,
+} from './targets.mjs';
 
 // A move must lower the score by more than this (scores are 0 to 1): the last digit the report shows. Smaller
 // gains are a fit shifting a hair inside a violation, not a feature won: on ozone alone a gain of 1e-6 moved four
@@ -118,9 +124,141 @@ export function searchGrid(objective, start, grids, opts = {}) {
     return { knobs: current, score: best, startScore, moves, converged, evaluations: cache.size, profile, edges };
 }
 
+/**
+ * A search's result as tables, for a statistics package: what the report prints, at full precision, and beside it
+ * what the report leaves out, every feature of every target at the defaults and at the result, violated or not.
+ * One row per:
+ * - moves: step of the search (0: the start), with the knob moved and the score after it;
+ * - knobs: knob, with its default and its result;
+ * - profile: value of a knob's grid, with the score there at the result, the other knobs held;
+ * - data-sets: data set, with its score at the defaults and at the result (a signal's: the mean over its seeds);
+ * - runs: data set and seed, with both scores and the counts of both fits;
+ * - features: feature of a target, per data set and seed, with its violation as measured, its penalty (capped,
+ *   times its weight) and what the fit shows, at both settings.
+ * A value that is not a finite number (the rounding limit's Infinity, a failed fit's NaN) is left empty in a
+ * numeric column, so that the column stays numeric; knobs and profile keep the value as text beside it (_label).
+ *
+ * @param {ReturnType<typeof searchGrid>} result
+ * @param {ReturnType<typeof prepareTargets>['sets']} sets  the data sets scored, drafts included
+ * @param {ReturnType<typeof scoreSettings>} atResult  their scores at result.knobs
+ * @param {ReturnType<typeof scoreSettings>} atDefaults  and at the defaults
+ * @returns {Object<string, {columns: string[], rows: object[]}>}  by table name; a row has a value per column
+ */
+export function searchTables(result, sets, atResult, atDefaults) {
+    const number = v => (Number.isFinite(v) ? v : '');
+    const moves = [{ step: 0, knob: '', from: '', to: '', score: result.startScore, settings_scored: '' },
+        ...result.moves.map((move, k) => ({ step: k + 1, knob: move.knob, from: number(move.from),
+            to: number(move.to), from_label: String(move.from), to_label: String(move.to), score: move.score,
+            settings_scored: move.evaluations }))];
+    const knobs = Object.keys(KNOB_DEFAULTS).map(knob => ({ knob, default_label: String(KNOB_DEFAULTS[knob]),
+        result_label: String(result.knobs[knob]), default: number(KNOB_DEFAULTS[knob]),
+        result: number(result.knobs[knob]), changed: result.knobs[knob] !== KNOB_DEFAULTS[knob] ? 1 : 0,
+        moved: knob in result.profile ? 1 : 0, at_grid_end: result.edges.includes(knob) ? 1 : 0 }));
+    const profile = Object.entries(result.profile).flatMap(([knob, cells]) => cells.map(cell => ({ knob,
+        value_label: String(cell.value), value: number(cell.value), score: number(cell.score),
+        at_result: cell.value === result.knobs[knob] ? 1 : 0,
+        at_default: cell.value === KNOB_DEFAULTS[knob] ? 1 : 0 })));
+
+    const both = [['defaults', atDefaults], ['result', atResult]];
+    const dataSets = [];
+    const runs = [];
+    const features = [];
+    sets.forEach((set, i) => {
+        const kind = set.id.startsWith(LOCAL_PREFIX) ? 'local' : (SIGNALS[set.id] ? 'signal' : 'example');
+        const common = { data_set: set.id, kind, reviewed: set.target.reviewed ? 1 : 0 };
+        dataSets.push({ ...common, target_weight: set.target.weight ?? 1, seeds: set.runs.length,
+            features: set.target.features.length,
+            feature_weight: set.target.features.reduce((a, f) => a + (f.weight ?? 1), 0),
+            score_defaults: atDefaults.rows[i].score, score_result: atResult.rows[i].score,
+            change: atResult.rows[i].score - atDefaults.rows[i].score });
+        set.runs.forEach((run, r) => {
+            const row = { ...common, seed: run.label };
+            for (const [name, at] of both) {
+                const scored = at.rows[i].runs[r];
+                Object.assign(row, { [`score_${name}`]: scored.score, [`bends_${name}`]: scored.shape?.bends,
+                    [`extremes_${name}`]: scored.shape?.extremes, [`inflections_${name}`]: scored.shape?.inflections,
+                    [`steps_${name}`]: scored.shape?.steps,
+                    [`violated_${name}`]: scored.penalties.filter(p => p > 0).length,
+                    [`leaves_${name}`]: scored.leaves ? 1 : 0, [`failed_${name}`]: scored.shape ? 0 : 1 });
+            }
+            row.change = row.score_result - row.score_defaults;
+            runs.push(row);
+            const { grid } = run.region;
+            set.target.features.forEach((f, k) => {
+                const feature = { ...common, seed: run.label, feature: k + 1, feature_kind: f.kind, from: f.from,
+                    to: f.to, length_share: (f.to - f.from) / (grid[grid.length - 1] - grid[0]), lo: f.lo, hi: f.hi,
+                    count_least: f.count?.[0], count_most: f.count?.[1], area_from: f.area?.[0],
+                    area_to: f.area?.[1], weight: f.weight ?? 1 };
+                for (const [name, at] of both) {
+                    const scored = at.rows[i].runs[r];
+                    Object.assign(feature, { [`violation_${name}`]: number(scored.violations[k]),
+                        [`penalty_${name}`]: number(scored.penalties[k]), [`reading_${name}`]: scored.readings[k] });
+                }
+                // empty when either fit failed or the feature was not judged
+                const change = key => (feature[`${key}_result`] === '' || feature[`${key}_defaults`] === '' ? ''
+                    : feature[`${key}_result`] - feature[`${key}_defaults`]);
+                feature.violation_change = change('violation');
+                feature.penalty_change = change('penalty');
+                features.push(feature);
+            });
+        });
+    });
+    const per = suffixes => ['defaults', 'result'].flatMap(name => suffixes.map(suffix => `${suffix}_${name}`));
+    return {
+        moves: { columns: ['step', 'knob', 'from', 'to', 'from_label', 'to_label', 'score', 'settings_scored'],
+            rows: moves },
+        knobs: { columns: ['knob', 'default_label', 'result_label', 'default', 'result', 'changed', 'moved',
+            'at_grid_end'], rows: knobs },
+        profile: { columns: ['knob', 'value_label', 'value', 'score', 'at_result', 'at_default'], rows: profile },
+        'data-sets': { columns: ['data_set', 'kind', 'reviewed', 'target_weight', 'seeds', 'features',
+            'feature_weight', 'score_defaults', 'score_result', 'change'], rows: dataSets },
+        runs: { columns: ['data_set', 'kind', 'reviewed', 'seed', 'score_defaults', 'score_result', 'change',
+            ...per(['bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves', 'failed'])], rows: runs },
+        features: { columns: ['data_set', 'kind', 'reviewed', 'seed', 'feature', 'feature_kind', 'from', 'to',
+            'length_share', 'lo', 'hi', 'count_least', 'count_most', 'area_from', 'area_to', 'weight',
+            'violation_defaults', 'violation_result', 'violation_change', 'penalty_defaults', 'penalty_result',
+            'penalty_change', 'reading_defaults', 'reading_result'], rows: features },
+    };
+}
+
+/**
+ * A table as CSV text (RFC 4180): a header line, then a line per row. A value with a comma, a quote or a line
+ * break is quoted, its quotes doubled; undefined, null and NaN are empty.
+ *
+ * @param {string[]} columns
+ * @param {object[]} rows  a row's value for a column is a number, a string or missing
+ * @returns {string}
+ */
+export function csvText(columns, rows) {
+    const cell = v => {
+        if (v === undefined || v === null || (typeof v === 'number' && Number.isNaN(v)))
+            return '';
+        const text = String(v);
+        return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+    };
+    return [columns.join(','), ...rows.map(row => columns.map(column => cell(row[column])).join(','))].join('\n')
+        + '\n';
+}
+
+/**
+ * Writes tables as <name>.csv into a folder, which is made if it is not there.
+ *
+ * @param {string} dir
+ * @param {ReturnType<typeof searchTables>} tables
+ * @returns {{file: string, rows: number}[]}  what was written
+ */
+export function writeTables(dir, tables) {
+    mkdirSync(dir, { recursive: true });
+    return Object.entries(tables).map(([name, { columns, rows }]) => {
+        const file = `${dir.replace(/\/$/, '')}/${name}.csv`;
+        writeFileSync(file, csvText(columns, rows));
+        return { file, rows: rows.length };
+    });
+}
+
 function parseArgs(argv) {
     const opts = { data: null, seeds: [1], knobs: Object.keys(KNOB_VALUES), set: {}, rounds: MAX_ROUNDS,
-        gain: SEARCH_GAIN, localData: true };
+        gain: SEARCH_GAIN, localData: true, csv: null };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
@@ -136,9 +274,13 @@ function parseArgs(argv) {
             opts.gain = Number(argv[++i]);
         else if (argv[i] === '--no-local')
             opts.localData = false;
+        else if (argv[i] === '--csv')
+            opts.csv = argv[++i];
         else
             throw new Error(`unknown argument ${argv[i]}`);
     }
+    if (opts.csv !== null && !opts.csv)
+        throw new Error('--csv: a folder to write the tables into');
     for (const knob of opts.knobs) {
         if (!(knob in KNOB_VALUES))
             throw new Error(`--knobs ${knob}: one of ${Object.keys(KNOB_VALUES).join(', ')}`);
@@ -215,7 +357,9 @@ function main() {
     }
 
     console.log('\n## Every target at the result, beside the defaults');
-    printScores(scoreSettings(sets, result.knobs), scoreSettings(sets, KNOB_DEFAULTS), { missing });
+    const atResult = scoreSettings(sets, result.knobs);
+    const atDefaults = scoreSettings(sets, KNOB_DEFAULTS);
+    printScores(atResult, atDefaults, { missing });
 
     console.log('\n## Notes');
     console.log('- A local optimum on these grids: a gain that needs two knobs moved at once is not found, nor a '
@@ -234,6 +378,14 @@ function main() {
     else {
         console.log('- The result is the defaults: no move on these grids lowers the reviewed targets\' score by '
             + `more than ${opts.gain}.`);
+    }
+    if (opts.csv) {
+        const written = writeTables(opts.csv, searchTables(result, sets, atResult, atDefaults));
+        console.log(`\n## Tables\n${written.map(({ file, rows }) => `${file} (${rows} rows)`).join('\n')}`);
+        if (sets.some(set => set.id.startsWith(LOCAL_PREFIX))) {
+            console.log('They include the local data sets: keep them out of git (a folder under localdata/ is '
+                + 'ignored).');
+        }
     }
     console.log(`\n${((performance.now() - began) / 1000).toFixed(0)} s.`);
 }

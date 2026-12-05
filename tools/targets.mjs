@@ -326,8 +326,12 @@ export function prepareTargets(opts) {
  * @param {ReturnType<typeof prepareTargets>['sets']} sets
  * @param {typeof KNOB_DEFAULTS} knobs
  * @returns {{rows: {id: string, reviewed: boolean, weight: number, score: number,
- *     runs: {label: string, score: number, signature: string, items: {statement: string, penalty: number}[]}[]}[],
+ *     runs: {label: string, score: number, signature: string, items: {statement: string, penalty: number}[],
+ *     violations: number[], penalties: number[], readings: string[], leaves: boolean,
+ *     shape: {bends: number, extremes: number, inflections: number, steps: number}|null}[]}[],
  *     reviewed: ReturnType<typeof combineScores>, drafts: ReturnType<typeof combineScores>}}
+ *     a run's violations, penalties and readings are scoreTarget's, one per feature of the target, violated or
+ *     not (NaN and '' for a fit that failed, whose shape is null); shape: the fit's counts, as in its signature
  */
 export function scoreSettings(sets, knobs) {
     const rows = sets.map(({ id, target, runs }) => {
@@ -335,11 +339,16 @@ export function scoreSettings(sets, knobs) {
             try {
                 const fit = fitAt(region, knobs);
                 const result = scoreTarget(target, region, fit);
-                return { label, score: result.score, signature: signature(fit), items: result.items };
+                return { label, score: result.score, signature: signature(fit), items: result.items,
+                    violations: result.violations, penalties: result.penalties, readings: result.readings,
+                    leaves: result.leaves, shape: { bends: fit.bends, extremes: fit.extremes,
+                        inflections: fit.inflections, steps: fit.steps } };
             }
             catch (err) {
                 return { label, score: 1, signature: 'failed',
-                    items: [{ statement: `the fit failed: ${err.message ?? err}`, penalty: NaN }] };
+                    items: [{ statement: `the fit failed: ${err.message ?? err}`, penalty: NaN }],
+                    violations: target.features.map(() => NaN), penalties: target.features.map(() => NaN),
+                    readings: target.features.map(() => ''), leaves: false, shape: null };
             }
         });
         return { id, reviewed: target.reviewed, weight: target.weight ?? 1,

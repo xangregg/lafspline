@@ -4,7 +4,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { searchGrid, appLink, SEARCH_GAIN } from '../tools/search-settings.mjs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+    searchGrid, appLink, searchTables, csvText, writeTables, SEARCH_GAIN,
+} from '../tools/search-settings.mjs';
 import { prepareTargets, scoreSettings, draftTarget, parseSettings, formatSettings } from '../tools/targets.mjs';
 import { KNOB_DEFAULTS, KNOB_VALUES, fitAt } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
@@ -115,4 +120,96 @@ test('a search on a real target does not end worse than it starts, and its score
     assert.equal(objective(result.knobs), result.score);
     // the defaults score 0 on their own draft, and the search must do as well
     assert.equal(result.score, 0);
+});
+
+test('CSV text quotes what needs it and leaves what is not a number empty', () => {
+    const rows = [{ a: 1.5, b: 'moves 0.85 half-widths, turns back 0.00', c: NaN },
+        { a: 'said "no"', b: undefined, c: null }, { a: 0, b: 'two\nlines', c: -2 }];
+    assert.equal(csvText(['a', 'b', 'c'], rows),
+        'a,b,c\n1.5,"moves 0.85 half-widths, turns back 0.00",\n"said ""no""",,\n0,"two\nlines",-2\n');
+    // a column the rows do not have is empty, and one not asked for is left out
+    assert.equal(csvText(['c', 'd'], rows), 'c,d\n,\n,\n-2,\n');
+});
+
+test('a search\'s tables hold the report\'s numbers and every feature at the defaults and at the result', () => {
+    const { sets } = prepareTargets({ data: new Set(['nile-flow', 'step']), seeds: [1, 2] });
+    const drafted = sets.map(set => {
+        const [{ region }] = set.runs;
+        return { ...set, target: { ...draftTarget(set.id, region, fitAt(region, KNOB_DEFAULTS)), reviewed: true } };
+    });
+    const objective = knobs => scoreSettings(drafted, knobs).reviewed.mean;
+    // from a start away from the defaults, over two knobs, one of them with Infinity on its grid
+    const start = { ...KNOB_DEFAULTS, logRatio: -3 };
+    const result = searchGrid(objective, start,
+        { logRatio: KNOB_VALUES.logRatio, roundingLimit: KNOB_VALUES.roundingLimit });
+    const atResult = scoreSettings(drafted, result.knobs);
+    const atDefaults = scoreSettings(drafted, KNOB_DEFAULTS);
+    const tables = searchTables(result, drafted, atResult, atDefaults);
+    assert.deepEqual(Object.keys(tables), ['moves', 'knobs', 'profile', 'data-sets', 'runs', 'features']);
+    for (const { columns, rows } of Object.values(tables)) {
+        for (const row of rows)
+            assert.deepEqual(Object.keys(row).filter(key => !columns.includes(key)), []);
+    }
+
+    // the search: its start, its moves in order, and the last score is the result's
+    assert.equal(tables.moves.rows.length, result.moves.length + 1);
+    assert.deepEqual([tables.moves.rows[0].step, tables.moves.rows[0].score], [0, result.startScore]);
+    assert.equal(tables.moves.rows.at(-1).score, result.score);
+    assert.deepEqual(tables.knobs.rows.map(row => row.knob), Object.keys(KNOB_DEFAULTS));
+    assert.deepEqual(tables.knobs.rows.filter(row => row.moved).map(row => row.knob), ['logRatio', 'roundingLimit']);
+    assert.equal(tables.knobs.rows.find(row => row.knob === 'logRatio').result, result.knobs.logRatio);
+    assert.equal(tables.profile.rows.length, KNOB_VALUES.logRatio.length + KNOB_VALUES.roundingLimit.length);
+    assert.equal(tables.profile.rows.filter(row => row.at_result).length, 2);
+    // Infinity keeps its name and leaves the numeric column empty, so that the column stays numeric
+    const unlimited = tables.profile.rows.find(row => row.value_label === 'Infinity');
+    assert.deepEqual([unlimited.knob, unlimited.value], ['roundingLimit', '']);
+    assert.ok(tables.profile.rows.every(row => row.value === '' || typeof row.value === 'number'));
+
+    // the scores: a data set's is the mean of its runs', and the mean over the data sets is the search's score
+    const [nile, signal] = tables['data-sets'].rows;
+    assert.deepEqual([nile.data_set, nile.kind, nile.seeds], ['nile-flow', 'example', 1]);
+    assert.deepEqual([signal.data_set, signal.kind, signal.seeds], ['step', 'signal', 2]);
+    assert.ok(Math.abs((nile.score_result + signal.score_result) / 2 - result.score) < 1e-12);
+    assert.deepEqual(tables.runs.rows.map(row => [row.data_set, row.seed]),
+        [['nile-flow', ''], ['step', '1'], ['step', '2']]);
+    const stepRuns = tables.runs.rows.filter(row => row.data_set === 'step');
+    assert.ok(Math.abs((stepRuns[0].score_result + stepRuns[1].score_result) / 2 - signal.score_result) < 1e-12);
+    // the drafts describe seed 1 at the defaults
+    assert.deepEqual([tables.runs.rows[0].score_defaults, stepRuns[0].score_defaults], [0, 0]);
+    assert.deepEqual([stepRuns[0].violated_defaults, stepRuns[0].failed_defaults], [0, 0]);
+    assert.equal(typeof stepRuns[0].bends_result, 'number');
+
+    // every feature of every run, violated or not; a run's penalties add up to its score times the weights
+    const count = drafted.reduce((a, set) => a + set.target.features.length * set.runs.length, 0);
+    assert.equal(tables.features.rows.length, count);
+    for (const run of tables.runs.rows) {
+        const rows = tables.features.rows.filter(row => row.data_set === run.data_set && row.seed === run.seed);
+        const weight = rows.reduce((a, row) => a + row.weight, 0);
+        for (const at of ['defaults', 'result']) {
+            const total = rows.reduce((a, row) => a + row[`penalty_${at}`], 0);
+            assert.ok(Math.abs(total / weight - run[`score_${at}`]) < 1e-12, `${run.data_set} ${run.seed} ${at}`);
+            assert.ok(rows.every(row => row[`reading_${at}`].length > 0));
+        }
+        assert.ok(rows.every(row => row.length_share > 0 && row.length_share <= 1));
+    }
+    const bends = tables.features.rows.find(row => row.feature_kind === 'bends');
+    assert.deepEqual([bends.count_least, bends.lo, bends.area_from], [0, undefined, undefined]);
+
+    // written one file a table, each with its header and a line per row
+    const dir = mkdtempSync(join(tmpdir(), 'lafspline-tables-'));
+    try {
+        const written = writeTables(join(dir, 'new', 'folder'), tables);
+        assert.deepEqual(readdirSync(join(dir, 'new', 'folder')).sort(),
+            ['data-sets.csv', 'features.csv', 'knobs.csv', 'moves.csv', 'profile.csv', 'runs.csv']);
+        for (const { file, rows } of written) {
+            const name = file.slice(file.lastIndexOf('/') + 1, -'.csv'.length);
+            const text = readFileSync(file, 'utf8');
+            assert.equal(text, csvText(tables[name].columns, tables[name].rows));
+            assert.equal(text.split('\n')[0], tables[name].columns.join(','));
+            assert.equal(rows, tables[name].rows.length);
+        }
+    }
+    finally {
+        rmSync(dir, { recursive: true });
+    }
 });
