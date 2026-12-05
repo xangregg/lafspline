@@ -100,6 +100,12 @@ test('choosing a signal brings its own σ and n', async () => {
     const old = await hashToState('#source=blocks', DEFAULTS);
     assert.equal(old.state.source, DEFAULTS.source);
     assert.deepEqual(old.rejected, ['source']);
+    // a signal whose name has a hyphen (the Cleveland curve, once an example data set) goes through a link
+    const cleveland = await hashToState('#source=cleveland-curve', DEFAULTS);
+    assert.deepEqual(cleveland.rejected, []);
+    assert.deepEqual([cleveland.state.source, cleveland.state.n, cleveland.state.sigma], ['cleveland-curve', 150, 0.2]);
+    const { hash } = await stateToHash(cleveland.state, DEFAULTS);
+    assert.deepEqual((await hashToState(hash, DEFAULTS)).state, cleveland.state);
 });
 
 test('invalid and unknown values are ignored and reported', async () => {

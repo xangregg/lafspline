@@ -68,6 +68,8 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   Blocks, Bumps and Doppler move from `SIGNALS` (the app's menu) to `TEST_SIGNALS`, which `simulate`,
   `signalValues` and `signalFunction` still accept, for the tests and tools that use them; a `step` signal (three
   equal flat spans at 0, 1 and ½) is added. The narrow box starts at n = 500, not 2000, so its fit stays responsive.
+  A `cleveland-curve` signal (Cleveland's three pieces on thirds of t, n = 150, σ = 0.2) replaces the example data
+  set of that name, which was one draw of it: a signal has seeds, so a target's score can be averaged over draws.
 - `src/ui/chart.js`: axis tick labels have no thousands separator when every value is below 10,000 in magnitude
   (years read 1880, not 1,880); larger values keep d3's default grouping. The earlier project still shows 1,880.
 - `src/ui/urlstate.js`: the field table is lafspline's state (band settings, ambition, flat share, κ, ε); the

@@ -12,6 +12,9 @@
 // 5. The data set's target is scored under the chart, and on this machine its editor's knob on the x axis moves a
 //    feature's end, marks the target as unsaved, and Revert puts it back; a max has knobs along the top of the plot
 //    that move its area's ends. Nothing is saved.
+// 6. A link to a data set that is not here, put in the address of the open page, shows the default data set and
+//    says so. (Regression: only a link the page was opened with was checked; on a change of the hash the name went
+//    to the simulator as a signal's, which threw, and the page kept the chart of the data set before.)
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -150,6 +153,21 @@
                 + `area knob moved the area's end ${areaMoved}`);
         }
         results.push({ key: 'targets', ok });
+    }
+
+    {
+        const before = location.hash;
+        const status = () => document.getElementById('status').textContent;
+        location.hash = '#source=example%3Ano-such-data-set';
+        await wait(1500);
+        const said = /example data set 'no-such-data-set' is not in this version/.test(status());
+        const drawn = Boolean(svg());
+        location.hash = before;
+        await wait(1500);
+        const cleared = !/is not in this version/.test(status());
+        if (!said || !drawn || !cleared)
+            console.error(`missing source: note shown ${said}, chart drawn ${drawn}, note gone after ${cleared}`);
+        results.push({ key: 'missing source', ok: said && drawn && cleared });
     }
 
     return results;

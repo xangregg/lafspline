@@ -51,6 +51,9 @@ export const SIGNAL_STORIES = {
     line: { intro: SIMULATED_INTRO, outro: 'The truth: a straight line' },
     ramp: { intro: SIMULATED_INTRO,
         outro: 'The truth: a logistic ramp, a smooth rise from 0 to 1 centered at t = 0.5' },
+    'cleveland-curve': { intro: SIMULATED_INTRO,
+        outro: 'The truth: three smooth pieces joined end to end, the first ending in a vertical tangent '
+            + '(Cleveland\'s example)' },
 };
 
 const fmt = d3.format('.3~g');

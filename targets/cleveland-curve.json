@@ -2,16 +2,16 @@
     "id": "cleveland-curve",
     "reviewed": true,
     "note": "",
-    "view": "http://localhost:8002/#source=example%3Acleveland-curve",
+    "view": "http://localhost:8002/#source=cleveland-curve",
     "draftedFrom": "the fit at the app's defaults: 4·2·3·3 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "up", "from": 5, "to": 6.56, "weight": 1 },
-        { "kind": "max", "from": 6.95, "to": 7.21, "area": [6.65, 7.58], "weight": 1 },
-        { "kind": "down", "from": 7.31, "to": 7.69, "weight": 1 },
-        { "kind": "min", "from": 7.85, "to": 8.02, "area": [7.56, 8.29], "weight": 1 },
-        { "kind": "up", "from": 8.19, "to": 8.51, "weight": 1 },
-        { "kind": "bow", "from": 8.6, "to": 10, "lo": 0.05, "hi": 0.2, "weight": 1 },
-        { "kind": "band", "from": 7, "to": 7.22, "lo": 5.74, "hi": 6.15, "weight": 1 },
-        { "kind": "band", "from": 7.86, "to": 8.02, "lo": 3.67, "hi": 3.96, "weight": 1 }
+        { "kind": "up", "from": 0.007, "to": 0.317, "weight": 1 },
+        { "kind": "max", "from": 0.394, "to": 0.446, "area": [0.334, 0.519], "weight": 1 },
+        { "kind": "down", "from": 0.466, "to": 0.541, "weight": 1 },
+        { "kind": "min", "from": 0.573, "to": 0.607, "area": [0.515, 0.66], "weight": 1 },
+        { "kind": "up", "from": 0.64, "to": 0.704, "weight": 1 },
+        { "kind": "bow", "from": 0.722, "to": 0.955, "lo": 0.01, "hi": 0.1, "weight": 1 },
+        { "kind": "band", "from": 0.404, "to": 0.448, "lo": 5.74, "hi": 6.15, "weight": 1 },
+        { "kind": "band", "from": 0.575, "to": 0.607, "lo": 3.67, "hi": 4.15, "weight": 1 }
     ]
 }

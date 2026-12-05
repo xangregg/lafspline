@@ -5,7 +5,7 @@
 //   p = 1 / (1 + exp(−SLOPE·(hours − MIDPOINT)))
 //   pass = 1 with probability p, else 0
 //
-// Column p is the true probability, as cleveland-curve.csv keeps its noise-free f.
+// Column p is the true probability, kept beside the draw.
 //
 // Usage: node tools/make-exam-pass.mjs
 

@@ -1348,15 +1348,25 @@ async function startup() {
         ...localList.map(e => [LOCAL_PREFIX + e.id, { ...e, path: LOCAL_DIR + e.file }]),
     ]);
     Object.assign(state, loaded.state);
-    let linkNote = rejectedNote(loaded.rejected);
-    const isFile = state.source.startsWith(EXAMPLE_PREFIX) || state.source.startsWith(LOCAL_PREFIX);
-    if (isFile && !examples.has(state.source)) {
+    /**
+     * A link may name a data set that is not here (an example since removed, a local one of another machine):
+     * the state then takes the default source, and this returns the note saying so (null for a source that is
+     * here). For every link read, at startup and when the hash changes on an open page: the name is not a
+     * signal's, and simulating it throws.
+     */
+    function dropMissingSource() {
+        const isFile = state.source.startsWith(EXAMPLE_PREFIX) || state.source.startsWith(LOCAL_PREFIX);
+        if (!isFile || examples.has(state.source))
+            return null;
         const name = state.source.slice(state.source.indexOf(':') + 1);
-        linkNote = state.source.startsWith(LOCAL_PREFIX)
+        const note = state.source.startsWith(LOCAL_PREFIX)
             ? `The link's local data set '${name}' is not in ${LOCAL_DIR} here; showing the default.`
             : `The link's example data set '${name}' is not in this version; showing the default.`;
         Object.assign(state, { source: DEFAULTS.source, n: DEFAULTS.n, sigma: DEFAULTS.sigma });
+        return note;
     }
+    let linkNote = rejectedNote(loaded.rejected);
+    linkNote = dropMissingSource() ?? linkNote;
     const checkedPanes = availablePanes(state.panes, examples);
     state.panes = checkedPanes.panes;
     if (checkedPanes.missing) {
@@ -1932,8 +1942,8 @@ async function startup() {
             return;
         const next = await hashToState(location.hash, DEFAULTS);
         writtenHash = location.hash;
-        linkNote = rejectedNote(next.rejected);
         Object.assign(state, next.state);
+        linkNote = dropMissingSource() ?? rejectedNote(next.rejected);
         state.panes = availablePanes(state.panes, examples).panes;
         settingsHistory.record(settingsOf(state), performance.now(), { coalesce: false });
         syncHistory();

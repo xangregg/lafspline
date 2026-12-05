@@ -43,6 +43,29 @@ test('Step is three equal flat spans at 0, 1 and ½, edges belonging to the span
     assert.deepEqual([0, 1, 0.5].map(v => f.filter(u => u === v).length), [199, 200, 201]);
 });
 
+test('the Cleveland curve is three pieces on thirds of t, meeting at 5, and is defined between and beyond them', () => {
+    const TOL = 1e-6; // the digits of the example file this signal replaces
+    const f = signalFunction('cleveland-curve', 150);
+    // the file's f where piece k is at z: 5 − √(1 − z), 5 + sin(2πz), 5 + z²/2
+    for (const [k, z, value] of [[0, 0, 4], [0, 1 / 49, 4.010257], [0, 48 / 49, 4.857143], [1, 12 / 49, 5.999486],
+        [1, 37 / 49, 4.000514], [2, 1 / 49, 5.000208], [2, 1, 5.5]])
+        assert.ok(Math.abs(f((k + z) / 3) - value) < TOL, `piece ${k} at z = ${z}`);
+    // continuous at the seams, from either side
+    for (const seam of [1 / 3, 2 / 3]) {
+        for (const t of [seam - 1e-12, seam, seam + 1e-12])
+            assert.ok(Math.abs(f(t) - 5) < 1e-5, `at ${t}`);
+    }
+    // finite on a fine grid and just outside [0, 1], where a check grid's rounding may ask
+    for (let j = -1; j <= 3001; j++)
+        assert.ok(Number.isFinite(f(j / 3000)), `at ${j / 3000}`);
+    // at the design points for an n that is no multiple of 3
+    const values = signalValues('cleveland-curve', 200);
+    assert.ok(values.every(Number.isFinite));
+    assert.equal(values[199], 5.5);
+    assert.equal(SIGNALS['cleveland-curve'].n, 150);
+    assert.equal(SIGNALS['cleveland-curve'].sigma, 0.2);
+});
+
 test('Blocks, Bumps and Doppler are not in the app\'s menu but still simulate (tests and tools)', () => {
     for (const name of ['blocks', 'bumps', 'doppler']) {
         assert.equal(SIGNALS[name], undefined);

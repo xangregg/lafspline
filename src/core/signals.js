@@ -18,6 +18,8 @@ const RAMP_SCALE = 0.04; // logistic ramp steepness, units of t
 const STEP_EDGES = [1 / 3, 2 / 3]; // three equal flat spans, at the STEP_LEVELS
 const STEP_LEVELS = [0, 1, 0.5];
 const STEP_EDGE_TOL = 1e-9; // relative; t on an edge (n a multiple of 3) belongs to the span it starts
+const CLEVELAND_PIECES = 3; // equal spans of t, each with its own curve of z = 0 … 1 along the span
+const CLEVELAND_LEVEL = 5; // units of y: where the pieces meet
 
 function blocks(t) {
     let f = 0;
@@ -49,6 +51,27 @@ function step(t) {
 }
 
 /**
+ * The artificial example of W. S. Cleveland, Visualizing Data (Hobart Press, 1993): three smooth pieces joined
+ * end to end, each on a third of t with z running 0 … 1 along it:
+ *   5 − √(1 − z), then 5 + sin(2πz), then 5 + z²/2.
+ * Every piece starts or ends at 5, so the curve is continuous; the first ends in a vertical tangent (the slope of
+ * −√(1 − z) is unbounded at z = 1), and the slope jumps at both seams.
+ *
+ * It was an example data set before (one draw, x = 5 … 10, 50 points a piece with z = j/49, so that both points
+ * next to a seam had f = 5); here the pieces are thirds of t and the design is tᵢ = i/n like every signal's.
+ * Defined for every t: the truth is drawn on the check grid, not only at the design points.
+ */
+function cleveland(t) {
+    const k = Math.min(Math.max(Math.floor(CLEVELAND_PIECES * t), 0), CLEVELAND_PIECES - 1);
+    const z = CLEVELAND_PIECES * t - k;
+    if (k === 0)
+        return CLEVELAND_LEVEL - Math.sqrt(Math.max(1 - z, 0));
+    if (k === 1)
+        return CLEVELAND_LEVEL + Math.sin(2 * Math.PI * z);
+    return CLEVELAND_LEVEL + z * z / 2;
+}
+
+/**
  * @typedef {object} SignalSpec
  * @property {string} label
  * @property {function(number): number} f   signal on t ∈ [0, 1]
@@ -75,6 +98,7 @@ export const SIGNALS = {
         f: t => 1 / (1 + Math.exp(-(t - RAMP_CENTER) / RAMP_SCALE)),
         n: 500, sigma: 0.2, sd: null,
     },
+    'cleveland-curve': { label: 'Cleveland curve, three pieces', f: cleveland, n: 150, sigma: 0.2, sd: null },
 };
 
 /** @type {Record<string, SignalSpec>} signals for tests and tools only, not in the app's menu */
