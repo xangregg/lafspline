@@ -47,7 +47,7 @@ Heights are in median half-widths of the region.
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
 | `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
 | `band` | stays between `lo` and `hi` (y values) | its largest excursion outside |
-| `bends` | the number of bends with their middle there is within `count: [least, most]` | how far the number is outside |
+| `bends` | the number of bends with their middle there is within `count: [least, most]` | 1 / (most + 1) for each bend too many, 1 / least for each too few |
 
 A `max` or `min` has two ranges: the stretch, where the highest or lowest must lie, and around it the area it is
 the highest or lowest of (the whole x range when `area` is left out). The top or bottom is wherever the fit is
@@ -69,6 +69,11 @@ what `straight` allows. Three things follow from the definition:
 - as a height it grows with the square of the stretch's length, so a range belongs to its stretch. The editor
   shows the fit's bow now beside the range, and the violation's tooltip gives the same average with x in shares
   of the x range, which does not depend on the length.
+
+A `bends` count is violated by a share of what was asked, so that a fit one bend over is told from a fit ten
+over. Each bend over the most costs 1 / (most + 1): with at most 3, one too many is 0.25, and 7 bends or more
+miss the feature; with none allowed, the first bend misses it. Each bend short of the least costs 1 / least, so a
+fit with none of them misses it.
 
 All but `bends` are read from the curve itself; `bends` uses the fitter's own count, as the app's readout does.
 
@@ -121,7 +126,9 @@ Options, after `--`: `--data`, `--seeds` and `--set` (where to start) as for the
 to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain.
 
 The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as
-the default fit has): it is there so that a tidier fit wins among fits that show the same features.
+the default fit has): it is there so that a tidier fit wins among fits that show the same features. One bend too
+many then costs a data set 0.25 / (most + 1) of its total weight, which over many data sets can be less than
+what the search asks of a move (`--gain`).
 
 The targets of the simulated signals (`step`, `sine`, ...) were drafted from seed 1 and are meant for the signal,
 whatever the seed.

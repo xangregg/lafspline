@@ -57,9 +57,9 @@ test('each kind of feature is 0 when it holds and measures its violation when it
     ];
     assert.equal(scoreOf(features, step, [0.4, 0.6]).total, 0);
 
-    // bends: 4 on the stretch against [1, 2] is 2 outside; one beyond the stretch is not counted
+    // bends: 4 on the stretch against [1, 2] is 2 over, at 1/3 each; one beyond the stretch is not counted
     const bends = scoreOf(features, step, [0.35, 0.4, 0.6, 0.65, 0.9]);
-    assert.equal(bends.violations[5], 2);
+    assert.ok(Math.abs(bends.violations[5] - 2 / 3) < TOL);
     assert.equal(bends.items.length, 1);
 
     // a ramp of slope 1: the flat stretch spans 0.35 and the band is missed by up to 0.8; it is up and straight
@@ -172,6 +172,26 @@ test('a bow is the average second derivative over the stretch, as the height of 
     assert.match(at(0.4, undefined).items[0].statement, /bows 0\.25 half-widths .* of 8\.00 .*wanted at least 0\.4/);
     // every feature has a reading, violated or not
     assert.match(at(0.2, 0.3).readings[0], /bows 0\.25 half-widths/);
+});
+
+test('a bend count costs each bend too many 1 / (most + 1) and each too few 1 / least', () => {
+    const bendsAt = n => Array.from({ length: n }, (_, i) => (i + 0.5) / n);
+    const of = (count, n) => scoreOf([{ kind: 'bends', from: 0, to: 1, count }], step, bendsAt(n));
+    assert.equal(of([0, 3], 3).violations[0], 0);
+    assert.ok(Math.abs(of([0, 3], 4).violations[0] - 0.25) < TOL);
+    assert.ok(Math.abs(of([0, 3], 5).score - 0.5) < TOL);
+    assert.match(of([0, 3], 5).items[0].statement, /5 bends, wanted 0 to 3: 2 over, at 1\/4 each/);
+    // twice the bends allowed and one more is a miss, and more than that counts no further
+    assert.ok(Math.abs(of([0, 3], 7).violations[0] - 1) < TOL);
+    assert.ok(Math.abs(of([0, 3], 9).violations[0] - 1.5) < TOL);
+    assert.equal(of([0, 3], 9).score, 1);
+    assert.match(of([0, 3], 9).items[0].statement, /1\.50 counted as 1/);
+    // none allowed: the first bend is a miss, as it was
+    assert.equal(of([0, 0], 1).violations[0], 1);
+    // too few: a share of the least, a miss with none of them
+    assert.ok(Math.abs(of([2, 4], 1).violations[0] - 0.5) < TOL);
+    assert.equal(of([2, 4], 0).violations[0], 1);
+    assert.match(of([2, 4], 1).items[0].statement, /1 bends, wanted 2 to 4: 1 short, at 1\/2 each/);
 });
 
 test('a bend count is left out, and said to be, for a fit that does not count bends', () => {

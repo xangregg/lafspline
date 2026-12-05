@@ -13,7 +13,8 @@
 // - band: the fit stays between two y values (lo, hi);
 // - bow: the fit's average second derivative over the stretch, as a height (bowOf), is between lo and hi, either
 //   of which may be left out: straight is a bow of 0, a soft bend a small one, the corner of a step a large one;
-// - bends: the number of the fitter's bends whose middle is there is within count: [least, most].
+// - bends: the number of the fitter's bends whose middle is there is within count: [least, most]; each bend too
+//   many costs 1 / (most + 1), each too few 1 / least.
 // A fit's score on a data set is the weighted share of the target it misses (scoreTarget): each feature's
 // violation counts up to VIOLATION_CAP, times its weight, and the sum is divided by the weights' sum, so 0 is a fit
 // that shows every feature and 1 one that misses them all, however many features a target has and whatever the
@@ -339,7 +340,11 @@ function bowRange(f) {
  *   on that side: 0 to 1, near 1 for a fit that rises or falls right through the area;
  * - band: its largest excursion outside [lo, hi];
  * - bow: how far its bow (bowOf) is outside [lo, hi];
- * - bends: how far the number of bends with their middle on the stretch is outside count.
+ * - bends: how far the number of bends with their middle on the stretch is outside count: [least, most], as a
+ *   share of what was asked. Each bend over the most costs 1 / (most + 1), so a fit with twice the bends allowed
+ *   and one more is a miss (and one bend where none was allowed); each bend short of the least costs 1 / least,
+ *   so a fit with none of them is a miss. Whole bends would all count as VIOLATION_CAP: one too many as much as
+ *   ten, which gives a search nothing to follow.
  *
  * @returns {{penalty: number, found: string}}  found: what the fit shows instead, for the report
  */
@@ -378,8 +383,13 @@ function violation(f, grid, s, fit) {
         return { penalty: out, found: `${out.toFixed(2)} half-widths outside [${f.lo}, ${f.hi}]` };
     }
     const have = fit.bendAt.filter(x => x >= f.from && x <= f.to).length;
-    return { penalty: Math.max(f.count[0] - have, have - f.count[1], 0),
-        found: `${have} bends, wanted ${f.count[0] === f.count[1] ? f.count[0] : f.count.join(' to ')}` };
+    const [least, most] = f.count;
+    const wanted = `${have} bends, wanted ${least === most ? least : f.count.join(' to ')}`;
+    if (have > most)
+        return { penalty: (have - most) / (most + 1), found: `${wanted}: ${have - most} over, at 1/${most + 1} each` };
+    if (have < least)
+        return { penalty: (least - have) / least, found: `${wanted}: ${least - have} short, at 1/${least} each` };
+    return { penalty: 0, found: wanted };
 }
 
 /**
