@@ -3,10 +3,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
-    targetIndex, prepareTargets, scoreSettings, bowOf, localHalf, KINDS, VIOLATION_CAP,
+    targetIndex, prepareTargets, scoreSettings, loadLocalDataSets, targetUrl, bowOf, localHalf, KINDS,
+    VIOLATION_CAP,
     FLAT_TOL, TURN_RISE,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
@@ -364,6 +368,49 @@ test('a draft\'s link opens its data set in the app', async () => {
     };
     assert.equal(await source('nile-flow'), 'example:nile-flow');
     assert.equal(await source('step'), 'step');
+    assert.equal(await source('local:nile-flow'), 'local:nile-flow');
+});
+
+test('local data sets are read from their directory and judged by the targets kept beside them', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lafspline-local-'));
+    const local = pathToFileURL(dir + '/');
+    try {
+        // none: no directory, or an empty one
+        assert.deepEqual(loadLocalDataSets({ data: null }, new URL('missing/', local)), { sets: [], skipped: [] });
+        // a data set with the name of a bundled one, one the app would not list, and one that is no table
+        writeFileSync(join(dir, 'nile-flow.csv'), readFileSync(new URL('../data/nile-flow.csv', import.meta.url)));
+        writeFileSync(join(dir, 'Bad Name.csv'), 'x,y\n1,2\n2,3\n3,5\n');
+        writeFileSync(join(dir, 'empty.csv'), '# label: nothing\n');
+        const { sets, skipped } = loadLocalDataSets({ data: null }, local);
+        assert.deepEqual(sets.map(set => set.id), ['local:nile-flow']);
+        assert.equal(sets[0].x.length, 100);
+        assert.equal(skipped.length, 2);
+        assert.match(skipped[0], /^Bad Name\.csv: the name must be/);
+        assert.match(skipped[1], /^empty\.csv: /);
+        assert.deepEqual(loadLocalDataSets({ data: new Set(['nile-flow']) }, local).sets, []);
+
+        // its target is beside it, under the bare id, and apart from the bundled data set's
+        assert.equal(targetUrl('local:nile-flow', local).href, new URL('targets/nile-flow.json', local).href);
+        assert.notEqual(targetUrl('local:nile-flow', local).href, targetUrl('nile-flow').href);
+        const opts = { data: new Set(['local:nile-flow']), seeds: [1], localData: true, localDir: local };
+        assert.deepEqual(prepareTargets(opts), { sets: [], missing: ['local:nile-flow'] });
+        const drafted = draftTarget('local:nile-flow', defaultRegion(sets[0].x, sets[0].y),
+            fitAt(defaultRegion(sets[0].x, sets[0].y), KNOB_DEFAULTS));
+        assert.equal(drafted.id, 'nile-flow');
+        mkdirSync(join(dir, 'targets'));
+        writeFileSync(join(dir, 'targets', 'nile-flow.json'), formatTarget(drafted));
+        const prepared = prepareTargets(opts);
+        assert.deepEqual(prepared.sets.map(set => set.id), ['local:nile-flow']);
+        const scores = scoreSettings(prepared.sets, KNOB_DEFAULTS);
+        assert.equal(scores.rows[0].id, 'local:nile-flow');
+        assert.equal(scores.rows[0].score, 0);
+        assert.equal(targetIndex(new URL('targets/', local)), '[\n    "nile-flow"\n]\n');
+        // left out unless asked for, so that scores do not depend on the machine by default
+        assert.deepEqual(prepareTargets({ ...opts, localData: false }).sets, []);
+    }
+    finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 test('a malformed target is refused', () => {

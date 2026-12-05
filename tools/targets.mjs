@@ -8,10 +8,16 @@
 // and says nothing until it is corrected: a target counts as a judgment only once its "reviewed" is true. Drafting
 // never overwrites a reviewed target.
 //
-// Usage: node tools/targets.mjs draft [--data nile-flow,step] [--force]
+// The data sets in localdata/ (this machine only, ignored by git) have targets too, kept beside them in
+// localdata/targets/ so that nothing about unpublished data is committed. Here such a data set is local:<id>, as
+// in the app's links, and its file's own id is the bare one. The command line includes them (--no-local leaves
+// them out); prepareTargets does only when asked, so that tests do not depend on what is on a machine.
+//
+// Usage: node tools/targets.mjs draft [--data nile-flow,step,local:x] [--force] [--no-local]
 //        node tools/targets.mjs score [--data nile-flow,step] [--reviewed] [--seeds 1,2,3] [--set logRatio=-2.3]
+//            [--no-local]
 //   draft: write targets/<id>.json for data sets without one (--force: also replace targets not yet reviewed),
-//       and targets/index.json, the list of ids the app reads;
+//       and targets/index.json, the list of ids the app reads; the same in localdata/targets/ for local data;
 //   score: the fit at the app's defaults against each target, each data set 0 to 1 (scoreTarget), and the mean
 //       and the worst over the reviewed targets, which is what a search over the settings minimizes: the drafts
 //       describe the fit at the defaults, so they would hold any search there, and are shown apart.
@@ -21,6 +27,7 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
+import { readDataset, datasetId } from '../src/core/datasets.js';
 import { loadDataSets, defaultRegion, fitAt, signature, KNOB_DEFAULTS } from './screen-knobs.mjs';
 import {
     curveTurns, levelRuns, valueAt, median, scoreTarget, combineScores, formatTarget, TURN_RISE, CHANGE_RISE,
@@ -37,6 +44,10 @@ const ROUND_DIGITS = 3; // x values are written to this many significant digits 
 const BENDS_WEIGHT = 0.25; // drafted weight of the bend count: tidiness, well below any feature of the curve
 const TARGET_DIR = new URL('../targets/', import.meta.url);
 const TARGET_INDEX = 'index.json'; // in TARGET_DIR; also written by tools/serve.py when the app saves a target
+const LOCAL_DIR = new URL('../localdata/', import.meta.url); // data sets of this machine only (CSV files)
+const LOCAL_TARGETS = 'targets/'; // in LOCAL_DIR: their targets, ignored by git with them
+const LOCAL_TARGET_DIR = new URL(LOCAL_TARGETS, LOCAL_DIR);
+export const LOCAL_PREFIX = 'local:'; // a local data set's id here and its source in the app's links
 const APP_URL = 'http://localhost:8002/';
 const SEED_MARK = '#'; // loadDataSets names a signal at one of several seeds step#2
 const SCORE_DIGITS = 3; // decimals of a score, which is 0 to 1
@@ -99,9 +110,10 @@ export function draftTarget(id, region, fit) {
     }
     features.sort((a, b) => a.from - b.from || a.to - b.to);
     features.push({ kind: 'bends', from: x0, to: x1, count: [0, fit.bends], weight: BENDS_WEIGHT });
-    const source = SIGNALS[id] ? id : `example:${id}`;
+    const local = id.startsWith(LOCAL_PREFIX);
+    const source = local || SIGNALS[id] ? id : `example:${id}`;
     return {
-        id,
+        id: local ? id.slice(LOCAL_PREFIX.length) : id,
         reviewed: false,
         note: '',
         view: `${APP_URL}#source=${encodeURIComponent(source)}`,
@@ -109,42 +121,89 @@ export function draftTarget(id, region, fit) {
         features,
     };
 }
-/** The file of a data set's target. */
-export function targetUrl(id) {
+/**
+ * The file of a data set's target: in targets/, or for local:<id> in the targets/ of the local data's directory.
+ *
+ * @param {string} id
+ * @param {URL} [localDir]  localdata/
+ * @returns {URL}
+ */
+export function targetUrl(id, localDir = LOCAL_DIR) {
+    if (id.startsWith(LOCAL_PREFIX))
+        return new URL(`${LOCAL_TARGETS}${id.slice(LOCAL_PREFIX.length)}.json`, localDir);
     return new URL(`${id}.json`, TARGET_DIR);
+}
+
+/**
+ * The data sets in a directory of local CSV files, as loadDataSets gives the bundled ones, each named local:<id>.
+ * A file the app would not list (its name, or its contents) is left out and named in skipped, with why.
+ *
+ * @param {{data: Set<string>|null}} opts  data: the names wanted (local:<id>), or null for all
+ * @param {URL} [dir]  localdata/
+ * @returns {{sets: {id: string, x: Float64Array, y: Float64Array}[], skipped: string[]}}
+ */
+export function loadLocalDataSets(opts, dir = LOCAL_DIR) {
+    const sets = [];
+    const skipped = [];
+    if (!existsSync(dir))
+        return { sets, skipped };
+    for (const file of readdirSync(dir).filter(name => name.endsWith('.csv')).sort()) {
+        const bare = datasetId(file);
+        const id = `${LOCAL_PREFIX}${bare}`;
+        if (bare !== null && opts.data && !opts.data.has(id))
+            continue;
+        if (bare === null) {
+            skipped.push(`${file}: the name must be lower-case letters, digits and hyphens, ending in .csv`);
+            continue;
+        }
+        const d = readDataset(readFileSync(new URL(file, dir), 'utf8'));
+        if (d.errors.length)
+            skipped.push(`${file}: ${d.errors.join('; ')}`);
+        else
+            sets.push({ id, x: d.x, y: d.y });
+    }
+    return { sets, skipped };
 }
 
 /**
  * A data set's target, or null without one.
  *
  * @param {string} id
+ * @param {URL} [localDir]  localdata/, for local:<id>
  * @returns {object|null}
  */
-export function readTarget(id) {
-    const url = targetUrl(id);
+export function readTarget(id, localDir) {
+    const url = targetUrl(id, localDir);
     if (!existsSync(url))
         return null;
     return JSON.parse(readFileSync(url, 'utf8'));
 }
 
-/** The ids with a target, as targets/index.json lists them for the app (which must not ask for a missing file). */
-export function targetIndex() {
-    const ids = readdirSync(TARGET_DIR).filter(name => name.endsWith('.json') && name !== TARGET_INDEX)
+/**
+ * The ids with a target, as targets/index.json lists them for the app (which must not ask for a missing file).
+ *
+ * @param {URL} [dir]  targets/, or localdata/targets/ for the local data sets' (bare ids)
+ */
+export function targetIndex(dir = TARGET_DIR) {
+    const ids = readdirSync(dir).filter(name => name.endsWith('.json') && name !== TARGET_INDEX)
         .map(name => name.slice(0, -'.json'.length)).sort();
     return JSON.stringify(ids, null, 4) + '\n';
 }
 
 function parseArgs(argv) {
-    const opts = { command: argv[0], data: null, seeds: [1], force: false, reviewed: false, set: null };
+    const opts = { command: argv[0], data: null, seeds: [1], force: false, reviewed: false, set: null,
+        localData: true };
     if (opts.command !== 'draft' && opts.command !== 'score') {
         throw new Error('usage: node tools/targets.mjs draft|score [--data ids] [--force] [--reviewed] '
-            + '[--seeds 1,2,3] [--set knob=value,...]');
+            + '[--seeds 1,2,3] [--set knob=value,...] [--no-local]');
     }
     for (let i = 1; i < argv.length; i++) {
         if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
         else if (argv[i] === '--force')
             opts.force = true;
+        else if (argv[i] === '--no-local')
+            opts.localData = false;
         else if (argv[i] === '--reviewed')
             opts.reviewed = true;
         else if (argv[i] === '--seeds')
@@ -195,7 +254,10 @@ function summarize(target) {
 function draft(opts) {
     mkdirSync(TARGET_DIR, { recursive: true });
     const kept = [];
-    for (const { id, x, y } of loadDataSets({ ...opts, seeds: [1] })) {
+    const local = opts.localData ? loadLocalDataSets(opts) : { sets: [], skipped: [] };
+    if (local.sets.length)
+        mkdirSync(LOCAL_TARGET_DIR, { recursive: true });
+    for (const { id, x, y } of [...loadDataSets({ ...opts, seeds: [1] }), ...local.sets]) {
         const existing = readTarget(id);
         if (existing && (existing.reviewed || !opts.force)) {
             kept.push(`${id}${existing.reviewed ? ' (reviewed)' : ''}`);
@@ -212,8 +274,12 @@ function draft(opts) {
         console.log(`${id.padEnd(32)}${summarize(target)}`);
     }
     writeFileSync(new URL(TARGET_INDEX, TARGET_DIR), targetIndex());
+    if (existsSync(LOCAL_TARGET_DIR))
+        writeFileSync(new URL(TARGET_INDEX, LOCAL_TARGET_DIR), targetIndex(LOCAL_TARGET_DIR));
     if (kept.length)
         console.log(`\nkept as they are: ${kept.join(', ')}`);
+    for (const why of local.skipped)
+        console.log(`localdata/${why}`);
 }
 
 /**
@@ -221,7 +287,8 @@ function draft(opts) {
  * depend on the settings, done once so that many settings can be scored (scoreSettings). A simulated signal has
  * one region per seed, all judged by the signal's one target.
  *
- * @param {{data: Set<string>|null, seeds: number[], reviewed?: boolean}} opts  reviewed: reviewed targets only
+ * @param {{data: Set<string>|null, seeds: number[], reviewed?: boolean, localData?: boolean, localDir?: URL}} opts
+ *     reviewed: reviewed targets only; localData: the local data sets too (local:<id>), from localDir (localdata/)
  * @returns {{sets: {id: string, target: object, runs: {label: string, region: object}[]}[], missing: string[]}}
  *     runs: one per seed of a signal (label: the seed, '' with one seed or for an example); missing: data sets
  *     without a target
@@ -229,12 +296,13 @@ function draft(opts) {
 export function prepareTargets(opts) {
     const byId = new Map();
     const missing = new Set();
-    for (const { id: name, x, y } of loadDataSets(opts)) {
+    const local = opts.localData ? loadLocalDataSets(opts, opts.localDir) : { sets: [] };
+    for (const { id: name, x, y } of [...loadDataSets(opts), ...local.sets]) {
         const [id, seed = ''] = name.split(SEED_MARK);
         if (missing.has(id))
             continue;
         if (!byId.has(id)) {
-            const target = readTarget(id);
+            const target = readTarget(id, opts.localDir);
             if (!target) {
                 missing.add(id);
                 continue;
@@ -322,6 +390,11 @@ export function printScores(at, base, opts = {}) {
     console.log(line('reviewed targets, what a search minimizes', at.reviewed, base?.reviewed));
     if (!opts.reviewed)
         console.log(line('drafts, which describe the fit at the defaults', at.drafts, base?.drafts));
+    const local = at.rows.filter(row => row.id.startsWith(LOCAL_PREFIX));
+    if (local.length) {
+        console.log(`${local.length} of the data sets are local (localdata/, this machine only; --no-local leaves `
+            + `them out), ${local.filter(row => row.reviewed).length} of them reviewed.`);
+    }
     if (opts.missing?.length)
         console.log(`no target: ${opts.missing.join(', ')}`);
 }

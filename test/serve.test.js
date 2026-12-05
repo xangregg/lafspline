@@ -69,7 +69,7 @@ function put(path, body, headers = {}) {
 
 // The server listens on every interface, so its one write (the target editor's save) must refuse everything but
 // a target put by a page it served itself.
-test('serve.py: a target is saved only from its own page, into targets/, with a matching id',
+test('serve.py: a target is saved only from its own page, into targets/ or localdata/targets/, with a matching id',
     { skip: !hasPython && 'no python3' }, async () => {
         // served from an empty directory, so the test writes nothing into the project
         const dir = mkdtempSync(join(tmpdir(), 'lafspline-serve-'));
@@ -95,6 +95,16 @@ test('serve.py: a target is saved only from its own page, into targets/, with a 
             assert.equal(existsSync(join(dir, 'targets')), false);
             assert.equal(await put('/targets/nile-flow.json', target, origin), 204);
             assert.equal(readFileSync(join(dir, 'targets', 'nile-flow.json'), 'utf8'), target);
+            assert.deepEqual(JSON.parse(readFileSync(join(dir, 'targets', 'index.json'), 'utf8')), ['nile-flow']);
+            // a local data set's target goes beside its data, with an index of its own; nothing else in localdata/
+            assert.equal(await put('/localdata/nile-flow.json', target, origin), 403);
+            assert.equal(await put('/localdata/targets/sub/nile-flow.json', target, origin), 403);
+            assert.equal(await put('/localdata/targets/nile-flow.json', target), 403);
+            assert.equal(existsSync(join(dir, 'localdata')), false);
+            assert.equal(await put('/localdata/targets/nile-flow.json', target, origin), 204);
+            assert.equal(readFileSync(join(dir, 'localdata', 'targets', 'nile-flow.json'), 'utf8'), target);
+            assert.deepEqual(JSON.parse(readFileSync(join(dir, 'localdata', 'targets', 'index.json'), 'utf8')),
+                ['nile-flow']);
             assert.deepEqual(JSON.parse(readFileSync(join(dir, 'targets', 'index.json'), 'utf8')), ['nile-flow']);
         }
         finally {

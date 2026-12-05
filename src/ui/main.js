@@ -81,6 +81,10 @@ const LOCAL_DIR = 'localdata/';
 const LOCAL_INDEX = 'index.json'; // in LOCAL_DIR: a JSON array of CSV file names
 const LOCAL_PROBE = 'README.md'; // in LOCAL_DIR, committed, so it is always there to ask
 const LISTING_SERVER = /^SimpleHTTP\//; // the Server header of Python's http.server, which lists directories
+const LOCAL_TARGETS = 'targets/'; // in LOCAL_DIR: the local data sets' targets (src/ui/targets.js)
+// Whether LOCAL_DIR has targets to ask for, known once the local data sets are listed: a listing shows the
+// directory; without a listing, npm run data:index, which that server needs anyway, writes its index.
+let localTargets = false;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 // The gallery's default data sets, in order (fewer panes show the first ones): real data with different features
 // (level stretches, a level shift, leveling off, a hump), then two signals; twelve panes add a decline that levels
@@ -1188,9 +1192,10 @@ async function localFileNames() {
         if (!response.ok)
             throw new Error(`${LOCAL_DIR} could not be listed (HTTP ${response.status})`);
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-        return [...page.querySelectorAll('a[href]')]
-            .map(a => decodeURIComponent(a.getAttribute('href').split(/[?#]/)[0]))
-            .filter(name => name.endsWith('.csv'));
+        const names = [...page.querySelectorAll('a[href]')]
+            .map(a => decodeURIComponent(a.getAttribute('href').split(/[?#]/)[0]));
+        localTargets = names.includes(LOCAL_TARGETS);
+        return names.filter(name => name.endsWith('.csv'));
     }
     const response = await fetch(LOCAL_DIR + LOCAL_INDEX, { cache: 'no-store' });
     if (!response.ok) {
@@ -1200,6 +1205,7 @@ async function localFileNames() {
     const names = await response.json();
     if (!Array.isArray(names) || !names.every(name => typeof name === 'string'))
         throw new Error(`${LOCAL_DIR}${LOCAL_INDEX} is not an array of file names; run npm run data:index`);
+    localTargets = true;
     return names.filter(name => name.endsWith('.csv'));
 }
 
@@ -1362,7 +1368,8 @@ async function startup() {
     const readouts = document.getElementById('readouts');
     const chart = createMainChart(document.getElementById('main-chart'), { interactive: true });
     const targets = createTargets(document.getElementById('targets-panel'), chart,
-        { editable: LOCAL_HOSTS.has(location.hostname), appUrl: location.origin + location.pathname });
+        { editable: LOCAL_HOSTS.has(location.hostname), appUrl: location.origin + location.pathname,
+            localTargets: () => localTargets });
     const mainChartEl = document.getElementById('main-chart');
     const galleryEl = document.getElementById('gallery');
     const regionCache = new Map();
@@ -1481,8 +1488,11 @@ async function startup() {
      */
     function targetContext(view) {
         const source = state.source;
+        // a local data set's target is kept beside it (localdata/targets/), so its id may be an example's too
+        const local = source.startsWith(LOCAL_PREFIX);
         const id = source.startsWith(EXAMPLE_PREFIX) ? source.slice(EXAMPLE_PREFIX.length)
-            : SIGNALS[source] ? source : null;
+            : local ? source.slice(LOCAL_PREFIX.length)
+                : SIGNALS[source] ? source : null;
         const region = view.result.region;
         let reason = null;
         if (!region)
@@ -1492,9 +1502,9 @@ async function startup() {
         else if (!view.phase2)
             reason = `no fit (${view.fitError})`;
         if (reason)
-            return { id, source, region: null, fit: null, reason };
+            return { id, local, source, region: null, fit: null, reason };
         const { fit } = view.phase2;
-        return { id, source, region, fit: { g: fit.g, bendAt: fit.bends?.map(b => b.x),
+        return { id, local, source, region, fit: { g: fit.g, bendAt: fit.bends?.map(b => b.x),
             leaves: fit.maxRatio > 1 + LEAVE_TOL }, reason };
     }
 

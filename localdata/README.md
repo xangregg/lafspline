@@ -14,3 +14,7 @@ letters, digits and hyphens, ending in `.csv`.
   read.
 
 A link to a local data set (`#source=local:…`) works only where the same file is in `localdata/`.
+
+`targets/` here holds the targets of these data sets (what a good fit shows on each; see `targets/README.md` at
+the top of the project), ignored by git with the data. `npm run targets:draft` starts one for each data set that
+has none, and the app's target editor saves here.

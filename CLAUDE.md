@@ -38,7 +38,8 @@ src/ui/                 D3 charts, controls, state
 src/lp-worker.js        module Web Worker wrapping HiGHS (if the QP solver is used)
 vendor/highs/           highs.mjs + highs.wasm copied from node_modules/highs/build/
 data/                   example data sets (CSV with # label: / # source: lines) and index.json
-localdata/              data sets kept on this machine (git ignores all but its README); listed by the app on localhost
+localdata/              data sets kept on this machine (git ignores all but its README); listed by the app on localhost;
+                        their targets are in localdata/targets/ (ignored too)
 tools/check-page.mjs    headless-Chrome page check (console errors, worker exceptions, screenshot)
 tools/ui-checks.js      in-page UI regression checks, run by npm run check:ui
 tools/screen-knobs.mjs  sensitivity screen of the phase-2 settings over the examples and signals (npm run screen:knobs)
@@ -48,7 +49,8 @@ tools/search-settings.mjs  searches the phase-2 settings for the reviewed target
                         targets:search): a coordinate search on the screen's grids, from the defaults
 targets/                what a good fit shows on each data set: weighted features per stretch of x (JSON, see its README); drafts until reviewed
 tools/serve.py          the dev server (http.server with a longer connection queue than python3 -m http.server); it
-                        writes one thing, a target the app's editor saves (PUT targets/<id>.json, from this machine only)
+                        writes one thing, a target the app's editor saves (PUT targets/<id>.json or
+                        localdata/targets/<id>.json, from this machine only)
 test/*.test.js          node:test + node:assert/strict
 package.json            "type": "module", scripts below
 ```
@@ -61,8 +63,8 @@ package.json            "type": "module", scripts below
   when the page's modules load at once on a busy machine, and the page checks then fail now and then.
 - Refresh vendored HiGHS: `npm run vendor:highs`.
 - Example data sets: after adding a CSV to `data/`, `npm run data:index` (the test suite fails if
-  `data/index.json` is stale). It also writes `localdata/index.json`, which servers that don't list directories
-  (WebStorm's built-in one) need to show local data sets.
+  `data/index.json` is stale). It also writes `localdata/index.json` and `localdata/targets/index.json`, which
+  servers that don't list directories (WebStorm's built-in one) need to show local data sets and their targets.
 - Page check (server must be running): `npm run check:page -- http://localhost:8002/ --until '<js expr>'
   --eval '<js expr>' --screenshot out.png`. Exits 1 on any console error, exception, or failed load.
 - UI regression checks (server on port 8002): `npm run check:ui` (runs `tools/ui-checks.js` in the page).

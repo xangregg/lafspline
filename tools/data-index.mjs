@@ -2,10 +2,12 @@
 // cannot list a directory). Exits 1, writing nothing, if any file is invalid. See data/README.md.
 // Also writes localdata/index.json, the names of the local data sets, for servers that do not list directories
 // (WebStorm's); git ignores it with the rest of localdata/. A local file that is invalid is left out with a warning.
+// With local data sets it writes localdata/targets/index.json as well, the ids of their targets (tools/targets.mjs),
+// so that on such a server the app has an index to ask for even before a local target exists.
 //
 // Usage: node tools/data-index.mjs [--check]   (--check: exit 1 if data/index.json is out of date, write nothing)
 
-import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { indexEntry } from '../src/core/datasets.js';
@@ -14,6 +16,7 @@ const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 const INDEX = join(DATA_DIR, 'index.json');
 const LOCAL_DIR = join(DATA_DIR, '..', 'localdata');
 const LOCAL_INDEX = join(LOCAL_DIR, 'index.json');
+const LOCAL_TARGET_DIR = join(LOCAL_DIR, 'targets');
 
 /**
  * The index for the CSV files in a directory, sorted by label.
@@ -81,4 +84,12 @@ function writeLocalIndex() {
     }
     writeFileSync(LOCAL_INDEX, JSON.stringify(names, null, 2) + '\n');
     console.log(`wrote localdata/index.json: ${names.join(', ') || 'no data sets'}`);
+    if (names.length === 0 && !existsSync(LOCAL_TARGET_DIR))
+        return;
+    mkdirSync(LOCAL_TARGET_DIR, { recursive: true });
+    // as tools/targets.mjs targetIndex and tools/serve.py write it
+    const ids = readdirSync(LOCAL_TARGET_DIR).filter(f => f.endsWith('.json') && f !== 'index.json')
+        .map(f => f.slice(0, -'.json'.length)).sort();
+    writeFileSync(join(LOCAL_TARGET_DIR, 'index.json'), JSON.stringify(ids, null, 4) + '\n');
+    console.log(`wrote localdata/targets/index.json: ${ids.join(', ') || 'no targets'}`);
 }

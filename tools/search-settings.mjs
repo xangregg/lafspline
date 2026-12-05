@@ -15,8 +15,9 @@
 // The regions are the app's defaults throughout (defaultRegion): the search moves the fit's settings only.
 //
 // Usage: node tools/search-settings.mjs [--data ozone-annual,step] [--seeds 1,2,3] [--knobs logRatio,flat]
-//        [--set flat=0.2] [--rounds 20] [--gain 0.001]
-//   --data: the data sets (default: all with a target); --seeds: seeds of the simulated signals;
+//        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--no-local]
+//   --data: the data sets (default: all with a target, those in localdata/ included as local:<id>; --no-local
+//   leaves them out); --seeds: seeds of the simulated signals;
 //   --knobs: the knobs moved (default: all of KNOB_VALUES); --set: where to start, in place of the defaults;
 //   --rounds: moves at most; --gain: what a move must lower the score by (SEARCH_GAIN).
 
@@ -119,7 +120,7 @@ export function searchGrid(objective, start, grids, opts = {}) {
 
 function parseArgs(argv) {
     const opts = { data: null, seeds: [1], knobs: Object.keys(KNOB_VALUES), set: {}, rounds: MAX_ROUNDS,
-        gain: SEARCH_GAIN };
+        gain: SEARCH_GAIN, localData: true };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
@@ -133,6 +134,8 @@ function parseArgs(argv) {
             opts.rounds = Number(argv[++i]);
         else if (argv[i] === '--gain')
             opts.gain = Number(argv[++i]);
+        else if (argv[i] === '--no-local')
+            opts.localData = false;
         else
             throw new Error(`unknown argument ${argv[i]}`);
     }

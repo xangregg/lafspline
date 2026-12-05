@@ -11,13 +11,22 @@ The drafts were prefilled from the fit at the app's defaults (`npm run targets:d
 and scores 0 against it. A draft becomes a judgment when you correct it and set `"reviewed": true`. Drafting never
 overwrites a reviewed file (`-- --force` replaces the others).
 
+## Local data sets
+
+The data sets in `localdata/` (this machine only, ignored by git) have targets too. They are kept beside the
+data, in `localdata/targets/<id>.json` with an `index.json` of their own, so nothing about unpublished data is
+committed; everything else here applies to them as it stands. On the command line such a data set is
+`local:<id>`, as in the app's links (`--data local:kyoto-cherry-blossom`). Drafting, scoring and the search
+include the local data sets that are there, and say how many; `--no-local` leaves them out, for numbers that do
+not depend on the machine.
+
 ## In the app
 
 When a data set has a target, the app shows its score under the chart: the share of the target missed by the fit
 drawn (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served by `npm run serve` on this machine, the panel
 also has **Edit target** (or **Add a target**): a row per feature with its kind, stretch, weight and violation,
 bars on the chart for the stretches, and for the selected row a knob on the x axis at each end (a `band`: two
-more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). **Save** writes the file here and `index.json`, the list of targets the app reads; other
+more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). **Save** writes the file here (a local data set's: in `localdata/targets/`) and `index.json`, the list of targets the app reads; other
 servers get a download instead. A target is not a setting: it is not in links or the undo history.
 
 ## Reviewing a file
@@ -111,7 +120,8 @@ go after `--`:
 - `--reviewed`: the reviewed targets only;
 - `--seeds 1,2,3`: the simulated signals at these seeds;
 - `--set logRatio=-2.3,flat=0.2`: these settings instead, with the defaults' scores and the change beside them;
-- `--data ozone-annual,step`: these data sets only.
+- `--data ozone-annual,step`: these data sets only;
+- `--no-local`: without the data sets in `localdata/`.
 
 ## Searching the settings
 
@@ -132,8 +142,8 @@ score, starting from the defaults.
 - **With few reviewed targets** the result is what suits those data sets, and the report says so. With none it
   refuses.
 
-Options, after `--`: `--data`, `--seeds` and `--set` (where to start) as for the scores; `--knobs logRatio,flat`
-to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain.
+Options, after `--`: `--data`, `--seeds`, `--no-local` and `--set` (where to start) as for the scores;
+`--knobs logRatio,flat` to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain.
 
 The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as
 the default fit has): it is there so that a tidier fit wins among fits that show the same features. One bend too

@@ -9,13 +9,18 @@
 // Which targets exist is read from targets/index.json, so that a data set without one is not asked for (a 404 is
 // an error in the console). Saving is a PUT to the dev server (tools/serve.py), which writes the file and the
 // index; another server gets a download to put in targets/ by hand.
+//
+// A data set in localdata/ (this machine only) has its target beside it, in localdata/targets/ with an index of
+// its own, so that nothing about it is committed. Here a target is known by its file's path without the
+// extension (key), since a local data set may have the id of a bundled one.
 
 import {
     scoreTarget, validateTarget, formatTarget, areaOf, bowOf, localHalf, KINDS, median,
 } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
-const TARGET_INDEX = 'index.json'; // in TARGET_DIR: a JSON array of the ids that have a target
+const LOCAL_TARGET_DIR = 'localdata/targets/'; // the targets of the data sets in localdata/
+const TARGET_INDEX = 'index.json'; // in either: a JSON array of the ids that have a target there
 const ROUND_DIGITS = 3; // a dragged knob's value is rounded to this many significant digits of the axis's range
 const MIN_STRETCH = 0.005; // share of the x range a stretch keeps when one knob is dragged onto the other
 const NEW_FROM = 0.4; // a new feature's stretch, as shares of the x range
@@ -101,54 +106,61 @@ function shapedFor(feature, kind, ctx) {
  *
  * @param {HTMLElement} container
  * @param {{setTargets: function(object|null): void}} chart  the main chart (chart.js)
- * @param {{editable: boolean, appUrl: string}} opts  editable: the page is served from this machine, so targets can
- *     be added, edited and saved; appUrl: the page's address without its hash, for a new target's view link
- * @returns {{show: function(object|null): void}}  show: the data set and fit now drawn, {id, source, region, fit,
- *     reason}: id null for data without a file name (pasted or local); region a band and fit {g, bendAt?} on its
- *     grid, or both null with the reason there is nothing to score; null hides the panel (the gallery)
+ * @param {{editable: boolean, appUrl: string, localTargets?: function(): boolean}} opts  editable: the page is
+ *     served from this machine, so targets can be added, edited and saved; appUrl: the page's address without its
+ *     hash, for a new target's view link; localTargets: whether localdata/targets/ has an index to ask for
+ * @returns {{show: function(object|null): void}}  show: the data set and fit now drawn, {id, local, source,
+ *     region, fit, reason}: id null for data without a file name (pasted), local for a data set in localdata/;
+ *     region a band and fit {g, bendAt?} on its grid, or both null with the reason there is nothing to score;
+ *     null hides the panel (the gallery)
  */
 export function createTargets(container, chart, opts) {
-    let index = null; // Set of the ids with a target, once targets/index.json is read
-    const saved = new Map(); // id → the target as last read or saved (JSON text), or null without one
-    const working = new Map(); // id → the target as edited here
+    const indexes = new Map(); // directory → Set of the ids with a target there, once its index is read
+    const saved = new Map(); // key → the target as last read or saved (JSON text), or null without one
+    const working = new Map(); // key → the target as edited here
     let ctx = null;
     let editing = false;
     let selected = 0;
     let message = '';
     let shown = 0; // counts show() calls, so a fetch that returns late does not draw over a newer data set
 
-    const dirty = id => working.has(id) && formatTarget(working.get(id)) !== (saved.get(id) ?? '');
+    const dirty = key => working.has(key) && formatTarget(working.get(key)) !== (saved.get(key) ?? '');
 
-    async function loadIndex() {
-        try {
-            const response = await fetch(TARGET_DIR + TARGET_INDEX, { cache: 'no-store' });
-            const ids = response.ok ? await response.json() : [];
-            index = new Set(Array.isArray(ids) ? ids : []);
-        }
-        catch {
-            index = new Set();
-        }
-    }
-
-    async function load(id) {
-        if (index === null)
-            await loadIndex();
-        if (saved.has(id) || !index.has(id)) {
-            if (!saved.has(id))
-                saved.set(id, null);
+    async function loadIndex(dir) {
+        // localdata/targets/ is there only once a local target has been drafted or saved
+        if (dir === LOCAL_TARGET_DIR && !opts.localTargets?.()) {
+            indexes.set(dir, new Set());
             return;
         }
         try {
-            const response = await fetch(`${TARGET_DIR}${id}.json`, { cache: 'no-store' });
+            const response = await fetch(dir + TARGET_INDEX, { cache: 'no-store' });
+            const ids = response.ok ? await response.json() : [];
+            indexes.set(dir, new Set(Array.isArray(ids) ? ids : []));
+        }
+        catch {
+            indexes.set(dir, new Set());
+        }
+    }
+
+    async function load({ dir, id, key }) {
+        if (!indexes.has(dir))
+            await loadIndex(dir);
+        if (saved.has(key) || !indexes.get(dir).has(id)) {
+            if (!saved.has(key))
+                saved.set(key, null);
+            return;
+        }
+        try {
+            const response = await fetch(`${key}.json`, { cache: 'no-store' });
             if (!response.ok)
                 throw new Error(`HTTP ${response.status}`);
             const target = await response.json();
-            saved.set(id, formatTarget(target));
-            working.set(id, target);
+            saved.set(key, formatTarget(target));
+            working.set(key, target);
         }
         catch (err) {
-            console.warn(`Target ${id} not read: ${err.message ?? err}`);
-            saved.set(id, null);
+            console.warn(`Target ${key} not read: ${err.message ?? err}`);
+            saved.set(key, null);
         }
     }
 
@@ -188,7 +200,7 @@ export function createTargets(container, chart, opts) {
 
     /** A knob dragged to value: clamped to the data's range and its partner, rounded, written and rescored. */
     function move(field, value) {
-        const target = working.get(ctx.id);
+        const target = working.get(ctx.key);
         const f = target.features[selected];
         const { grid } = ctx.region;
         const xl = grid[0];
@@ -238,7 +250,7 @@ export function createTargets(container, chart, opts) {
 
     /** The score line, the rows' penalties and the chart's marks, after a change that leaves the rows as they are. */
     function refresh() {
-        const target = working.get(ctx.id);
+        const target = working.get(ctx.key);
         const { result, reason } = scored(target);
         summarize(target, result, reason);
         container.querySelectorAll('tr[data-index]').forEach(row => {
@@ -258,7 +270,7 @@ export function createTargets(container, chart, opts) {
         });
         const save = container.querySelector('.target-save');
         if (save)
-            save.textContent = dirty(ctx.id) ? 'Save •' : 'Save';
+            save.textContent = dirty(ctx.key) ? 'Save •' : 'Save';
         marks(target, result);
     }
 
@@ -266,7 +278,7 @@ export function createTargets(container, chart, opts) {
         const head = container.querySelector('.target-score');
         const list = container.querySelector('.target-violations');
         list.replaceChildren();
-        const state = `${target.reviewed ? 'reviewed' : 'a draft, not reviewed'}${dirty(ctx.id) ? ', unsaved changes' : ''}`;
+        const state = `${target.reviewed ? 'reviewed' : 'a draft, not reviewed'}${dirty(ctx.key) ? ', unsaved changes' : ''}`;
         if (!result) {
             head.replaceChildren(el('strong', { text: 'Target not scored' }), ` (${state}): ${reason}.`);
             return;
@@ -436,11 +448,11 @@ export function createTargets(container, chart, opts) {
                 el('button', { type: 'button', class: 'target-save', text: 'Save', onclick: () => save(target) }),
                 el('button', { type: 'button', text: 'Revert', title: 'Back to the target as last saved',
                     onclick: () => {
-                        const text = saved.get(ctx.id);
+                        const text = saved.get(ctx.key);
                         if (text)
-                            working.set(ctx.id, JSON.parse(text));
+                            working.set(ctx.key, JSON.parse(text));
                         else
-                            working.delete(ctx.id);
+                            working.delete(ctx.key);
                         selected = 0;
                         message = '';
                         editing = Boolean(text);
@@ -456,7 +468,7 @@ export function createTargets(container, chart, opts) {
 
     async function save(target) {
         const { grid } = ctx.region;
-        const id = ctx.id;
+        const { dir, id, key } = ctx;
         try {
             validateTarget(target, grid[0], grid[grid.length - 1]);
         }
@@ -468,7 +480,7 @@ export function createTargets(container, chart, opts) {
         const text = formatTarget(target);
         let failure = '';
         try {
-            const response = await fetch(`${TARGET_DIR}${id}.json`, { method: 'PUT', body: text,
+            const response = await fetch(`${key}.json`, { method: 'PUT', body: text,
                 headers: { 'Content-Type': 'application/json' } });
             if (!response.ok)
                 failure = `HTTP ${response.status}`;
@@ -477,31 +489,31 @@ export function createTargets(container, chart, opts) {
             failure = err.message ?? String(err);
         }
         if (failure) {
-            // a server that does not take writes (any but tools/serve.py): the file, to put in targets/ by hand
+            // a server that does not take writes (any but tools/serve.py): the file, to put there by hand
             const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
             const a = el('a', { href: url, download: `${id}.json` });
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 0);
-            message = `This server did not save it (${failure}); downloaded ${id}.json to put in ${TARGET_DIR} `
-                + `(and add "${id}" to ${TARGET_DIR}${TARGET_INDEX}).`;
+            message = `This server did not save it (${failure}); downloaded ${id}.json to put in ${dir} `
+                + `(and add "${id}" to ${dir}${TARGET_INDEX}).`;
         }
         else {
-            saved.set(id, text);
-            index.add(id);
-            message = `Saved ${TARGET_DIR}${id}.json.`;
+            saved.set(key, text);
+            indexes.get(dir).add(id);
+            message = `Saved ${key}.json.`;
         }
-        if (ctx?.id === id)
+        if (ctx?.key === key)
             render();
     }
 
     function render() {
         container.replaceChildren();
-        if (!ctx || ctx.id === null || !saved.has(ctx.id)) {
+        if (!ctx || ctx.id === null || !saved.has(ctx.key)) {
             container.hidden = true;
             chart.setTargets(null);
             return;
         }
-        const target = working.get(ctx.id);
+        const target = working.get(ctx.key);
         if (!target) {
             container.hidden = !opts.editable;
             chart.setTargets(null);
@@ -510,7 +522,7 @@ export function createTargets(container, chart, opts) {
                     el('button', { type: 'button', text: 'Add a target', disabled: !ctx.region,
                         title: ctx.region ? 'Start a target for this data set' : `Needs a fit: ${ctx.reason}`,
                         onclick: () => {
-                            working.set(ctx.id, { id: ctx.id, reviewed: false, note: '',
+                            working.set(ctx.key, { id: ctx.id, reviewed: false, note: '',
                                 view: `${opts.appUrl}#source=${encodeURIComponent(ctx.source)}`, features: [] });
                             editing = true;
                             selected = 0;
@@ -539,14 +551,16 @@ export function createTargets(container, chart, opts) {
 
     async function show(next) {
         const turn = ++shown;
-        if (next?.id !== ctx?.id) {
+        const dir = next?.local ? LOCAL_TARGET_DIR : TARGET_DIR;
+        const key = next && next.id !== null ? dir + next.id : null;
+        if (key !== (ctx?.key ?? null)) {
             editing = false;
             selected = 0;
         }
-        ctx = next;
-        if (ctx && ctx.id !== null && !saved.has(ctx.id)) {
+        ctx = next && { ...next, dir, key };
+        if (ctx && ctx.id !== null && !saved.has(ctx.key)) {
             render(); // hidden while the target is read
-            await load(ctx.id);
+            await load(ctx);
             if (turn !== shown)
                 return;
         }
