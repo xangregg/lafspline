@@ -13,8 +13,8 @@ overwrites a reviewed file (`-- --force` replaces the others).
 
 ## In the app
 
-When a data set has a target, the app shows its score under the chart: the weighted violations of the fit drawn,
-at the settings as they are, so it moves as you move them. Served by `npm run serve` on this machine, the panel
+When a data set has a target, the app shows its score under the chart: the share of the target missed by the fit
+drawn (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served by `npm run serve` on this machine, the panel
 also has **Edit target** (or **Add a target**): a row per feature with its kind, stretch, weight and violation,
 bars on the chart for the stretches, and for the selected row a knob on the x axis at each end (a `band`: two
 more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). **Save** writes the file here and `index.json`, the list of targets the app reads; other
@@ -72,8 +72,31 @@ what `straight` allows. Three things follow from the definition:
 
 All but `bends` are read from the curve itself; `bends` uses the fitter's own count, as the app's readout does.
 
-A fit's score is the sum of weight × violation. `npm run targets:score` shows the score of the default settings
-against every target, with the violated features; add `-- --reviewed` for the reviewed ones only.
+## Scores
+
+A fit's score on a data set is the share of the target it misses, from 0 (every feature shown) to 1 (all missed):
+
+- each feature's violation counts up to 1. Heights are in half-widths of the region, the scale of what the data
+  can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh the rest;
+- the violations, times their weights, are added up and divided by the sum of the weights. So a weight says how
+  much a feature matters beside the others of its target, and a data set does not count for more because more
+  was written about it;
+- a fit that leaves the region, or fails, scores 1.
+
+Over several data sets the scores are combined by their mean, with the worst beside it, so that a better mean
+bought by ruining one data set shows. A data set counts once: a simulated signal's score is its mean over the
+seeds asked for. A target's own `"weight"` (1 when left out) makes its data set count for more or less in the mean.
+
+Only reviewed targets enter the mean a search over the settings will minimize. The drafts describe the fit at the
+defaults and score 0 there, so they would hold any search at the defaults; they are reported apart.
+
+`npm run targets:score` shows all this for the default settings, with each data set's violated features. Options
+go after `--`:
+
+- `--reviewed`: the reviewed targets only;
+- `--seeds 1,2,3`: the simulated signals at these seeds;
+- `--set logRatio=-2.3,flat=0.2`: these settings instead, with the defaults' scores and the change beside them;
+- `--data ozone-annual,step`: these data sets only.
 
 The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as
 the default fit has): it is there so that a tidier fit wins among fits that show the same features.

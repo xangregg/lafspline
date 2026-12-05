@@ -21,7 +21,8 @@ const NEW_TO = 0.6;
 const NEW_AREA = 1; // a max or min made here gets an area this many widths of its stretch wider on each side
 const NEW_BOW_ROOM = 0.1; // half-widths: a bow made here allows the fit's own bow and this much to either side
 const BOW_DIGITS = 2; // decimals of a bow, in half-widths
-const SCORE_DIGITS = 2;
+const SCORE_DIGITS = 3; // decimals of a target's score, which is 0 to 1
+const PENALTY_DIGITS = 2; // and of a feature's weighted violation
 
 function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
@@ -240,7 +241,7 @@ export function createTargets(container, chart, opts) {
         container.querySelectorAll('tr[data-index]').forEach(row => {
             const p = result ? result.penalties[Number(row.dataset.index)] : NaN;
             const cell = row.querySelector('.target-penalty');
-            cell.textContent = Number.isFinite(p) ? p.toFixed(SCORE_DIGITS) : '–';
+            cell.textContent = Number.isFinite(p) ? p.toFixed(PENALTY_DIGITS) : '–';
             cell.classList.toggle('violated', p > 0);
             // what the fit shows there, violated or not: the number a range is set against
             cell.title = result?.readings[Number(row.dataset.index)] ?? '';
@@ -268,11 +269,17 @@ export function createTargets(container, chart, opts) {
             return;
         }
         const violated = result.items.length;
-        head.replaceChildren(el('strong', { text: `Target score ${result.total.toFixed(SCORE_DIGITS)}` }),
-            ` for the fit drawn, at these settings (${state}): ${violated} of ${target.features.length} features `
-            + `violated${result.skipped ? `; ${result.skipped} not judged (bend counts need shaped bends)` : ''}.`);
+        // the score is a share: the sum and what it is divided by are shown, so the list below adds up to it
+        const share = `weighted violations ${result.total.toFixed(PENALTY_DIGITS)} of a total weight of `
+            + `${Number(result.weight.toFixed(PENALTY_DIGITS))}`;
+        head.replaceChildren(el('strong', { text: `Target score ${result.score.toFixed(SCORE_DIGITS)}` }),
+            ` (0 best, 1 worst) for the fit drawn, at these settings (${state}): `
+            + (result.leaves ? `the fit leaves the region, which counts as missing the whole target; its features `
+                + `alone have ${share}` : share)
+            + `; ${violated} of ${target.features.length} features violated`
+            + `${result.skipped ? `; ${result.skipped} not judged (bend counts need shaped bends)` : ''}.`);
         for (const item of result.items)
-            list.append(el('li', { text: `${item.penalty.toFixed(SCORE_DIGITS)}  ${item.statement}` }));
+            list.append(el('li', { text: `${item.penalty.toFixed(PENALTY_DIGITS)}  ${item.statement}` }));
     }
 
     function number(f, field, i, extra = {}) {
@@ -381,7 +388,8 @@ export function createTargets(container, chart, opts) {
         return el('div', { class: 'target-editor' }, [
             el('table', {}, [
                 el('thead', {}, [el('tr', {}, ['kind', 'from (x)', 'to (x)', '', 'weight', 'violation', '']
-                    .map(text => el('th', { text })))]),
+                    .map(text => el('th', { text, title: text === 'violation' ? 'The feature\'s violation, counted '
+                        + 'up to 1, times its weight. Hover a value for what the fit shows.' : null })))]),
                 el('tbody', {}, rows),
             ]),
             el('p', { class: 'target-hint', text: 'Click a row or its bar on the chart to select it; drag the knobs on '
@@ -402,6 +410,19 @@ export function createTargets(container, chart, opts) {
                     target.reviewed = event.target.checked;
                     refresh();
                 } }), ' reviewed']),
+                el('label', { title: 'How much this data set counts beside the others when scores are combined '
+                    + '(1 when left empty). It does not change this data set\'s own score.', text: 'data set weight ' },
+                [el('input', { type: 'number', min: 0, step: 'any', value: target.weight ?? null, placeholder: 1,
+                    class: 'target-weight', onchange: event => {
+                        const v = Number(event.target.value);
+                        if (event.target.value === '')
+                            delete target.weight;
+                        else if (Number.isFinite(v) && v >= 0)
+                            target.weight = v;
+                        else
+                            event.target.value = target.weight ?? '';
+                        refresh();
+                    } })]),
                 el('label', { class: 'target-note', text: 'note ' }, [el('input', { type: 'text',
                     value: target.note ?? '', onchange: event => {
                         target.note = event.target.value;

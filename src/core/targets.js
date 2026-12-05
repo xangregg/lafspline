@@ -14,8 +14,12 @@
 // - bow: the fit's average second derivative over the stretch, as a height (bowOf), is between lo and hi, either
 //   of which may be left out: straight is a bow of 0, a soft bend a small one, the corner of a step a large one;
 // - bends: the number of the fitter's bends whose middle is there is within count: [least, most].
-// A fit's score is the weighted sum of its violations (scoreTarget): 0 is a fit that shows every feature. All but
-// bends judge the curve itself, on the region's grid, never the settings or the fitter's bookkeeping.
+// A fit's score on a data set is the weighted share of the target it misses (scoreTarget): each feature's
+// violation counts up to VIOLATION_CAP, times its weight, and the sum is divided by the weights' sum, so 0 is a fit
+// that shows every feature and 1 one that misses them all, however many features a target has and whatever the
+// size of its weights. A fit that leaves the region scores 1. Scores of several data sets are combined by their
+// mean, with the worst beside it (combineScores). All but bends judge the curve itself, on the region's grid,
+// never the settings or the fitter's bookkeeping.
 //
 // The files (targets/<id>.json), their drafting and the command line are in tools/targets.mjs; the app shows a
 // target's score and edits it (src/ui/targets.js).
@@ -29,6 +33,10 @@ export const CHANGE_RISE = 0.05; // up and down must move the fit at least this 
 // A grid interval is level when its slope, kept up over the whole x range, would rise less than this many median
 // half-widths. Exactly flat pieces pass; a slow drift does not.
 export const FLAT_RISE = 0.05;
+
+// A feature's violation counts up to this. Heights are in half-widths of the region, the scale of what the data
+// can tell apart, so a feature off by 1 is missed, and how much further off it is should not outweigh the rest.
+export const VIOLATION_CAP = 1;
 
 export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'up', 'down', 'not-falling', 'not-rising', 'max',
     'min', 'band', 'bends']);
@@ -269,6 +277,8 @@ export function validateTarget(target, xl, xr) {
         fail('reviewed must be true or false');
     if (!Array.isArray(target.features))
         fail('features must be a list');
+    if (target.weight !== undefined && !(target.weight >= 0))
+        fail('weight must be 0 or more');
     for (const f of target.features) {
         const where = `${f.kind} [${f.from}, ${f.to}]`;
         if (!KINDS.includes(f.kind))
@@ -373,28 +383,38 @@ function violation(f, grid, s, fit) {
 }
 
 /**
- * A fit's violations of a target: each feature's violation times its weight (1 when left out), added up.
+ * A fit's score against a target: the weighted share of the target it misses, 0 to 1. Each feature's violation
+ * counts up to VIOLATION_CAP, times its weight (1 when left out), and the sum (total) is divided by the sum of the
+ * weights, so the weights say how much a feature matters beside the others of its target, not how much the data
+ * set matters beside other data sets. A fit that leaves the region misses the whole target: its score is 1, and
+ * its features are still read, for the report.
  *
  * @param {object} target
  * @param {{grid: Float64Array, half: Float64Array}} region  a band: its check grid and half-widths
- * @param {{g: Float64Array, bendAt?: number[]}} fit  the fit on the grid, and the middle of each of its bends (x);
- *     without bendAt (a fit that does not count bends) the bends features cannot be judged
- * @returns {{total: number, items: {statement: string, penalty: number, index: number}[], penalties: number[],
- *     readings: string[], skipped: number}}  items: the violated features only, penalty with the weight applied,
- *     index in target.features; penalties: every feature's, NaN for one not judged; readings: what the fit shows
- *     for every feature, violated or not ('' for one not judged); skipped: features not judged, which the total
- *     leaves out
+ * @param {{g: Float64Array, bendAt?: number[], leaves?: boolean}} fit  the fit on the grid; the middle of each of
+ *     its bends (x), without which (a fit that does not count bends) the bends features cannot be judged; and
+ *     whether it leaves the region (fit.js LEAVE_TOL)
+ * @returns {{score: number, total: number, weight: number, leaves: boolean,
+ *     items: {statement: string, penalty: number, index: number}[], violations: number[], penalties: number[],
+ *     readings: string[], skipped: number}}  score: 0 to 1; total: the weighted, capped violations added up;
+ *     weight: the sum of the weights of the features judged; items: the violated features only, penalty with the
+ *     cap and the weight applied, index in target.features; violations: every feature's as measured, without cap
+ *     or weight; penalties: every feature's with both; readings: what the fit shows for every feature, violated or
+ *     not; skipped: features not judged, which total and weight leave out (NaN and '' in the three lists)
  */
 export function scoreTarget(target, region, fit) {
     const { grid } = region;
     const s = median(region.half);
     validateTarget(target, grid[0], grid[grid.length - 1]);
     const items = [];
+    const violations = [];
     const penalties = [];
     const readings = [];
     let skipped = 0;
+    let weights = 0;
     target.features.forEach((f, index) => {
         if (f.kind === 'bends' && !fit.bendAt) {
+            violations.push(NaN);
             penalties.push(NaN);
             readings.push('');
             skipped++;
@@ -402,21 +422,55 @@ export function scoreTarget(target, region, fit) {
         }
         const weight = f.weight ?? 1;
         const { penalty, found } = violation(f, grid, s, fit);
-        penalties.push(weight * penalty);
+        const counted = Math.min(penalty, VIOLATION_CAP);
+        weights += weight;
+        violations.push(penalty);
+        penalties.push(weight * counted);
         readings.push(found);
-        if (weight * penalty > 0) {
-            items.push({ statement: `${f.kind} [${f.from}, ${f.to}]: ${found}`
-                + (weight === 1 ? '' : ` (${penalty.toFixed(2)} × weight ${weight})`), penalty: weight * penalty,
-                index });
+        if (weight * counted > 0) {
+            const capped = penalty > VIOLATION_CAP ? `${penalty.toFixed(2)} counted as ${VIOLATION_CAP}` : '';
+            const weighted = weight === 1 ? '' : `${counted.toFixed(2)} × weight ${weight}`;
+            const how = [capped, weighted].filter(Boolean).join(', ');
+            items.push({ statement: `${f.kind} [${f.from}, ${f.to}]: ${found}${how ? ` (${how})` : ''}`,
+                penalty: weight * counted, index });
         }
     });
-    return { total: items.reduce((a, item) => a + item.penalty, 0), items, penalties, readings, skipped };
+    const total = items.reduce((a, item) => a + item.penalty, 0);
+    const leaves = Boolean(fit.leaves);
+    return { score: leaves ? 1 : (weights > 0 ? total / weights : 0), total, weight: weights, leaves, items,
+        violations, penalties, readings, skipped };
+}
+
+/**
+ * The scores of several data sets as one: their mean, each data set counting by its weight (a target's weight, 1
+ * when left out), and the worst of them, so that a mean bought by ruining one data set shows.
+ *
+ * @param {{id: string, score: number, weight?: number}[]} entries  score: 0 to 1 (scoreTarget, or its mean over
+ *     the seeds of a simulated signal)
+ * @returns {{mean: number, worst: {id: string, score: number}|null, count: number}}  mean: NaN without entries of
+ *     positive weight; worst: among those entries; count: how many there are
+ */
+export function combineScores(entries) {
+    let sum = 0;
+    let weights = 0;
+    let worst = null;
+    let count = 0;
+    for (const { id, score, weight = 1 } of entries) {
+        if (!(weight > 0))
+            continue;
+        sum += weight * score;
+        weights += weight;
+        count++;
+        if (!worst || score > worst.score)
+            worst = { id, score };
+    }
+    return { mean: weights > 0 ? sum / weights : NaN, worst, count };
 }
 
 /** A target as JSON, one feature per line so that a file reads as a list and diffs by feature. */
 export function formatTarget(target) {
     const lines = ['{'];
-    for (const key of ['id', 'reviewed', 'note', 'view', 'draftedFrom'].filter(k => k in target))
+    for (const key of ['id', 'reviewed', 'weight', 'note', 'view', 'draftedFrom'].filter(k => k in target))
         lines.push(`    ${JSON.stringify(key)}: ${JSON.stringify(target[key])},`);
     lines.push('    "features": [');
     target.features.forEach((f, i) => {

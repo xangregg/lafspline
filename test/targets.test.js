@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
-    curveTurns, levelRuns, draftTarget, scoreTarget, validateTarget, formatTarget, readTarget, targetIndex, bowOf,
-    KINDS,
+    curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
+    targetIndex, prepareTargets, scoreSettings, bowOf, KINDS, VIOLATION_CAP,
     FLAT_TOL, TURN_RISE,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
@@ -59,7 +59,7 @@ test('each kind of feature is 0 when it holds and measures its violation when it
 
     // bends: 4 on the stretch against [1, 2] is 2 outside; one beyond the stretch is not counted
     const bends = scoreOf(features, step, [0.35, 0.4, 0.6, 0.65, 0.9]);
-    assert.equal(bends.total, 2);
+    assert.equal(bends.violations[5], 2);
     assert.equal(bends.items.length, 1);
 
     // a ramp of slope 1: the flat stretch spans 0.35 and the band is missed by up to 0.8; it is up and straight
@@ -74,9 +74,10 @@ test('each kind of feature is 0 when it holds and measures its violation when it
 
     // the wave falls 2 from its top: not-falling is off by that, less what makes a turn
     const falling = scoreOf([features[3]], wave);
-    assert.ok(Math.abs(falling.total - (2 - TURN_RISE)) < 1e-3);
+    assert.ok(Math.abs(falling.violations[0] - (2 - TURN_RISE)) < 1e-3);
     // down over the wave's rising first quarter: it turns back by the whole rise of 1 and does not move down
-    assert.ok(Math.abs(scoreOf([{ kind: 'down', from: 0, to: 0.25 }], wave).total - (1 - TURN_RISE + 1)) < TOL);
+    assert.ok(Math.abs(scoreOf([{ kind: 'down', from: 0, to: 0.25 }], wave).violations[0] - (1 - TURN_RISE + 1))
+        < TOL);
 
     // straight: the step's corner at 0.4 is 0.5 off the line from (0.3, 0) to (0.5, 1)
     const corner = scoreOf([{ kind: 'straight', from: 0.3, to: 0.5 }], step);
@@ -184,15 +185,93 @@ test('a bend count is left out, and said to be, for a fit that does not count be
 });
 
 test('a feature\'s weight multiplies its violation, and a weight of 0 leaves it out', () => {
-    // the wave falls over [0.3, 0.7]: up there is violated by 1 for not moving up, and by the fall it turns back
+    // the wave falls over [0.3, 0.7]: up there is violated by 1 for not moving up, and by the fall it turns back,
+    // which together count as VIOLATION_CAP
     const missing = { kind: 'up', from: 0.3, to: 0.7 };
     const one = scoreOf([missing], wave).total;
-    assert.ok(one > 1);
+    assert.ok(scoreOf([missing], wave).violations[0] > 1);
+    assert.equal(one, VIOLATION_CAP);
     assert.ok(Math.abs(scoreOf([{ ...missing, weight: 5 }], wave).total - 5 * one) < TOL);
     assert.ok(Math.abs(scoreOf([{ ...missing, weight: 0.25 }], wave).total - 0.25 * one) < TOL);
     assert.equal(scoreOf([{ ...missing, weight: 0 }], wave).total, 0);
     const mixed = scoreOf([{ ...missing, weight: 5 }, { kind: 'flat', from: 0, to: 0.25, weight: 0.5 }], wave);
     assert.ok(Math.abs(mixed.total - (5 * one + 0.5 * (1 - FLAT_TOL))) < TOL);
+});
+
+test('a target\'s score is the weighted share of it that the fit misses, each feature counting up to the cap', () => {
+    const lost = { kind: 'up', from: 0.3, to: 0.7 }; // the wave falls there: more than 1, counted as 1
+    const held = { kind: 'max', from: 0.2, to: 0.3 };
+    const part = { kind: 'flat', from: 0, to: 0.05 }; // the wave rises 0.31 there: 0.26 beyond what flat allows
+    const some = scoreOf([part], wave).violations[0];
+    assert.ok(some > 0.2 && some < 0.3);
+
+    // one of two equal features missed is half the target, whatever the size of the weights
+    assert.equal(scoreOf([lost, held], wave).score, 0.5);
+    assert.equal(scoreOf([{ ...lost, weight: 10 }, { ...held, weight: 10 }], wave).score, 0.5);
+    // the weights say how much each matters beside the others
+    assert.ok(Math.abs(scoreOf([{ ...lost, weight: 5 }, held, { ...part, weight: 2 }], wave).score
+        - (5 + 2 * some) / 8) < TOL);
+    // every feature missed is 1, none is 0; a target without features, or with weights of 0 only, scores 0
+    assert.equal(scoreOf([lost, { ...lost, from: 0.35 }], wave).score, 1);
+    assert.equal(scoreOf([held], wave).score, 0);
+    assert.equal(scoreOf([], wave).score, 0);
+    assert.equal(scoreOf([{ ...lost, weight: 0 }], wave).score, 0);
+    // the report says what was measured and what it was counted as
+    const [item] = scoreOf([{ ...lost, weight: 5 }], wave).items;
+    assert.match(item.statement, /\(2\.85 counted as 1, 1\.00 × weight 5\)/);
+    assert.equal(item.penalty, 5);
+    // a bend count not judged is left out of the weights too
+    const unjudged = scoreTarget({ id: 't', reviewed: true,
+        features: [lost, held, { kind: 'bends', from: 0, to: 1, count: [0, 0] }] }, region, { g: grid.map(wave) });
+    assert.equal(unjudged.weight, 2);
+    assert.equal(unjudged.score, 0.5);
+
+    // a fit that leaves the region misses the whole target; its features are still read
+    const left = scoreTarget({ id: 't', reviewed: true, features: [lost, held] }, region,
+        { g: grid.map(wave), leaves: true });
+    assert.equal(left.score, 1);
+    assert.equal(left.leaves, true);
+    assert.equal(left.total, 1);
+});
+
+test('scores of data sets combine by their mean, by the targets\' weights, with the worst beside it', () => {
+    const combined = combineScores([{ id: 'a', score: 0.1 }, { id: 'b', score: 0.7 }, { id: 'c', score: 0.1 }]);
+    assert.ok(Math.abs(combined.mean - 0.3) < TOL);
+    assert.deepEqual(combined.worst, { id: 'b', score: 0.7 });
+    assert.equal(combined.count, 3);
+    // a data set of weight 3 counts as three; one of weight 0 is left out, also as the worst
+    const weighted = combineScores([{ id: 'a', score: 0, weight: 3 }, { id: 'b', score: 0.4 },
+        { id: 'c', score: 1, weight: 0 }]);
+    assert.ok(Math.abs(weighted.mean - 0.1) < TOL);
+    assert.deepEqual(weighted.worst, { id: 'b', score: 0.4 });
+    assert.equal(weighted.count, 2);
+    const none = combineScores([]);
+    assert.ok(Number.isNaN(none.mean));
+    assert.equal(none.worst, null);
+});
+
+test('settings are scored over data sets: a signal by its mean over seeds, reviewed targets apart from drafts', () => {
+    const { sets, missing } = prepareTargets({ data: new Set(['ozone-annual', 'step']), seeds: [1, 2] });
+    assert.deepEqual(missing, []);
+    assert.deepEqual(sets.map(set => [set.id, set.runs.map(run => run.label)]),
+        [['ozone-annual', ['']], ['step', ['1', '2']]]);
+    const at = scoreSettings(sets, KNOB_DEFAULTS);
+    const [ozone, signal] = at.rows;
+    assert.equal(ozone.reviewed, readTarget('ozone-annual').reviewed);
+    assert.ok(ozone.score >= 0 && ozone.score <= 1);
+    // the signal's draft describes seed 1 at the defaults
+    assert.equal(signal.runs[0].score, 0);
+    assert.ok(Math.abs(signal.score - (signal.runs[0].score + signal.runs[1].score) / 2) < TOL);
+    const groups = at.rows.reduce((a, row) => a + (row.reviewed ? 0 : 1), 0);
+    assert.equal(at.drafts.count, groups);
+    assert.equal(at.reviewed.count, at.rows.length - groups);
+    // far less ambition: the signal's draft is missed in part, and no score leaves 0 to 1
+    const far = scoreSettings(sets, { ...KNOB_DEFAULTS, logRatio: -4 });
+    assert.ok(far.rows[1].score > signal.score);
+    assert.ok(far.rows.every(row => row.score >= 0 && row.score <= 1));
+    // reviewed only
+    const reviewed = prepareTargets({ data: new Set(['ozone-annual', 'step']), seeds: [1], reviewed: true });
+    assert.ok(reviewed.sets.every(set => set.target.reviewed));
 });
 
 test('a draft cuts the x range into stretches: level, rising or falling, and turns', () => {
@@ -248,6 +327,10 @@ test('a malformed target is refused', () => {
     assert.throws(bad({ kind: 'flat', from: 0.2, to: 0.4, area: [0.1, 0.8] }), /only max and min/);
     bad({ kind: 'max', from: 0.2, to: 0.4, area: [0.2, 0.8] })();
     assert.throws(() => validateTarget({ id: 'x', features: [] }, 0, 1), /reviewed/);
+    assert.throws(() => validateTarget({ id: 'x', reviewed: true, weight: -1, features: [] }, 0, 1), /weight/);
+    validateTarget({ id: 'x', reviewed: true, weight: 2, features: [] }, 0, 1);
+    assert.match(formatTarget({ id: 'x', reviewed: true, weight: 2, features: [] }),
+        /"reviewed": true,\n    "weight": 2,/);
     assert.throws(() => validateTarget({ id: 'x', reviewed: true }, 0, 1), /features/);
 });
 
@@ -262,7 +345,7 @@ test('the Nile\'s draft describes the fit at the defaults, scores 0 there and mo
     assert.equal(scoreTarget(target, nile, fit).total, 0);
     assert.deepEqual(JSON.parse(formatTarget(target)), target);
     // far less ambition follows the center: more bends and no level stretches
-    assert.ok(scoreTarget(target, nile, fitAt(nile, { ...KNOB_DEFAULTS, logRatio: -4 })).total > 1);
+    assert.ok(scoreTarget(target, nile, fitAt(nile, { ...KNOB_DEFAULTS, logRatio: -4 })).score > 0.3);
 });
 
 test('every file in targets/ is a well-formed target of a data set', () => {

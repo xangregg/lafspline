@@ -9,16 +9,21 @@
 // never overwrites a reviewed target.
 //
 // Usage: node tools/targets.mjs draft [--data nile-flow,step] [--force]
-//        node tools/targets.mjs score [--data nile-flow,step] [--reviewed]
+//        node tools/targets.mjs score [--data nile-flow,step] [--reviewed] [--seeds 1,2,3] [--set logRatio=-2.3]
 //   draft: write targets/<id>.json for data sets without one (--force: also replace targets not yet reviewed),
 //       and targets/index.json, the list of ids the app reads;
-//   score: the fit at the app's defaults against each target (--reviewed: reviewed targets only).
+//   score: the fit at the app's defaults against each target, each data set 0 to 1 (scoreTarget), and the mean
+//       and the worst over the reviewed targets, which is what a search over the settings minimizes: the drafts
+//       describe the fit at the defaults, so they would hold any search there, and are shown apart.
+//       --reviewed: reviewed targets only; --seeds: seeds of the simulated signals, a signal's score being its
+//       mean over them; --set: settings to score in place of the defaults (KNOB_DEFAULTS' names), with the
+//       defaults' scores beside them.
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
 import { loadDataSets, defaultRegion, fitAt, signature, KNOB_DEFAULTS } from './screen-knobs.mjs';
 import {
-    curveTurns, levelRuns, valueAt, median, scoreTarget, formatTarget, TURN_RISE, CHANGE_RISE,
+    curveTurns, levelRuns, valueAt, median, scoreTarget, combineScores, formatTarget, TURN_RISE, CHANGE_RISE,
 } from '../src/core/targets.js';
 
 export * from '../src/core/targets.js';
@@ -33,6 +38,8 @@ const BENDS_WEIGHT = 0.25; // drafted weight of the bend count: tidiness, well b
 const TARGET_DIR = new URL('../targets/', import.meta.url);
 const TARGET_INDEX = 'index.json'; // in TARGET_DIR; also written by tools/serve.py when the app saves a target
 const APP_URL = 'http://localhost:8002/';
+const SEED_MARK = '#'; // loadDataSets names a signal at one of several seeds step#2
+const SCORE_DIGITS = 3; // decimals of a score, which is 0 to 1
 
 /**
  * A draft target from a fit: what that fit shows, loosened a little so a nearby fit shows it too. It is a
@@ -128,9 +135,11 @@ export function targetIndex() {
 }
 
 function parseArgs(argv) {
-    const opts = { command: argv[0], data: null, seeds: [1], force: false, reviewed: false };
-    if (opts.command !== 'draft' && opts.command !== 'score')
-        throw new Error('usage: node tools/targets.mjs draft|score [--data ids] [--force] [--reviewed]');
+    const opts = { command: argv[0], data: null, seeds: [1], force: false, reviewed: false, set: null };
+    if (opts.command !== 'draft' && opts.command !== 'score') {
+        throw new Error('usage: node tools/targets.mjs draft|score [--data ids] [--force] [--reviewed] '
+            + '[--seeds 1,2,3] [--set knob=value,...]');
+    }
     for (let i = 1; i < argv.length; i++) {
         if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
@@ -138,10 +147,26 @@ function parseArgs(argv) {
             opts.force = true;
         else if (argv[i] === '--reviewed')
             opts.reviewed = true;
+        else if (argv[i] === '--seeds')
+            opts.seeds = argv[++i].split(',').map(Number);
+        else if (argv[i] === '--set')
+            opts.set = parseSettings(argv[++i]);
         else
             throw new Error(`unknown argument ${argv[i]}`);
     }
     return opts;
+}
+
+/** logRatio=-2.3,flat=0.2 as an object, each name one of KNOB_DEFAULTS'. */
+function parseSettings(text) {
+    const settings = {};
+    for (const part of text.split(',')) {
+        const [name, value] = part.split('=');
+        if (!(name in KNOB_DEFAULTS) || value === undefined || !Number.isFinite(Number(value)))
+            throw new Error(`--set ${part}: name=number, the name one of ${Object.keys(KNOB_DEFAULTS).join(', ')}`);
+        settings[name] = Number(value);
+    }
+    return settings;
 }
 
 /** A target's features on one line, for reading the drafts without opening the files. */
@@ -153,7 +178,7 @@ function summarize(target) {
 function draft(opts) {
     mkdirSync(TARGET_DIR, { recursive: true });
     const kept = [];
-    for (const { id, x, y } of loadDataSets(opts)) {
+    for (const { id, x, y } of loadDataSets({ ...opts, seeds: [1] })) {
         const existing = readTarget(id);
         if (existing && (existing.reviewed || !opts.force)) {
             kept.push(`${id}${existing.reviewed ? ' (reviewed)' : ''}`);
@@ -174,31 +199,111 @@ function draft(opts) {
         console.log(`\nkept as they are: ${kept.join(', ')}`);
 }
 
-function score(opts) {
-    let total = 0;
-    let scored = 0;
-    const missing = [];
-    for (const { id, x, y } of loadDataSets(opts)) {
-        const target = readTarget(id);
-        if (!target) {
-            missing.push(id);
+/**
+ * The data sets that have a target, each with its region at the app's defaults: the part of scoring that does not
+ * depend on the settings, done once so that many settings can be scored (scoreSettings). A simulated signal has
+ * one region per seed, all judged by the signal's one target.
+ *
+ * @param {{data: Set<string>|null, seeds: number[], reviewed?: boolean}} opts  reviewed: reviewed targets only
+ * @returns {{sets: {id: string, target: object, runs: {label: string, region: object}[]}[], missing: string[]}}
+ *     runs: one per seed of a signal (label: the seed, '' with one seed or for an example); missing: data sets
+ *     without a target
+ */
+export function prepareTargets(opts) {
+    const byId = new Map();
+    const missing = new Set();
+    for (const { id: name, x, y } of loadDataSets(opts)) {
+        const [id, seed = ''] = name.split(SEED_MARK);
+        if (missing.has(id))
             continue;
+        if (!byId.has(id)) {
+            const target = readTarget(id);
+            if (!target) {
+                missing.add(id);
+                continue;
+            }
+            byId.set(id, { id, target, runs: [] });
         }
-        if (opts.reviewed && !target.reviewed)
+        const set = byId.get(id);
+        if (opts.reviewed && !set.target.reviewed)
             continue;
-        const region = defaultRegion(x, y);
-        const fit = fitAt(region, KNOB_DEFAULTS);
-        const result = scoreTarget(target, region, fit);
-        total += result.total;
-        scored++;
-        console.log(`${id.padEnd(32)}${(target.reviewed ? 'reviewed' : 'draft').padEnd(10)}`
-            + `${signature(fit).padEnd(10)}${result.total.toFixed(2).padStart(6)}`
-            + `${fit.leaves ? '  leaves the region' : ''}`);
-        for (const item of result.items)
-            console.log(`    ${item.penalty.toFixed(2).padStart(6)}  ${item.statement}`);
+        set.runs.push({ label: seed, region: defaultRegion(x, y) });
     }
-    console.log(`\n${scored} targets at the app's defaults: total ${total.toFixed(2)}`
-        + (scored ? `, mean ${(total / scored).toFixed(2)}` : ''));
+    return { sets: [...byId.values()].filter(set => set.runs.length > 0), missing: [...missing] };
+}
+
+/**
+ * The scores of one choice of settings on prepared data sets. A data set's score is its target's (scoreTarget: 0
+ * to 1, 1 for a fit that leaves the region), the mean over its seeds for a signal; a fit that fails scores 1.
+ * The reviewed targets are combined into the number a search minimizes (combineScores); the drafts, which describe
+ * the fit at the defaults, are combined apart.
+ *
+ * @param {ReturnType<typeof prepareTargets>['sets']} sets
+ * @param {typeof KNOB_DEFAULTS} knobs
+ * @returns {{rows: {id: string, reviewed: boolean, weight: number, score: number,
+ *     runs: {label: string, score: number, signature: string, items: {statement: string, penalty: number}[]}[]}[],
+ *     reviewed: ReturnType<typeof combineScores>, drafts: ReturnType<typeof combineScores>}}
+ */
+export function scoreSettings(sets, knobs) {
+    const rows = sets.map(({ id, target, runs }) => {
+        const scored = runs.map(({ label, region }) => {
+            try {
+                const fit = fitAt(region, knobs);
+                const result = scoreTarget(target, region, fit);
+                return { label, score: result.score, signature: signature(fit), items: result.items };
+            }
+            catch (err) {
+                return { label, score: 1, signature: 'failed',
+                    items: [{ statement: `the fit failed: ${err.message ?? err}`, penalty: NaN }] };
+            }
+        });
+        return { id, reviewed: target.reviewed, weight: target.weight ?? 1,
+            score: scored.reduce((a, run) => a + run.score, 0) / scored.length, runs: scored };
+    });
+    return { rows, reviewed: combineScores(rows.filter(row => row.reviewed)),
+        drafts: combineScores(rows.filter(row => !row.reviewed)) };
+}
+
+function score(opts) {
+    const { sets, missing } = prepareTargets(opts);
+    const knobs = { ...KNOB_DEFAULTS, ...opts.set };
+    const at = scoreSettings(sets, knobs);
+    // with --set, the defaults' scores beside the settings', so a data set made worse shows
+    const base = opts.set ? scoreSettings(sets, KNOB_DEFAULTS) : null;
+    const fmt = v => v.toFixed(SCORE_DIGITS);
+    const change = v => (Math.abs(v) < 0.5 * 10 ** -SCORE_DIGITS ? fmt(0) : (v > 0 ? '+' : '') + fmt(v));
+    if (opts.set)
+        console.log(`settings: ${Object.entries(opts.set).map(([k, v]) => `${k} = ${v}`).join(', ')}\n`);
+    console.log(`${'data set'.padEnd(32)}${'target'.padEnd(10)}${'fit'.padEnd(10)}${'score'.padStart(7)}`
+        + (base ? `${'defaults'.padStart(10)}${'change'.padStart(9)}` : ''));
+    at.rows.forEach((row, k) => {
+        const signatures = [...new Set(row.runs.map(run => run.signature))].join(' ');
+        const before = base ? base.rows[k].score : NaN;
+        console.log(`${row.id.padEnd(32)}${(row.reviewed ? 'reviewed' : 'draft').padEnd(10)}`
+            + `${signatures.padEnd(10)} ${fmt(row.score).padStart(6)}`
+            + (base ? `${fmt(before).padStart(10)}${change(row.score - before).padStart(9)}` : '')
+            + (row.weight === 1 ? '' : `  weight ${row.weight}`)
+            + (row.runs.length > 1 ? `  seeds ${row.runs.map(run => `${run.label}: ${fmt(run.score)}`).join(', ')}`
+                : ''));
+        for (const run of row.runs) {
+            for (const item of run.items) {
+                console.log(`    ${Number.isFinite(item.penalty) ? item.penalty.toFixed(2).padStart(6) : '      '}  `
+                    + `${run.label ? `seed ${run.label}: ` : ''}${item.statement}`);
+            }
+        }
+    });
+    const line = (name, combined, before) => {
+        if (combined.count === 0)
+            return `${name}: none`;
+        return `${name} (${combined.count}): mean ${fmt(combined.mean)}`
+            + (before ? ` (defaults ${fmt(before.mean)})` : '')
+            + `, worst ${fmt(combined.worst.score)} ${combined.worst.id}`
+            + (before ? ` (defaults ${fmt(before.worst.score)} ${before.worst.id})` : '');
+    };
+    console.log(`\nScores are 0 (every feature shown) to 1 (all missed, or the fit leaves the region).`);
+    console.log(line('reviewed targets, what a search minimizes', at.reviewed, base?.reviewed));
+    if (!opts.reviewed)
+        console.log(line('drafts, which describe the fit at the defaults', at.drafts, base?.drafts));
     if (missing.length)
         console.log(`no target: ${missing.join(', ')}`);
 }

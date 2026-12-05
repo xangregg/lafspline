@@ -1494,7 +1494,8 @@ async function startup() {
         if (reason)
             return { id, source, region: null, fit: null, reason };
         const { fit } = view.phase2;
-        return { id, source, region, fit: { g: fit.g, bendAt: fit.bends?.map(b => b.x) }, reason };
+        return { id, source, region, fit: { g: fit.g, bendAt: fit.bends?.map(b => b.x),
+            leaves: fit.maxRatio > 1 + LEAVE_TOL }, reason };
     }
 
     /** The chart model and Aₙ boxes for a computed view, with the display settings' hidden layers. */
