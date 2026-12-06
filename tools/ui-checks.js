@@ -109,8 +109,11 @@
     const panel = document.getElementById('targets-panel');
     const button = text => [...panel.querySelectorAll('button')].find(b => b.textContent.startsWith(text));
     const scoredText = /^Target score \d/.test(panel.innerText);
-    if (!scoredText || !button('Edit target')) {
-        console.error(`targets: score shown ${scoredText}, Edit button ${Boolean(button('Edit target'))}`);
+    // the bending share is shown with the two bendings it is the ratio of
+    const bendingText = /Bending kept \d+\.\d+ of the phase-1 fit's: the fit bends \d/.test(panel.innerText);
+    if (!scoredText || !bendingText || !button('Edit target')) {
+        console.error(`targets: score shown ${scoredText}, bending shown ${bendingText}, Edit button `
+            + `${Boolean(button('Edit target'))}`);
         results.push({ key: 'targets', ok: false });
     }
     else {

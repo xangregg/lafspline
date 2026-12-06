@@ -6,7 +6,8 @@
 // defaults. A design fills the space instead: a covering array, a space-filling design or a random sample, made
 // elsewhere and read here as a CSV file with a column per knob. Nothing is minimized: every setting is scored as
 // the search would score it (tools/targets.mjs scoreSettings) and written out, a row per setting, data set and
-// seed, to explore in a statistics package.
+// seed, to explore in a statistics package. Each run's bending share is written too (how much of the phase-1
+// fit's bending the fit keeps), and each setting's mean of it, so that any weight on it can be tried in the table.
 //
 // A setting takes seconds (every data set and seed is fitted), so they are scored on worker threads
 // (explore-worker.mjs), handed out one at a time. The data sets are prepared once and copied to the workers. Each
@@ -15,13 +16,16 @@
 // pass for one run).
 //
 // Usage: node tools/explore-settings.mjs --design <file.csv> --out <folder> [--levels] [--jobs 4]
-//        [--add bendLength=0.02,extremumCost=1.5]... [--data ozone-annual,step] [--seeds 1,2,3] [--no-local]
+//        [--add bendLength=0.02,extremumCost=1.5]... [--bending-weight 0.05] [--data ozone-annual,step]
+//        [--seeds 1,2,3] [--no-local]
 //   --design: a CSV file with a header line, a column per knob (those left out stay at their defaults) and, if
 //   wanted, a column `setting` numbering the rows (else they are numbered from 1);
 //   --levels: the design gives each knob's level, 1 for the first value of its grid (screen-knobs.mjs
 //   KNOB_VALUES), not the value itself; every level of every knob in the design must occur, so that a design
 //   made for other grids is refused;
 //   --add: one more setting, as --set of the scoring writes it; may be repeated. The defaults are always added;
+//   --bending-weight: the report lists the settings lowest by the mean score + this weight × the mean bending
+//   share, as a search given it would rank them (default 0: by the score); the tables are the same either way;
 //   --jobs: worker threads; --out: the folder for settings.jsonl and settings.csv (under localdata/ when local
 //   data sets are scored: git ignores it); --data, --seeds, --no-local: as for the scores.
 
@@ -30,7 +34,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { KNOB_DEFAULTS, KNOB_VALUES } from './screen-knobs.mjs';
-import { prepareTargets, parseSettings, formatSettings, LOCAL_PREFIX } from './targets.mjs';
+import { prepareTargets, parseSettings, formatSettings, parseBendingWeight, LOCAL_PREFIX } from './targets.mjs';
 import { RUN_COLUMNS, runCells, writeTables } from './search-settings.mjs';
 import { SCORING } from '../src/core/targets.js';
 
@@ -118,15 +122,18 @@ function levelsOf(knobs) {
  * no sentences (readings, statements), every number.
  *
  * @param {ReturnType<typeof import('./targets.mjs').scoreSettings>} scores
- * @returns {{mean: number, worst: {id: string, score: number}|null, rows: {id: string, score: number,
- *     runs: {label: string, score: number, leaves: boolean, shape: object|null, fit: object|null,
- *     violations: number[], penalties: number[]}[]}[]}}  mean, worst: of the reviewed data sets
+ * @returns {{mean: number, bending: number, worst: {id: string, score: number}|null, rows: {id: string,
+ *     score: number, bending: number, runs: {label: string, score: number, leaves: boolean,
+ *     bending: object|null, shape: object|null, fit: object|null, violations: number[],
+ *     penalties: number[]}[]}[]}}  mean, worst: of the reviewed data sets' scores; bending: the mean of their
+ *     bending shares
  */
 export function compactScores(scores) {
-    return { mean: scores.reviewed.mean, worst: scores.reviewed.worst,
-        rows: scores.rows.map(row => ({ id: row.id, score: row.score,
-            runs: row.runs.map(run => ({ label: run.label, score: run.score, leaves: run.leaves, shape: run.shape,
-                fit: run.fit, violations: run.violations, penalties: run.penalties })) })) };
+    return { mean: scores.reviewed.mean, bending: scores.bending.reviewed, worst: scores.reviewed.worst,
+        rows: scores.rows.map(row => ({ id: row.id, score: row.score, bending: row.bending,
+            runs: row.runs.map(run => ({ label: run.label, score: run.score, leaves: run.leaves,
+                bending: run.bending, shape: run.shape, fit: run.fit, violations: run.violations,
+                penalties: run.penalties })) })) };
 }
 
 /**
@@ -195,8 +202,10 @@ export function runDesign(sets, settings, opts = {}) {
  * A scored design as a table, one row per setting, data set and seed, like the search's settings table (its
  * columns of the same name mean the same): the setting's number in the design, where it came from (source:
  * design, defaults or added), setting_score (the mean over the reviewed data sets, a signal's score its mean over
- * the seeds, each data set by its target's weight: the same on every row of a setting), a column per knob with
- * its value and one with its level on the knob's grid (empty off the grid), and the run (runCells).
+ * the seeds, each data set by its target's weight: the same on every row of a setting), setting_bending (the
+ * mean of their bending shares, combined the same way: a search with a bending weight minimizes setting_score +
+ * weight × setting_bending), a column per knob with its value and one with its level on the knob's grid (empty
+ * off the grid), and the run (runCells).
  *
  * @param {ReturnType<typeof readDesign>['settings']} settings
  * @param {Awaited<ReturnType<typeof runDesign>>} results
@@ -206,15 +215,16 @@ export function designTable(settings, results) {
     const names = Object.keys(KNOB_DEFAULTS);
     const rows = settings.flatMap((setting, k) => {
         const cells = { setting: setting.setting, source: setting.source,
-            setting_score: Number.isFinite(results[k].mean) ? results[k].mean : '' };
+            setting_score: Number.isFinite(results[k].mean) ? results[k].mean : '',
+            setting_bending: Number.isFinite(results[k].bending) ? results[k].bending : '' };
         for (const name of names) {
             cells[name] = Number.isFinite(setting.knobs[name]) ? setting.knobs[name] : '';
             cells[`${name}_level`] = setting.levels[name];
         }
         return results[k].rows.flatMap(row => row.runs.map(run => ({ ...cells, ...runCells(row.id, run) })));
     });
-    return { columns: ['setting', 'source', 'setting_score', ...names, ...names.map(name => `${name}_level`),
-        ...RUN_COLUMNS], rows };
+    return { columns: ['setting', 'source', 'setting_score', 'setting_bending', ...names,
+        ...names.map(name => `${name}_level`), ...RUN_COLUMNS], rows };
 }
 
 /**
@@ -264,7 +274,7 @@ export function readLog(file, print) {
 
 function parseArgs(argv) {
     const opts = { design: null, out: null, levels: false, jobs: DEFAULT_JOBS, add: [], data: null, seeds: [1],
-        localData: true };
+        localData: true, bendingWeight: 0 };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--design')
             opts.design = argv[++i];
@@ -276,6 +286,8 @@ function parseArgs(argv) {
             opts.jobs = Number(argv[++i]);
         else if (argv[i] === '--add')
             opts.add.push(parseSettings(argv[++i]));
+        else if (argv[i] === '--bending-weight')
+            opts.bendingWeight = parseBendingWeight(argv[++i]);
         else if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
         else if (argv[i] === '--seeds')
@@ -369,13 +381,21 @@ async function main() {
         + `${count(row => row.leaves === 1)} leave the region, ${count(row => row.settled === 0)} did not settle, `
         + `${count(row => row.clamped === 1)} clamped (the ambition asked for was above the top of its range, so `
         + 'the fit does not depend on logRatio and epsilon there).');
+    // ranked as a search would rank them: by the score, with the weighted bending share on top when asked
+    const weight = opts.bendingWeight;
+    const ranked = result => (weight > 0 ? result.mean + weight * result.bending : result.mean);
     const order = settings.map((setting, k) => ({ setting, result: results[k] }))
-        .sort((a, b) => a.result.mean - b.result.mean);
+        .sort((a, b) => ranked(a.result) - ranked(b.result));
     const at = order.find(entry => entry.setting.source === 'defaults');
-    console.log(`\n## Scores\nThe defaults score ${fmt(at.result.mean)}; ${order.filter(entry => entry.result.mean
-        < at.result.mean).length} of the other ${settings.length - 1} settings score lower. The lowest:`);
+    console.log(`\n## Scores\nThe defaults score ${fmt(at.result.mean)} and keep ${fmt(at.result.bending)} of the `
+        + 'phase-1 fit\'s bending (the mean bending share, which is not part of a score)'
+        + (weight > 0 ? `: ${fmt(ranked(at.result))} with the bending at weight ${weight}, which the settings are `
+            + 'ranked by here' : '')
+        + `; ${order.filter(entry => ranked(entry.result) < ranked(at.result)).length} of the other `
+        + `${settings.length - 1} settings are lower. The lowest (score, bending share${weight > 0 ? ', both' : ''}):`);
     for (const { setting, result } of order.slice(0, BEST_SHOWN)) {
-        console.log(`${fmt(result.mean)}  setting ${setting.setting} (${setting.source}): `
+        console.log(`${fmt(result.mean)}  ${fmt(result.bending)}${weight > 0 ? `  ${fmt(ranked(result))}` : ''}  `
+            + `setting ${setting.setting} (${setting.source}): `
             + `${formatSettings(setting.knobs) || 'the defaults'}; worst ${result.worst?.id} `
             + `${fmt(result.worst?.score)}`);
     }

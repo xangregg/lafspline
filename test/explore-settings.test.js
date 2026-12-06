@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import {
     readDesign, runDesign, designTable, compactScores, fingerprint, readLog,
 } from '../tools/explore-settings.mjs';
-import { RUN_COLUMNS } from '../tools/search-settings.mjs';
+import { RUN_COLUMNS, runCells, csvText } from '../tools/search-settings.mjs';
 import { prepareTargets, scoreSettings } from '../tools/targets.mjs';
 import { KNOB_DEFAULTS, KNOB_VALUES } from '../tools/screen-knobs.mjs';
 
@@ -85,7 +85,8 @@ test('settings scored on worker threads score as they do in place, whatever the 
     const table = designTable(settings, one);
     const runs = sets.reduce((a, set) => a + set.runs.length, 0);
     assert.equal(table.rows.length, settings.length * runs);
-    for (const name of ['setting', 'source', 'setting_score', 'bendLength', 'bendLength_level', ...RUN_COLUMNS])
+    for (const name of ['setting', 'source', 'setting_score', 'setting_bending', 'bendLength', 'bendLength_level',
+        'bending_share', ...RUN_COLUMNS])
         assert.ok(table.columns.includes(name), name);
     settings.forEach((s, k) => {
         const rows = table.rows.filter(row => row.setting === s.setting);
@@ -94,7 +95,16 @@ test('settings scored on worker threads score as they do in place, whatever the 
             && row.bendLength === s.knobs.bendLength && row.extremumCost === s.knobs.extremumCost));
         assert.deepEqual(rows.map(row => row.score), inPlace[k].rows.flatMap(row => row.runs.map(run => run.score)));
         assert.ok(rows.every(row => row.failed === 0 && row.settled !== undefined && row.ed > 0));
+        // the bending shares: each run's, and their mean over the data sets on every row of the setting
+        assert.ok(rows.every(row => row.setting_bending === inPlace[k].bending && row.bending_share > 0));
+        assert.deepEqual(rows.map(row => row.bending_share),
+            inPlace[k].rows.flatMap(row => row.runs.map(run => run.bending.share)));
     });
+    // a fit that failed has no bending: its cells are empty, not 0
+    const failed = runCells('step', { label: '1', score: 1, leaves: false, bending: null, shape: null, fit: null,
+        penalties: [NaN] });
+    assert.deepEqual([failed.failed, failed.bending_share, failed.bending_fit], [1, undefined, undefined]);
+    assert.equal(csvText(['failed', 'bending_share'], [failed]), 'failed,bending_share\n1,\n');
     assert.deepEqual([...new Set(table.rows.map(row => row.data_set))].sort(), ['nile-flow', 'step']);
 });
 

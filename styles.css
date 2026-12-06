@@ -1226,6 +1226,15 @@ body.gallery #targets-panel {
     display: none;
 }
 
+.target-bending {
+    margin: 0.3rem 0 0;
+    color: var(--ink-2);
+}
+
+.target-bending:empty {
+    display: none;
+}
+
 /* the rows are wider than a narrow chart column: they scroll here, not the page */
 .target-editor {
     overflow-x: auto;

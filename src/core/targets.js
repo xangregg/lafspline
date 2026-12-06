@@ -28,6 +28,11 @@
 // mean, with the worst beside it (combineScores). All but bends judge the curve itself, on the region's grid,
 // never the settings or the fitter's bookkeeping.
 //
+// Beside what a target says, two things are asked of every fit. It stays inside the region, or it scores 1. And
+// it is no more ambitious than it needs to be, which no feature says: the share of the phase-1 fit's bending it
+// keeps (bendingShare) is read for every fit and reported beside the score, not as part of it, so that the score
+// stays the share of the target missed. A search may add it with a weight (tools/targets.mjs weighedScore).
+//
 // The files (targets/<id>.json), their drafting and the command line are in tools/targets.mjs; the app shows a
 // target's score and edits it (src/ui/targets.js).
 
@@ -50,10 +55,13 @@ export const FLAT_RISE = 0.05;
 // should not outweigh the rest.
 export const VIOLATION_CAP = 1;
 
-// The scoring's version: raised whenever a kind's violation is measured otherwise, so that scores kept from
-// before (the log of a design's finished settings) are not taken for today's. 2: a band's is its average distance
-// outside, not its largest.
-export const SCORING = 2;
+// The scoring's version: raised whenever a kind's violation is measured otherwise, or what is kept of a run
+// changes, so that scores kept from before (the log of a design's finished settings) are not taken for today's.
+// 2: a band's is its average distance outside, not its largest. 3: a run has its bending share.
+export const SCORING = 3;
+// A phase-1 fit that bends less than this (half-widths) counts as bending this much in a bending share: below
+// it the share would be the ratio of two bendings that the data cannot tell from none
+export const BENDING_FLOOR = 1;
 
 export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'bending', 'sharpest', 'up', 'down', 'not-falling',
     'not-rising', 'max', 'min', 'band', 'bends']);
@@ -349,6 +357,33 @@ export function bendingOf(grid, g, from, to, s) {
         before = slope;
     }
     return total * (to - from) / BOW_PARABOLA / s;
+}
+
+/**
+ * How much of the phase-1 fit's bending a fit keeps: its bending over the whole x range (bendingOf) as a share
+ * of the phase-1 fit's. It is the implicit target beside staying inside the region: of two fits that show a
+ * target's features alike, the one that bends less is the less ambitious. The bending alone would not compare
+ * between data sets (at the app's defaults it runs from none to some 290 half-widths, as the data ask), so it is
+ * set against the curve that follows the data without restraint: 0 is a straight line, 1 a fit that bends as
+ * much as phase 1 found, and a fit with sharper corners than the phase-1 fit can pass 1.
+ *
+ * The phase-1 fit is the P-spline a bootstrap band is built around (params.fit, what the chart draws as the
+ * phase-1 fit), else the band's center. One that bends less than BENDING_FLOOR counts as bending that much.
+ * O(G²) on a grid of G points: every slope is read by a scan of the grid (valueAt).
+ *
+ * @param {{grid: Float64Array, half: Float64Array, center: Float64Array, params?: {fit?: Float64Array}}} region
+ * @param {Float64Array} g  the fit on the region's grid
+ * @returns {{share: number, fit: number, reference: number}}  share: 0 or more; fit, reference: the bending of
+ *     the fit and of the phase-1 fit, median half-widths of the region
+ */
+export function bendingShare(region, g) {
+    const { grid } = region;
+    const s = median(region.half);
+    const from = grid[0];
+    const to = grid[grid.length - 1];
+    const fit = bendingOf(grid, g, from, to, s);
+    const reference = bendingOf(grid, region.params?.fit ?? region.center, from, to, s);
+    return { share: fit / Math.max(reference, BENDING_FLOOR), fit, reference };
 }
 
 /**

@@ -5,6 +5,10 @@
 // score 0 there, and would hold any search where it starts. They are scored once at the result, beside the
 // defaults, to show what the result does to the data sets nobody has judged yet.
 //
+// With --bending-weight w the reviewed targets' mean bending share, times w, is added to what is minimized
+// (targets.mjs weighedScore): the share of the phase-1 fit's bending a fit keeps, the implicit target that a fit
+// be no more ambitious than it needs to be. The share is in the tables whatever the weight.
+//
 // The search is a coordinate search on the screen's grids (screen-knobs.mjs KNOB_VALUES), from the defaults: each
 // round scores every other value of every knob with the rest held, and takes the one move that lowers the score
 // most; it stops when no move lowers it. That is simple and repeatable, and it fits the objective, which is flat
@@ -15,11 +19,12 @@
 // The regions are the app's defaults throughout (defaultRegion): the search moves the fit's settings only.
 //
 // Usage: node tools/search-settings.mjs [--data ozone-annual,step] [--seeds 1,2,3] [--knobs logRatio,flat]
-//        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--no-local] [--csv folder]
+//        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--bending-weight 0.05] [--no-local] [--csv folder]
 //   --data: the data sets (default: all with a target, those in localdata/ included as local:<id>; --no-local
 //   leaves them out); --seeds: seeds of the simulated signals;
 //   --knobs: the knobs moved (default: all of KNOB_VALUES); --set: where to start, in place of the defaults;
-//   --rounds: moves at most; --gain: what a move must lower the score by (SEARCH_GAIN).
+//   --rounds: moves at most; --gain: what a move must lower the score by (SEARCH_GAIN);
+//   --bending-weight: the weight of the bending share in what is minimized (default 0: the score alone).
 //   --csv: also write the result as tables (searchTables), one CSV file each, into this folder: the report's
 //   numbers at full precision, every feature at the defaults and at the result, violated or not, and every
 //   setting the search scored with each data set's score there.
@@ -28,7 +33,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
 import { KNOB_DEFAULTS, KNOB_VALUES } from './screen-knobs.mjs';
 import {
-    prepareTargets, scoreSettings, printScores, parseSettings, formatSettings, LOCAL_PREFIX,
+    prepareTargets, scoreSettings, printScores, parseSettings, formatSettings, weighedScore, parseBendingWeight,
+    LOCAL_PREFIX,
 } from './targets.mjs';
 
 // A move must lower the score by more than this (scores are 0 to 1): the last digit the report shows. Smaller
@@ -125,17 +131,21 @@ export function searchGrid(objective, start, grids, opts = {}) {
     return { knobs: current, score: best, startScore, moves, converged, evaluations: cache.size, profile, edges };
 }
 
-// What the tables with a row per setting, data set and seed say of a run: its score, its fit's counts and how the
-// fit went (scoreSettings: a fit that failed has neither counts nor diagnostics, and those cells are empty)
-export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'score', 'bends', 'extremes', 'inflections',
-    'steps', 'violated', 'leaves', 'failed', 'clamped', 'settled', 'max_ratio', 'ed', 'flat_share', 'ms']);
+// What the tables with a row per setting, data set and seed say of a run: its score, how much of the phase-1 fit's
+// bending its fit keeps, its fit's counts and how the fit went (scoreSettings: a fit that failed has no bending,
+// counts or diagnostics, and those cells are empty)
+export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'score', 'bending_share', 'bending_fit',
+    'bending_phase1', 'bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves', 'failed', 'clamped',
+    'settled', 'max_ratio', 'ed', 'flat_share', 'ms']);
 
 /**
  * A run's cells for RUN_COLUMNS.
  *
  * @param {string} id  the data set
  * @param {ReturnType<typeof scoreSettings>['rows'][0]['runs'][0]} run
- * @returns {object}  clamped: 1 when the ambition asked for was above the top of its range, so that the fit is
+ * @returns {object}  bending_share: the fit's bending over the whole x range as a share of the phase-1 fit's
+ *     (bendingShare), which is not part of the score; bending_fit, bending_phase1: the two bendings, median
+ *     half-widths; clamped: 1 when the ambition asked for was above the top of its range, so that the fit is
  *     the one at the top, whatever logRatio and epsilon were; settled: 0 when the fitter's search stopped
  *     before its support stopped changing; max_ratio: the fit's largest distance from the region's center, in
  *     half-widths there; ed: effective dimension; flat_share: share of the x range the fit is level on; ms: the
@@ -144,7 +154,8 @@ export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'score', '
 export function runCells(id, run) {
     const flag = v => (v === undefined ? undefined : (v ? 1 : 0));
     return { data_set: id, kind: id.startsWith(LOCAL_PREFIX) ? 'local' : (SIGNALS[id] ? 'signal' : 'example'),
-        seed: run.label, score: run.score, bends: run.shape?.bends, extremes: run.shape?.extremes,
+        seed: run.label, score: run.score, bending_share: run.bending?.share, bending_fit: run.bending?.fit,
+        bending_phase1: run.bending?.reference, bends: run.shape?.bends, extremes: run.shape?.extremes,
         inflections: run.shape?.inflections, steps: run.shape?.steps,
         violated: run.penalties.filter(p => p > 0).length, leaves: run.leaves ? 1 : 0, failed: run.shape ? 0 : 1,
         clamped: flag(run.fit?.clamped), settled: flag(run.fit?.settled), max_ratio: run.fit?.maxRatio,
@@ -155,7 +166,9 @@ export function runCells(id, run) {
  * Every setting a search scored, as a table with one row per setting, data set and seed: the setting's number in
  * the order scored (1: the start), a column per knob with its value there, the score of that data set and seed
  * and the counts of its fit, with how the fit went (runCells). So how a data set answers to a knob can be read,
- * which the search's own numbers (the mean over the data sets) do not show.
+ * which the search's own numbers (the mean over the data sets) do not show. setting_score and setting_bending
+ * are the setting's means over the reviewed data sets, the same on each of its rows: a search minimizes
+ * setting_score + its bending weight × setting_bending.
  *
  * A search scores the start, then every other value of every knob around it, and the same around each setting
  * it moves to. differs_from_start and differs_from_result name the knobs a setting has otherwise than there
@@ -178,7 +191,8 @@ export function settingsTable(scored, result) {
         const from = differs(knobs, start);
         const to = differs(knobs, result);
         const setting = { setting: k + 1, setting_score: Number.isFinite(scores.reviewed.mean)
-            ? scores.reviewed.mean : '', is_start: from === '' ? 1 : 0, is_result: to === '' ? 1 : 0,
+            ? scores.reviewed.mean : '', setting_bending: Number.isFinite(scores.bending.reviewed)
+            ? scores.bending.reviewed : '', is_start: from === '' ? 1 : 0, is_result: to === '' ? 1 : 0,
             differs_from_start: from, differs_from_result: to };
         for (const knob of names)
             setting[knob] = Number.isFinite(knobs[knob]) ? knobs[knob] : '';
@@ -186,7 +200,7 @@ export function settingsTable(scored, result) {
             setting[`${knob}_label`] = String(knobs[knob]);
         return scores.rows.flatMap(row => row.runs.map(run => ({ ...setting, ...runCells(row.id, run) })));
     });
-    return { columns: ['setting', 'setting_score', 'is_start', 'is_result', 'differs_from_start',
+    return { columns: ['setting', 'setting_score', 'setting_bending', 'is_start', 'is_result', 'differs_from_start',
         'differs_from_result', ...names, ...labeled.map(knob => `${knob}_label`), ...RUN_COLUMNS], rows };
 }
 
@@ -194,11 +208,13 @@ export function settingsTable(scored, result) {
  * A search's result as tables, for a statistics package: what the report prints, at full precision, and beside it
  * what the report leaves out, every feature of every target at the defaults and at the result, violated or not.
  * One row per:
- * - moves: step of the search (0: the start), with the knob moved and the score after it;
+ * - moves: step of the search (0: the start), with the knob moved and the score after it (what was minimized:
+ *   with a bending weight, the mean score and the weighted bending share together);
  * - knobs: knob, with its default and its result;
  * - profile: value of a knob's grid, with the score there at the result, the other knobs held;
- * - data-sets: data set, with its score at the defaults and at the result (a signal's: the mean over its seeds);
- * - runs: data set and seed, with both scores and the counts of both fits;
+ * - data-sets: data set, with its score and its bending share at the defaults and at the result (a signal's:
+ *   the means over its seeds);
+ * - runs: data set and seed, with both scores, both bending shares and the counts of both fits;
  * - features: feature of a target, per data set and seed, with its violation as measured, its penalty (capped,
  *   times its weight) and what the fit shows, at both settings;
  * - settings (when scored is given): setting the search scored, data set and seed (settingsTable).
@@ -238,12 +254,14 @@ export function searchTables(result, sets, atResult, atDefaults, scored) {
             features: set.target.features.length,
             feature_weight: set.target.features.reduce((a, f) => a + (f.weight ?? 1), 0),
             score_defaults: atDefaults.rows[i].score, score_result: atResult.rows[i].score,
-            change: atResult.rows[i].score - atDefaults.rows[i].score });
+            change: atResult.rows[i].score - atDefaults.rows[i].score,
+            bending_defaults: atDefaults.rows[i].bending, bending_result: atResult.rows[i].bending });
         set.runs.forEach((run, r) => {
             const row = { ...common, seed: run.label };
             for (const [name, at] of both) {
                 const scored = at.rows[i].runs[r];
-                Object.assign(row, { [`score_${name}`]: scored.score, [`bends_${name}`]: scored.shape?.bends,
+                Object.assign(row, { [`score_${name}`]: scored.score,
+                    [`bending_share_${name}`]: scored.bending?.share, [`bends_${name}`]: scored.shape?.bends,
                     [`extremes_${name}`]: scored.shape?.extremes, [`inflections_${name}`]: scored.shape?.inflections,
                     [`steps_${name}`]: scored.shape?.steps,
                     [`violated_${name}`]: scored.penalties.filter(p => p > 0).length,
@@ -279,9 +297,11 @@ export function searchTables(result, sets, atResult, atDefaults, scored) {
             'at_grid_end'], rows: knobs },
         profile: { columns: ['knob', 'value_label', 'value', 'score', 'at_result', 'at_default'], rows: profile },
         'data-sets': { columns: ['data_set', 'kind', 'reviewed', 'target_weight', 'seeds', 'features',
-            'feature_weight', 'score_defaults', 'score_result', 'change'], rows: dataSets },
+            'feature_weight', 'score_defaults', 'score_result', 'change', 'bending_defaults', 'bending_result'],
+        rows: dataSets },
         runs: { columns: ['data_set', 'kind', 'reviewed', 'seed', 'score_defaults', 'score_result', 'change',
-            ...per(['bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves', 'failed'])], rows: runs },
+            ...per(['bending_share', 'bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves',
+                'failed'])], rows: runs },
         features: { columns: ['data_set', 'kind', 'reviewed', 'seed', 'feature', 'feature_kind', 'from', 'to',
             'length_share', 'lo', 'hi', 'count_least', 'count_most', 'area_from', 'area_to', 'weight',
             'violation_defaults', 'violation_result', 'violation_change', 'penalty_defaults', 'penalty_result',
@@ -327,7 +347,7 @@ export function writeTables(dir, tables) {
 
 function parseArgs(argv) {
     const opts = { data: null, seeds: [1], knobs: Object.keys(KNOB_VALUES), set: {}, rounds: MAX_ROUNDS,
-        gain: SEARCH_GAIN, localData: true, csv: null };
+        gain: SEARCH_GAIN, localData: true, csv: null, bendingWeight: 0 };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
@@ -341,6 +361,8 @@ function parseArgs(argv) {
             opts.rounds = Number(argv[++i]);
         else if (argv[i] === '--gain')
             opts.gain = Number(argv[++i]);
+        else if (argv[i] === '--bending-weight')
+            opts.bendingWeight = parseBendingWeight(argv[++i]);
         else if (argv[i] === '--no-local')
             opts.localData = false;
         else if (argv[i] === '--csv')
@@ -394,6 +416,11 @@ function main() {
         + (opts.seeds.length > 1 ? `, signals at seeds ${opts.seeds.join(', ')}` : ''));
     console.log(`Knobs moved: ${opts.knobs.join(', ')}. Start: ${formatSettings(start) || 'the defaults'}. A move `
         + `must lower the score by more than ${opts.gain}.`);
+    if (opts.bendingWeight > 0) {
+        console.log(`Minimized: the mean score + ${opts.bendingWeight} × the mean bending share (how much of the `
+            + 'phase-1 fit\'s bending a fit keeps). "score" below, of a move, the start, the result and a knob\'s '
+            + 'grid, is that sum; the targets\' own scores are in the table at the end.');
+    }
     if (reviewed.length === 1) {
         console.log(`One target only: the result is what suits ${reviewed[0].id}, not a general setting. The table `
             + 'at the end shows what it does to the other data sets.');
@@ -404,7 +431,7 @@ function main() {
         const scores = scoreSettings(reviewed, knobs);
         if (opts.csv)
             scored.push({ knobs: { ...knobs }, scores });
-        return scores.reviewed.mean;
+        return weighedScore(scores, opts.bendingWeight);
     };
     const result = searchGrid(objective, start, grids, { maxRounds: opts.rounds, gain: opts.gain, onMove: move => {
         console.log(`move ${move.knob} ${move.from} → ${move.to}: score ${fmt(move.score)} `
@@ -435,7 +462,7 @@ function main() {
     console.log('\n## Every target at the result, beside the defaults');
     const atResult = scoreSettings(sets, result.knobs);
     const atDefaults = scoreSettings(sets, KNOB_DEFAULTS);
-    printScores(atResult, atDefaults, { missing });
+    printScores(atResult, atDefaults, { missing, bendingWeight: opts.bendingWeight });
 
     console.log('\n## Notes');
     console.log('- A local optimum on these grids: a gain that needs two knobs moved at once is not found, nor a '
@@ -446,7 +473,8 @@ function main() {
     const settings = formatSettings(result.knobs);
     if (settings) {
         const link = appLink(result.knobs);
-        console.log(`- To score these settings again: npm run targets:score -- --set ${settings}`);
+        console.log(`- To score these settings again: npm run targets:score -- --set ${settings}`
+            + (opts.bendingWeight > 0 ? ` --bending-weight ${opts.bendingWeight}` : ''));
         console.log(`- In the app (add &source=… for a data set): ${link.url}`
             + (link.left.length ? ` . Not in the link, because the app has no such setting: ${link.left.join(', ')}.`
                 : ''));

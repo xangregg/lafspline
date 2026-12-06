@@ -10,7 +10,8 @@ import { pathToFileURL } from 'node:url';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
     targetIndex, prepareTargets, scoreSettings, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
-    directionAt, frameHeight, localHalf, outsideOf, KINDS, VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW,
+    directionAt, frameHeight, localHalf, outsideOf, bendingShare, weighedScore, parseBendingWeight, KINDS,
+    VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, BENDING_FLOOR,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
@@ -374,6 +375,70 @@ test('a band is scored by the average distance of the fit outside it, over x', (
     assert.equal(cross.most, 3);
     // a level piece on the band's edge, and one inside, are not outside
     assert.deepEqual(outsideOf([0, 0.5, 1], [1, 1, 0], -1, 1), { mean: 0, most: 0, share: 0 });
+});
+
+test('the bending share is the fit\'s bending over the whole range as a share of the phase-1 fit\'s', () => {
+    // the phase-1 fit is the band's center where the region has no P-spline of its own
+    const wavy = { ...region, center: grid.map(wave) };
+    const whole = bendingShare(wavy, grid.map(wave));
+    assert.equal(whole.share, 1);
+    assert.equal(whole.fit, whole.reference);
+    assert.equal(whole.fit, bendingOf(grid, grid.map(wave), 0, 1, 1));
+    assert.ok(whole.fit > BENDING_FLOOR);
+    // a straight line keeps none of it, at any slope, and half the wave keeps half
+    assert.ok(bendingShare(wavy, grid.map(x => 3 * x - 1)).share < TOL);
+    assert.ok(Math.abs(bendingShare(wavy, grid.map(x => wave(x) / 2)).share - 0.5) < TOL);
+    // the bending is in half-widths: a region twice as wide halves both, and the share stays
+    const wide = { ...wavy, half: new Float64Array(G).fill(2) };
+    assert.ok(Math.abs(bendingShare(wide, grid.map(wave)).fit - whole.fit / 2) < TOL);
+    assert.ok(Math.abs(bendingShare(wide, grid.map(x => wave(x) / 2)).share - 0.5) < TOL);
+    // a fit with more bending than the phase-1 fit passes 1
+    assert.ok(Math.abs(bendingShare(wavy, grid.map(x => 1.5 * wave(x))).share - 1.5) < TOL);
+    // a bootstrap band's center is the middle of the band: the P-spline it is built around is the reference
+    const boot = { ...wavy, params: { fit: grid.map(x => 2 * wave(x)) } };
+    assert.ok(Math.abs(bendingShare(boot, grid.map(wave)).share - 0.5) < TOL);
+    // a phase-1 fit that hardly bends counts as bending BENDING_FLOOR, so that a fit as straight is not at 1
+    const faint = x => wave(x) / (2 * whole.fit);
+    const straight = bendingShare({ ...region, center: grid.map(faint) }, grid.map(faint));
+    assert.ok(Math.abs(straight.reference - 0.5) < TOL && straight.reference < BENDING_FLOOR);
+    assert.ok(Math.abs(straight.share - 0.5 / BENDING_FLOOR) < TOL);
+});
+
+test('scored settings carry each run\'s bending share, and a weight adds its mean to what is minimized', () => {
+    const { sets } = prepareTargets({ data: new Set(['nile-flow', 'step']), seeds: [1, 2] });
+    // weights that differ, so that the means are seen to be combined as the scores are
+    const weighted = sets.map((set, k) => ({ ...set, target: { ...set.target, reviewed: true, weight: k + 1 } }));
+    const scores = scoreSettings(weighted, KNOB_DEFAULTS);
+    scores.rows.forEach((row, k) => {
+        row.runs.forEach((run, r) => {
+            const { region: where } = weighted[k].runs[r];
+            assert.deepEqual(run.bending, bendingShare(where, fitAt(where, KNOB_DEFAULTS).g));
+            assert.ok(run.bending.share > 0 && run.bending.share < 1);
+        });
+        assert.ok(Math.abs(row.bending - row.runs.reduce((a, run) => a + run.bending.share, 0) / row.runs.length)
+            < TOL);
+    });
+    const [nile, signal] = scores.rows;
+    assert.ok(Math.abs(scores.bending.reviewed - (nile.bending + 2 * signal.bending) / 3) < TOL);
+    assert.ok(Number.isNaN(scores.bending.drafts));
+    // the bending is no part of a score: without a weight what is minimized is the mean score to the last bit
+    assert.equal(weighedScore(scores), scores.reviewed.mean);
+    assert.equal(weighedScore(scores, 0), scores.reviewed.mean);
+    assert.equal(weighedScore(scores, 0.25), scores.reviewed.mean + 0.25 * scores.bending.reviewed);
+
+    // a fit that fails has no bending; in the means it counts as the phase-1 fit's, as its score is 1, so that
+    // what is minimized stays a number and a setting that fails is never the best
+    const broken = [{ ...weighted[0], runs: [{ label: '', region: {}, height: 1 }] }];
+    const failed = scoreSettings(broken, KNOB_DEFAULTS);
+    assert.equal(failed.rows[0].runs[0].bending, null);
+    assert.deepEqual([failed.rows[0].score, failed.rows[0].bending, failed.bending.reviewed], [1, 1, 1]);
+    assert.equal(weighedScore(failed, 0.5), 1.5);
+    assert.equal(weighedScore(failed), 1);
+
+    assert.equal(parseBendingWeight('0.05'), 0.05);
+    assert.equal(parseBendingWeight('0'), 0);
+    for (const bad of ['-1', 'much', '', undefined, 'Infinity'])
+        assert.throws(() => parseBendingWeight(bad), /a number, 0 or more/);
 });
 
 test('a bend count costs each bend too many 1 / (most + 1) and each too few 1 / least', () => {

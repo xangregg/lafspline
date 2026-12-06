@@ -36,6 +36,8 @@ the piece's end draws directions: straight on (thin), each limit with a knob to 
 between them, and dashed the direction the fit leaves in, red when it is outside. The directions are those of the
 frame the bend is read in (see Features), so the angle on screen is the degrees given only when the view has
 that frame's shape.
+Under the violated features the panel says how much of the phase-1 fit's bending the fit keeps (see Bending
+under Scores), with the two bendings in half-widths; it is not part of the score.
 **Save** writes the file here (a local data set's: in `localdata/targets/`) and `index.json`, the list of targets the app reads; other
 servers get a download instead. A target is not a setting: it is not in links or the undo history.
 
@@ -203,7 +205,37 @@ go after `--`:
 - `--seeds 1,2,3`: the simulated signals at these seeds;
 - `--set logRatio=-2.3,flat=0.2`: these settings instead, with the defaults' scores and the change beside them;
 - `--data ozone-annual,step`: these data sets only;
-- `--no-local`: without the data sets in `localdata/`.
+- `--no-local`: without the data sets in `localdata/`;
+- `--bending-weight 0.05`: also print the mean score with the mean bending share, times this weight, on top
+  (see below).
+
+### Bending, the implicit target
+
+Two things are asked of every fit whatever its target says. It stays inside the region (or it scores 1). And it
+is no more ambitious than it needs to be, which no feature can say: of two fits that show a target's features
+alike, the one that bends less is the better. So every fit's **bending share** is read and shown beside its
+score: the fit's bending over the whole x range (as the `bending` feature reads it, whichever way it bends) as a
+share of the phase-1 fit's, the curve that follows the data without restraint. 0 is a straight line, 1 a fit
+that bends as much as phase 1 found; a fit with sharper corners than the phase-1 fit can pass 1.
+
+- **Why a share:** the bending alone does not compare between data sets. At the defaults it runs from none to
+  some 290 half-widths, as the data ask.
+- **The phase-1 fit** is the P-spline the region is built around, what the chart draws as the phase-1 fit. One
+  that bends less than 1 half-width counts as bending 1, so that the share is not the ratio of two bendings the
+  data cannot tell from none.
+- **It is not part of a score.** A score stays the share of the target missed. A data set's bending share is the
+  mean over its seeds, and a setting's the mean over the reviewed data sets, combined as the scores are.
+- **A weight makes it count.** `--bending-weight w` has the search minimize the mean score + w × the mean bending
+  share (the scores and the design tool print that sum beside the score). At 0, the default, nothing changes.
+  A fit that fails counts as a share of 1 there.
+- **It trades against the targets, and the weight decides.** The settings the targets like best bend more than
+  the defaults, on the very data sets they improve. Measured on the 39 reviewed targets (seeds 1 to 5), the
+  defaults keep 0.21 of the bending and the two best regions of a covering array of the grids 0.26 and 0.29,
+  with scores some 0.02 lower: a weight of about 0.05 breaks ties between settings that score alike, and from
+  about 0.25 to 0.45 the bending outweighs what those targets gain.
+- **What it does not see:** it counts wanted bending too (a target that asks for a corner works against it
+  there), and only the bending half of ambition: a steep straight line bends nothing and is not flat. On a
+  plateau of a knob, where the fits are the same, so is the share.
 
 ## Searching the settings
 
@@ -225,7 +257,10 @@ score, starting from the defaults.
   refuses.
 
 Options, after `--`: `--data`, `--seeds`, `--no-local` and `--set` (where to start) as for the scores;
-`--knobs logRatio,flat` to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain.
+`--knobs logRatio,flat` to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain;
+`--bending-weight 0.05` to minimize the mean score + that weight × the mean bending share (see Scores). The
+"score" of a move, of the result and of a knob's grid is then that sum, and the report says so; the table of the
+targets at the end has their own scores.
 
 `--csv <folder>` also writes the result as tables, one CSV file each, to explore in a statistics package. They
 hold the report's numbers at full precision, and what the report leaves out: every feature at the defaults and
@@ -233,13 +268,13 @@ at the result, violated or not, and every setting the search scored, with each d
 
 | File | One row per |
 |---|---|
-| `moves.csv` | step of the search (0 is the start): the knob moved and the score after it |
+| `moves.csv` | step of the search (0 is the start): the knob moved and the score after it (what was minimized) |
 | `knobs.csv` | knob: its default and its result |
 | `profile.csv` | value on a knob's grid: the score there at the result, the others held |
-| `data-sets.csv` | data set: its score at the defaults and at the result |
-| `runs.csv` | data set and seed: both scores, and both fits' bends, extremes, inflections and steps |
+| `data-sets.csv` | data set: its score and its bending share at the defaults and at the result |
+| `runs.csv` | data set and seed: both scores, both bending shares, and both fits' bends, extremes, inflections and steps |
 | `features.csv` | feature, per data set and seed: its violation, penalty and reading at both settings |
-| `settings.csv` | setting the search scored, data set and seed: a column per knob, the score there, the fit's bends, extremes, inflections and steps, and how the fit went |
+| `settings.csv` | setting the search scored, data set and seed: a column per knob, the score there, the fit's bending share, its bends, extremes, inflections and steps, and how the fit went |
 
 `runs.csv` and `features.csv` are at two settings only, the defaults and the result (which `knobs.csv` gives);
 `settings.csv` has them all, the reviewed data sets at each. The search scores the start, every other value of
@@ -248,7 +283,10 @@ through those points, not on a full grid. `differs_from_start` and `differs_from
 has otherwise than there: the rows with one knob in `differs_from_result` are that knob's profile at the result,
 per data set and seed. `setting_score` is the setting's overall score, the mean the search minimizes (over the
 reviewed data sets, a signal's score its mean over the seeds, each data set by its target's weight); it is the
-same on every row of a setting.
+same on every row of a setting. `setting_bending` is the setting's mean bending share, combined the same way: a
+search with a bending weight minimizes `setting_score` + weight × `setting_bending`, so any weight can be tried
+from the two columns. A run's own share is `bending_share`, with the two bendings it is the ratio of beside it,
+in half-widths: `bending_fit` and `bending_phase1` (the share divides by at least 1).
 
 How a fit went is in the last columns of `settings.csv`, empty where the fit failed:
 
@@ -291,15 +329,17 @@ npm run targets:explore -- --design <file.csv> --out localdata/search-results/<n
 - `--jobs`: worker threads (4 unless given). A setting takes seconds, since every data set and seed is fitted.
 - `--out`: the folder for `settings.csv` and `settings.jsonl`. `--data`, `--seeds`, `--no-local`: as for the
   scores.
+- `--bending-weight`: the report lists the settings lowest by the score + this weight × the bending share. The
+  tables are the same whatever it is.
 
 `settings.csv` has one row per setting, data set and seed, with the columns of the search's table of that name
-(`setting_score`, the knobs, the run and how its fit went) and, beside each knob's value, its level on the grid
+(`setting_score`, `setting_bending`, the knobs, the run and how its fit went) and, beside each knob's value, its level on the grid
 (`<knob>_level`, empty for a value off the grid). The rows are in the design's order.
 
 `settings.jsonl` gets a line as each setting is done, with every feature's violation and penalty. A run that was
 stopped goes on from it when started again with the same folder; it is refused if the data sets, seeds or
-targets have changed since, or how a kind of feature is scored (use another folder), because mixed scores would
-pass for one run.
+targets have changed since, or how a kind of feature is scored or what is kept of a run (use another folder),
+because mixed scores would pass for one run.
 
 A design says how the score answers to the knobs over the whole space; it does not find the best setting, and
 the best of some thousand settings on eight knobs is not near the optimum unless the score is flat there. Start a

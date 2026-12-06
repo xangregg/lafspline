@@ -18,7 +18,7 @@
 
 import {
     scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, sharpestOf, directionAt, valueAt,
-    localHalf, KINDS, median, SHARP_WINDOW, TURN_MOST,
+    localHalf, bendingShare, KINDS, median, SHARP_WINDOW, TURN_MOST, BENDING_FLOOR,
 } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
@@ -165,6 +165,7 @@ export function createTargets(container, chart, opts) {
     let selected = 0;
     let message = '';
     let shown = 0; // counts show() calls, so a fetch that returns late does not draw over a newer data set
+    let bendingRead = { g: null, kept: null }; // the bending share of the fit last read, by its curve
 
     const dirty = key => working.has(key) && formatTarget(working.get(key)) !== (saved.get(key) ?? '');
 
@@ -402,6 +403,7 @@ export function createTargets(container, chart, opts) {
         const head = container.querySelector('.target-score');
         const list = container.querySelector('.target-violations');
         list.replaceChildren();
+        container.querySelector('.target-bending').textContent = result ? bendingText() : '';
         const state = `${target.reviewed ? 'reviewed' : 'a draft, not reviewed'}${dirty(ctx.key) ? ', unsaved changes' : ''}`;
         if (!result) {
             head.replaceChildren(el('strong', { text: 'Target not scored' }), ` (${state}): ${reason}.`);
@@ -419,6 +421,24 @@ export function createTargets(container, chart, opts) {
             + `${result.skipped ? `; ${result.skipped} not judged (bend counts need shaped bends)` : ''}.`);
         for (const item of result.items)
             list.append(el('li', { text: `${item.penalty.toFixed(PENALTY_DIGITS)}  ${item.statement}` }));
+    }
+
+    /**
+     * The implicit target beside the region: how much of the phase-1 fit's bending the fit drawn keeps
+     * (bendingShare), with the two bendings it is the ratio of, so that the share can be checked.
+     */
+    function bendingText() {
+        // read once per fit: an edit of the target leaves the fit as it is, and the reading scans the grid for
+        // every slope (O(G²)), too much to repeat on every move of a dragged knob
+        if (bendingRead.g !== ctx.fit.g)
+            bendingRead = { g: ctx.fit.g, kept: bendingShare(ctx.region, ctx.fit.g) };
+        const { kept } = bendingRead;
+        const floored = kept.reference < BENDING_FLOOR
+            ? `, which counts as ${BENDING_FLOOR}: less is not told from none` : '';
+        return `Bending kept ${kept.share.toFixed(BOW_DIGITS)} of the phase-1 fit's: the fit bends `
+            + `${kept.fit.toFixed(BOW_DIGITS)} half-widths over the whole x range, the phase-1 fit `
+            + `${kept.reference.toFixed(BOW_DIGITS)}${floored}. 0 is a straight line. It is read for every fit and `
+            + 'is not part of the score.';
     }
 
     function number(f, field, i, extra = {}) {
@@ -693,7 +713,7 @@ export function createTargets(container, chart, opts) {
                 selected = 0;
                 render();
             } }) : '',
-        ]), el('ul', { class: 'target-violations' }));
+        ]), el('ul', { class: 'target-violations' }), el('p', { class: 'target-bending' }));
         if (editing && canEdit)
             container.append(editor(target));
         if (message)

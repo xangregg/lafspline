@@ -10,7 +10,9 @@ import { join } from 'node:path';
 import {
     searchGrid, appLink, searchTables, csvText, writeTables, SEARCH_GAIN,
 } from '../tools/search-settings.mjs';
-import { prepareTargets, scoreSettings, draftTarget, parseSettings, formatSettings } from '../tools/targets.mjs';
+import {
+    prepareTargets, scoreSettings, draftTarget, parseSettings, formatSettings, weighedScore,
+} from '../tools/targets.mjs';
 import { KNOB_DEFAULTS, KNOB_VALUES, fitAt } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
 
@@ -103,6 +105,21 @@ test('settings are written as --set reads them, Infinity included; a link carrie
     }
 });
 
+test('a weight on the bending share moves a search toward the settings that bend less', () => {
+    // the score is lowest at a = 2 and the bending share grows with a
+    const scoresAt = knobs => ({ reviewed: { mean: 0.1 * Math.abs(knobs.a - 2) },
+        bending: { reviewed: 0.1 * knobs.a } });
+    const search = weight => searchGrid(knobs => weighedScore(scoresAt(knobs), weight), START, { a: GRIDS.a });
+    assert.equal(search(0).knobs.a, 2);
+    assert.equal(search(0).score, 0);
+    // at weight 0.5 the bending costs half of what the score gains on the way to 2, and the search still goes
+    assert.equal(search(0.5).knobs.a, 2);
+    assert.ok(Math.abs(search(0.5).score - 0.1) < 1e-12);
+    // at weight 2 it costs twice the gain: the start, which bends least, is kept
+    assert.equal(search(2).knobs.a, 0);
+    assert.ok(Math.abs(search(2).score - 0.2) < 1e-12);
+});
+
 test('a search on a real target does not end worse than it starts, and its score is the one scored again', () => {
     const { sets } = prepareTargets({ data: new Set(['nile-flow']), seeds: [1] });
     // A draft of the Nile made here from the fit at the defaults, taken as reviewed for the test: it scores 0
@@ -189,6 +206,18 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
     assert.deepEqual([tables.runs.rows[0].score_defaults, stepRuns[0].score_defaults], [0, 0]);
     assert.deepEqual([stepRuns[0].violated_defaults, stepRuns[0].failed_defaults], [0, 0]);
     assert.equal(typeof stepRuns[0].bends_result, 'number');
+    // the bending shares beside the scores: a run's, a data set's mean of them, and a setting's mean over the
+    // data sets, which with the setting's score gives what a search with a bending weight minimizes
+    assert.ok(stepRuns.every(run => run.bending_share_result > 0 && run.bending_share_defaults > 0));
+    assert.ok(Math.abs((stepRuns[0].bending_share_result + stepRuns[1].bending_share_result) / 2
+        - signal.bending_result) < 1e-12);
+    assert.ok(Math.abs(nile.bending_defaults - atDefaults.rows[0].bending) < 1e-12);
+    for (const { scores } of scored) {
+        const rows = tables.settings.rows.filter(row => row.setting === scored.findIndex(s => s.scores === scores) + 1);
+        assert.ok(rows.every(row => row.setting_bending === scores.bending.reviewed));
+        assert.ok(rows.every(row => row.bending_share === row.bending_fit / Math.max(row.bending_phase1, 1)));
+        assert.equal(weighedScore(scores, 0.3), rows[0].setting_score + 0.3 * rows[0].setting_bending);
+    }
 
     // every feature of every run, violated or not; a run's penalties add up to its score times the weights
     const count = drafted.reduce((a, set) => a + set.target.features.length * set.runs.length, 0);

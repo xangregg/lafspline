@@ -23,18 +23,25 @@
 //       describe the fit at the defaults, so they would hold any search there, and are shown apart.
 //       --reviewed: reviewed targets only; --seeds: seeds of the simulated signals, a signal's score being its
 //       mean over them; --set: settings to score in place of the defaults (KNOB_DEFAULTS' names), with the
-//       defaults' scores beside them.
+//       defaults' scores beside them. Each data set's bending share is printed beside its score (how much of the
+//       phase-1 fit's bending the fit keeps, core/targets.js bendingShare): it is not part of the score, and
+//       --bending-weight w also prints the mean score with w times the mean bending share on top, what a search
+//       given that weight minimizes.
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
 import { readDataset, datasetId } from '../src/core/datasets.js';
 import { loadDataSets, defaultRegion, fitAt, signature, KNOB_DEFAULTS } from './screen-knobs.mjs';
 import {
-    curveTurns, levelRuns, valueAt, median, scoreTarget, combineScores, formatTarget, frameHeight, TURN_RISE,
-    CHANGE_RISE,
+    curveTurns, levelRuns, valueAt, median, scoreTarget, combineScores, formatTarget, frameHeight, bendingShare,
+    TURN_RISE, CHANGE_RISE,
 } from '../src/core/targets.js';
 
 export * from '../src/core/targets.js';
+
+// The bending share a fit that failed counts as in a data set's and a setting's mean: as much as the phase-1 fit,
+// as its score is 1. A number, so that the means stay numbers; the run's own cells are empty.
+const FAILED_BENDING = 1;
 
 // Drafting.
 const MIN_FLAT = 0.05; // level stretches shorter than this, once pulled in, are not drafted as flat
@@ -193,10 +200,10 @@ export function targetIndex(dir = TARGET_DIR) {
 
 function parseArgs(argv) {
     const opts = { command: argv[0], data: null, seeds: [1], force: false, reviewed: false, set: null,
-        localData: true };
+        localData: true, bendingWeight: 0 };
     if (opts.command !== 'draft' && opts.command !== 'score') {
         throw new Error('usage: node tools/targets.mjs draft|score [--data ids] [--force] [--reviewed] '
-            + '[--seeds 1,2,3] [--set knob=value,...] [--no-local]');
+            + '[--seeds 1,2,3] [--set knob=value,...] [--bending-weight w] [--no-local]');
     }
     for (let i = 1; i < argv.length; i++) {
         if (argv[i] === '--data')
@@ -211,6 +218,8 @@ function parseArgs(argv) {
             opts.seeds = argv[++i].split(',').map(Number);
         else if (argv[i] === '--set')
             opts.set = parseSettings(argv[++i]);
+        else if (argv[i] === '--bending-weight')
+            opts.bendingWeight = parseBendingWeight(argv[++i]);
         else
             throw new Error(`unknown argument ${argv[i]}`);
     }
@@ -327,15 +336,19 @@ export function prepareTargets(opts) {
  *
  * @param {ReturnType<typeof prepareTargets>['sets']} sets
  * @param {typeof KNOB_DEFAULTS} knobs
- * @returns {{rows: {id: string, reviewed: boolean, weight: number, score: number,
+ * @returns {{rows: {id: string, reviewed: boolean, weight: number, score: number, bending: number,
  *     runs: {label: string, score: number, signature: string, items: {statement: string, penalty: number}[],
  *     violations: number[], penalties: number[], readings: string[], leaves: boolean,
+ *     bending: ReturnType<typeof bendingShare>|null,
  *     shape: {bends: number, extremes: number, inflections: number, steps: number}|null,
  *     fit: {clamped: boolean, settled: boolean, maxRatio: number, ed: number, flatShare: number,
  *     ms: number}|null}[]}[], reviewed: ReturnType<typeof combineScores>,
- *     drafts: ReturnType<typeof combineScores>}}
- *     a run's violations, penalties and readings are scoreTarget's, one per feature of the target, violated or
- *     not (NaN and '' for a fit that failed, whose shape and fit are null); shape: the fit's counts, as in its
+ *     drafts: ReturnType<typeof combineScores>, bending: {reviewed: number, drafts: number}}}
+ *     a run's bending: how much of the phase-1 fit's bending its fit keeps (bendingShare), which is not part of
+ *     its score; a row's: the mean of its runs' shares, a failed fit counting as FAILED_BENDING; the result's:
+ *     the means over the reviewed data sets and over the drafts, combined as the scores are (NaN without any).
+ *     A run's violations, penalties and readings are scoreTarget's, one per feature of the target, violated or
+ *     not (NaN and '' for a fit that failed, whose bending, shape and fit are null); shape: the fit's counts, as in its
  *     signature; fit: how the fit went (fitAt): clamped, the ambition asked for was above the top of its range,
  *     so the fit is the one at the top whatever the knobs asked; settled, the search's support stopped changing;
  *     maxRatio, its largest distance from the region's center in half-widths there; ed, its effective
@@ -349,7 +362,8 @@ export function scoreSettings(sets, knobs) {
                 const result = scoreTarget(target, region, fit, height);
                 return { label, score: result.score, signature: signature(fit), items: result.items,
                     violations: result.violations, penalties: result.penalties, readings: result.readings,
-                    leaves: result.leaves, shape: { bends: fit.bends, extremes: fit.extremes,
+                    leaves: result.leaves, bending: bendingShare(region, fit.g),
+                    shape: { bends: fit.bends, extremes: fit.extremes,
                         inflections: fit.inflections, steps: fit.steps },
                     fit: { clamped: fit.clamped, settled: fit.settled, maxRatio: fit.maxRatio, ed: fit.ed,
                         flatShare: fit.flatShare, ms: fit.ms } };
@@ -358,14 +372,50 @@ export function scoreSettings(sets, knobs) {
                 return { label, score: 1, signature: 'failed',
                     items: [{ statement: `the fit failed: ${err.message ?? err}`, penalty: NaN }],
                     violations: target.features.map(() => NaN), penalties: target.features.map(() => NaN),
-                    readings: target.features.map(() => ''), leaves: false, shape: null, fit: null };
+                    readings: target.features.map(() => ''), leaves: false, bending: null, shape: null,
+                    fit: null };
             }
         });
         return { id, reviewed: target.reviewed, weight: target.weight ?? 1,
-            score: scored.reduce((a, run) => a + run.score, 0) / scored.length, runs: scored };
+            score: scored.reduce((a, run) => a + run.score, 0) / scored.length,
+            bending: scored.reduce((a, run) => a + (run.bending?.share ?? FAILED_BENDING), 0) / scored.length,
+            runs: scored };
     });
+    // the bending shares are combined as the scores are, so that the two means add up to what a search minimizes
+    const bending = list => combineScores(list.map(row => ({ id: row.id, score: row.bending, weight: row.weight })))
+        .mean;
     return { rows, reviewed: combineScores(rows.filter(row => row.reviewed)),
-        drafts: combineScores(rows.filter(row => !row.reviewed)) };
+        drafts: combineScores(rows.filter(row => !row.reviewed)),
+        bending: { reviewed: bending(rows.filter(row => row.reviewed)),
+            drafts: bending(rows.filter(row => !row.reviewed)) } };
+}
+
+/**
+ * What a search minimizes: the reviewed targets' mean score, and with a weight their mean bending share times it
+ * on top (the implicit target of core/targets.js bendingShare). Without a weight it is the mean score itself,
+ * to the last bit.
+ *
+ * @param {ReturnType<typeof scoreSettings>} scores
+ * @param {number} [bendingWeight]  0 or more; 0.05 breaks ties, from about 0.3 it outweighs what the targets ask
+ * @returns {number}
+ */
+export function weighedScore(scores, bendingWeight = 0) {
+    if (!(bendingWeight > 0))
+        return scores.reviewed.mean;
+    return scores.reviewed.mean + bendingWeight * scores.bending.reviewed;
+}
+
+/**
+ * --bending-weight's value: a number, 0 or more.
+ *
+ * @param {string} text
+ * @returns {number}
+ */
+export function parseBendingWeight(text) {
+    const weight = Number(text);
+    if (text === undefined || text === '' || !(weight >= 0) || !Number.isFinite(weight))
+        throw new Error('--bending-weight: a number, 0 or more');
+    return weight;
 }
 
 /**
@@ -374,19 +424,21 @@ export function scoreSettings(sets, knobs) {
  * @param {ReturnType<typeof scoreSettings>} at
  * @param {ReturnType<typeof scoreSettings>|null} base  the defaults' scores on the same sets, to print beside
  *     them with the change, so a data set made worse shows; null to leave them out
- * @param {{reviewed?: boolean, missing?: string[]}} [opts]  reviewed: the drafts were left out
+ * @param {{reviewed?: boolean, missing?: string[], bendingWeight?: number}} [opts]  reviewed: the drafts were
+ *     left out; bendingWeight: also print what a search with that weight on the bending share minimizes
  */
 export function printScores(at, base, opts = {}) {
     const fmt = v => v.toFixed(SCORE_DIGITS);
     const change = v => (Math.abs(v) < 0.5 * 10 ** -SCORE_DIGITS ? fmt(0) : (v > 0 ? '+' : '') + fmt(v));
     console.log(`${'data set'.padEnd(32)}${'target'.padEnd(10)}${'fit'.padEnd(10)}${'score'.padStart(7)}`
-        + (base ? `${'defaults'.padStart(10)}${'change'.padStart(9)}` : ''));
+        + (base ? `${'defaults'.padStart(10)}${'change'.padStart(9)}` : '') + 'bending'.padStart(9));
     at.rows.forEach((row, k) => {
         const signatures = [...new Set(row.runs.map(run => run.signature))].join(' ');
         const before = base ? base.rows[k].score : NaN;
         console.log(`${row.id.padEnd(32)}${(row.reviewed ? 'reviewed' : 'draft').padEnd(10)}`
             + `${signatures.padEnd(10)} ${fmt(row.score).padStart(6)}`
             + (base ? `${fmt(before).padStart(10)}${change(row.score - before).padStart(9)}` : '')
+            + fmt(row.bending).padStart(9)
             + (row.weight === 1 ? '' : `  weight ${row.weight}`)
             + (row.runs.length > 1 ? `  seeds ${row.runs.map(run => `${run.label}: ${fmt(run.score)}`).join(', ')}`
                 : ''));
@@ -409,6 +461,18 @@ export function printScores(at, base, opts = {}) {
     console.log(line('reviewed targets, what a search minimizes', at.reviewed, base?.reviewed));
     if (!opts.reviewed)
         console.log(line('drafts, which describe the fit at the defaults', at.drafts, base?.drafts));
+    // the implicit target: read for every fit, and no part of the scores above
+    const kept = (name, key) => (Number.isFinite(at.bending[key]) ? `${name} ${fmt(at.bending[key])}`
+        + (base ? ` (defaults ${fmt(base.bending[key])})` : '') : '');
+    console.log('Bending is the share of the phase-1 fit\'s bending a fit keeps (0: a straight line), not part of '
+        + `a score. Means: ${[kept('reviewed', 'reviewed'), opts.reviewed ? '' : kept('drafts', 'drafts')]
+            .filter(Boolean).join(', ') || 'none'}.`);
+    if (opts.bendingWeight > 0 && at.reviewed.count > 0) {
+        const sum = scores => `${fmt(scores.reviewed.mean)} + ${opts.bendingWeight} × `
+            + `${fmt(scores.bending.reviewed)} = ${fmt(weighedScore(scores, opts.bendingWeight))}`;
+        console.log(`With the bending at weight ${opts.bendingWeight}, what a search given --bending-weight `
+            + `${opts.bendingWeight} minimizes: ${sum(at)}${base ? ` (defaults ${sum(base)})` : ''}.`);
+    }
     const local = at.rows.filter(row => row.id.startsWith(LOCAL_PREFIX));
     if (local.length) {
         console.log(`${local.length} of the data sets are local (localdata/, this machine only; --no-local leaves `
@@ -424,7 +488,8 @@ function score(opts) {
     if (opts.set)
         console.log(`settings: ${Object.entries(opts.set).map(([k, v]) => `${k} = ${v}`).join(', ')}\n`);
     // with --set, the defaults' scores beside the settings', so a data set made worse shows
-    printScores(at, opts.set ? scoreSettings(sets, KNOB_DEFAULTS) : null, { reviewed: opts.reviewed, missing });
+    printScores(at, opts.set ? scoreSettings(sets, KNOB_DEFAULTS) : null,
+        { reviewed: opts.reviewed, missing, bendingWeight: opts.bendingWeight });
 }
 
 function main() {
