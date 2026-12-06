@@ -52,6 +52,8 @@ tools/search-settings.mjs  searches the settings, of the fit and of its region, 
 tools/explore-settings.mjs  scores a design of settings (a covering array, a space-filling design or a
                         sample, as CSV) on the reviewed targets, on worker threads (explore-worker.mjs), and writes
                         a table with a row per setting, data set and seed (npm run targets:explore)
+tools/covering-design.mjs  makes such a design: a covering array of the knobs' grids (every pair or triple of
+                        values that can act together, given the knobs' nesting), as levels (npm run targets:design)
 targets/                what a good fit shows on each data set: weighted features per stretch of x (JSON, see its README); drafts until reviewed
 tools/serve.py          the dev server (http.server with a longer connection queue than python3 -m http.server); it
                         writes one thing, a target the app's editor saves (PUT targets/<id>.json or

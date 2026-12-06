@@ -395,7 +395,8 @@ is given, so write them where git does not look: a folder under `localdata/` is 
 
 The search moves one knob at a time, so its settings say nothing of what two or three knobs do together, or of
 the odd corners where a fit fails, leaves the region or changes in a jump. `npm run targets:explore` scores a
-whole design instead: settings made elsewhere (a covering array, a space-filling design, a random sample) and
+whole design instead: settings made elsewhere or here (a covering array, a space-filling design, a random sample;
+Making a covering array, below) and
 given as a CSV file with a column per knob. It minimizes nothing; every setting is scored as the search scores
 it, on the reviewed targets.
 
@@ -430,6 +431,38 @@ stopped goes on from it when started again with the same folder; it is refused i
 targets have changed since, or how a kind of feature is scored, what is kept of a run or which knobs there are
 (use another folder),
 because mixed scores would pass for one run.
+
+### Making a covering array
+
+`npm run targets:design` makes a design here, with no other software: a covering array of the grids, in which
+every combination of values of any three knobs occurs at least once (`--strength 2`: of any two). It is far
+smaller than the full grid and still has every pair and triple of values to compare.
+
+```
+npm run targets:design -- --out localdata/covering/<name>.csv --strength 3 --seed 1 --knobs logRatio,flat,penalty
+```
+
+- The file has a `setting` column and levels: score it with `--levels`, and with `--seeds 1,2,3,4,5` to score
+  it as the search scores (the design tool takes seed 1 alone unless told). The fourteen knobs' array took 30
+  minutes on 8 threads at five seeds, 13 at one.
+- The knobs are nested (The knobs, above), and the array respects that. A combination counts only in a row where
+  all its knobs act: a bend length in a row whose penalty has no bends covers nothing. Combinations that can
+  never act together (a bend length with `q`, a feature scale with an undersmoothing) are not asked for. A knob
+  that does not act in a row has its default there, so every row is one setting and no two are the same.
+- `--knobs`: the knobs of the design (all unless given). The others stay at their defaults when it is scored, so
+  a knob that could never act beside them is refused (`q` without `penalty`).
+- `--seed`: of the random choices; a seed gives one array. `--candidates 200`: rows tried for each row kept;
+  more gives a slightly smaller array, more slowly.
+- The tool checks its result apart from the making (every combination that can act is looked for among the
+  rows) and writes nothing if the check fails.
+- The array is built a row at a time, greedily, so it is not the smallest there is. Strength 3 on the fit's eight
+  number knobs: 1,320 rows, where no array has fewer than 1,053 (the three longest grids, 13 × 9 × 9) and the
+  one a statistics package made has 1,554 (it passes the same check). On all
+  fourteen: 2,714 rows over 138 regions (1,686 with shaped bends, 736 with the power penalty, 145 sparse, 147
+  quadratic), where none has fewer than 1,872 (1,053 shaped, 13 × 9 × 5 = 585 for `q` under the power penalty,
+  13 × 9 = 117 under each of the other two). Strength 2 on all fourteen: 223 rows.
+- The defaults need not be among the rows (they are not in the fourteen knobs' array); the design tool adds
+  them either way.
 
 A design says how the score answers to the knobs over the whole space; it does not find the best setting, and
 the best of some thousand settings on fourteen knobs is not near the optimum unless the score is flat there. Start a
