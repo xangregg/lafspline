@@ -25,7 +25,8 @@
 //   made for other grids is refused;
 //   --add: one more setting, as --set of the scoring writes it; may be repeated. The defaults are always added;
 //   --bending-weight: the report lists the settings lowest by the mean score + this weight × the mean bending
-//   share, as a search given it would rank them (default 0: by the score); the tables are the same either way;
+//   share, as a search would rank them (default: the search's, BENDING_WEIGHT; 0: by the score); the tables are
+//   the same whatever it is;
 //   --jobs: worker threads; --out: the folder for settings.jsonl and settings.csv (under localdata/ when local
 //   data sets are scored: git ignores it); --data, --seeds, --no-local: as for the scores.
 
@@ -34,7 +35,9 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { KNOB_DEFAULTS, KNOB_VALUES } from './screen-knobs.mjs';
-import { prepareTargets, parseSettings, formatSettings, parseBendingWeight, LOCAL_PREFIX } from './targets.mjs';
+import {
+    prepareTargets, parseSettings, formatSettings, parseBendingWeight, LOCAL_PREFIX, BENDING_WEIGHT,
+} from './targets.mjs';
 import { RUN_COLUMNS, runCells, writeTables } from './search-settings.mjs';
 import { SCORING } from '../src/core/targets.js';
 
@@ -274,7 +277,7 @@ export function readLog(file, print) {
 
 function parseArgs(argv) {
     const opts = { design: null, out: null, levels: false, jobs: DEFAULT_JOBS, add: [], data: null, seeds: [1],
-        localData: true, bendingWeight: 0 };
+        localData: true, bendingWeight: BENDING_WEIGHT };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--design')
             opts.design = argv[++i];

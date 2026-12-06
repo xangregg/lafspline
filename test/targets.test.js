@@ -11,7 +11,7 @@ import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
     targetIndex, prepareTargets, scoreSettings, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
     directionAt, frameHeight, localHalf, outsideOf, bendingShare, weighedScore, parseBendingWeight, KINDS,
-    VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, BENDING_FLOOR,
+    VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, BENDING_FLOOR, BENDING_WEIGHT,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
@@ -421,10 +421,12 @@ test('scored settings carry each run\'s bending share, and a weight adds its mea
     const [nile, signal] = scores.rows;
     assert.ok(Math.abs(scores.bending.reviewed - (nile.bending + 2 * signal.bending) / 3) < TOL);
     assert.ok(Number.isNaN(scores.bending.drafts));
-    // the bending is no part of a score: without a weight what is minimized is the mean score to the last bit
-    assert.equal(weighedScore(scores), scores.reviewed.mean);
+    // the bending is no part of a score: at a weight of 0 what is minimized is the mean score to the last bit
     assert.equal(weighedScore(scores, 0), scores.reviewed.mean);
     assert.equal(weighedScore(scores, 0.25), scores.reviewed.mean + 0.25 * scores.bending.reviewed);
+    // and a search weighs it by BENDING_WEIGHT unless it is told otherwise
+    assert.equal(BENDING_WEIGHT, 0.2);
+    assert.equal(weighedScore(scores), scores.reviewed.mean + BENDING_WEIGHT * scores.bending.reviewed);
 
     // a fit that fails has no bending; in the means it counts as the phase-1 fit's, as its score is 1, so that
     // what is minimized stays a number and a setting that fails is never the best
@@ -433,7 +435,7 @@ test('scored settings carry each run\'s bending share, and a weight adds its mea
     assert.equal(failed.rows[0].runs[0].bending, null);
     assert.deepEqual([failed.rows[0].score, failed.rows[0].bending, failed.bending.reviewed], [1, 1, 1]);
     assert.equal(weighedScore(failed, 0.5), 1.5);
-    assert.equal(weighedScore(failed), 1);
+    assert.equal(weighedScore(failed, 0), 1);
 
     assert.equal(parseBendingWeight('0.05'), 0.05);
     assert.equal(parseBendingWeight('0'), 0);

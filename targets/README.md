@@ -195,8 +195,9 @@ Over several data sets the scores are combined by their mean, with the worst bes
 bought by ruining one data set shows. A data set counts once: a simulated signal's score is its mean over the
 seeds asked for. A target's own `"weight"` (1 when left out) makes its data set count for more or less in the mean.
 
-Only reviewed targets enter the mean a search over the settings will minimize. The drafts describe the fit at the
-defaults and score 0 there, so they would hold any search at the defaults; they are reported apart.
+Only reviewed targets enter the mean a search over the settings minimizes (with their bending on top, below).
+The drafts describe the fit at the defaults and score 0 there, so they would hold any search at the defaults;
+they are reported apart.
 
 `npm run targets:score` shows all this for the default settings, with each data set's violated features. Options
 go after `--`:
@@ -206,8 +207,8 @@ go after `--`:
 - `--set logRatio=-2.3,flat=0.2`: these settings instead, with the defaults' scores and the change beside them;
 - `--data ozone-annual,step`: these data sets only;
 - `--no-local`: without the data sets in `localdata/`;
-- `--bending-weight 0.05`: also print the mean score with the mean bending share, times this weight, on top
-  (see below).
+- `--bending-weight 0.1`: the weight of the bending share in what a search minimizes, which is printed under the
+  scores (0.2 unless given; see below).
 
 ### Bending, the implicit target
 
@@ -225,14 +226,15 @@ that bends as much as phase 1 found; a fit with sharper corners than the phase-1
   data cannot tell from none.
 - **It is not part of a score.** A score stays the share of the target missed. A data set's bending share is the
   mean over its seeds, and a setting's the mean over the reviewed data sets, combined as the scores are.
-- **A weight makes it count.** `--bending-weight w` has the search minimize the mean score + w × the mean bending
-  share (the scores and the design tool print that sum beside the score). At 0, the default, nothing changes.
-  A fit that fails counts as a share of 1 there.
+- **A weight makes it count.** A search minimizes the mean score + w × the mean bending share, and the scores
+  and the design tool print that sum beside the score. w is 0.2 unless `--bending-weight` gives another
+  (`BENDING_WEIGHT` in `tools/targets.mjs`); at 0 the search minimizes the score alone. A fit that fails counts
+  as a share of 1 there.
 - **It trades against the targets, and the weight decides.** The settings the targets like best bend more than
   the defaults, on the very data sets they improve. Measured on the 39 reviewed targets (seeds 1 to 5), the
   defaults keep 0.21 of the bending and the two best regions of a covering array of the grids 0.26 and 0.29,
   with scores some 0.02 lower: a weight of about 0.05 breaks ties between settings that score alike, and from
-  about 0.25 to 0.45 the bending outweighs what those targets gain.
+  about 0.25 to 0.45 the bending outweighs what those targets gain. The default, 0.2, is just below that.
 - **What it does not see:** it counts wanted bending too (a target that asks for a corner works against it
   there), and only the bending half of ambition: a steep straight line bends nothing and is not flat. On a
   plateau of a knob, where the fits are the same, so is the share.
@@ -240,7 +242,7 @@ that bends as much as phase 1 found; a fit with sharper corners than the phase-1
 ## Searching the settings
 
 `npm run targets:search` looks for the phase-2 settings the reviewed targets like best: it minimizes their mean
-score, starting from the defaults.
+score with 0.2 × their mean bending share on top (see Bending, under Scores), starting from the defaults.
 
 - **How:** each round scores every other value of every knob on the screen's grids (`KNOB_VALUES` in
   `tools/screen-knobs.mjs`) with the rest held, and makes the one move that lowers the score most. It stops when
@@ -258,8 +260,8 @@ score, starting from the defaults.
 
 Options, after `--`: `--data`, `--seeds`, `--no-local` and `--set` (where to start) as for the scores;
 `--knobs logRatio,flat` to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain;
-`--bending-weight 0.05` to minimize the mean score + that weight × the mean bending share (see Scores). The
-"score" of a move, of the result and of a knob's grid is then that sum, and the report says so; the table of the
+`--bending-weight 0.1` for another weight of the bending share than 0.2 (0: the score alone). The "score" of a
+move, of the result and of a knob's grid is the sum that is minimized, and the report says so; the table of the
 targets at the end has their own scores.
 
 `--csv <folder>` also writes the result as tables, one CSV file each, to explore in a statistics package. They
@@ -281,11 +283,11 @@ at the result, violated or not, and every setting the search scored, with each d
 every knob around it, and the same around each setting it moves to, so the settings lie along the knobs' axes
 through those points, not on a full grid. `differs_from_start` and `differs_from_result` name the knobs a setting
 has otherwise than there: the rows with one knob in `differs_from_result` are that knob's profile at the result,
-per data set and seed. `setting_score` is the setting's overall score, the mean the search minimizes (over the
+per data set and seed. `setting_score` is the setting's overall score, the mean (over the
 reviewed data sets, a signal's score its mean over the seeds, each data set by its target's weight); it is the
 same on every row of a setting. `setting_bending` is the setting's mean bending share, combined the same way: a
-search with a bending weight minimizes `setting_score` + weight × `setting_bending`, so any weight can be tried
-from the two columns. A run's own share is `bending_share`, with the two bendings it is the ratio of beside it,
+search minimizes `setting_score` + its bending weight × `setting_bending`, so any weight can be tried from the
+two columns. A run's own share is `bending_share`, with the two bendings it is the ratio of beside it,
 in half-widths: `bending_fit` and `bending_phase1` (the share divides by at least 1).
 
 How a fit went is in the last columns of `settings.csv`, empty where the fit failed:
@@ -329,8 +331,8 @@ npm run targets:explore -- --design <file.csv> --out localdata/search-results/<n
 - `--jobs`: worker threads (4 unless given). A setting takes seconds, since every data set and seed is fitted.
 - `--out`: the folder for `settings.csv` and `settings.jsonl`. `--data`, `--seeds`, `--no-local`: as for the
   scores.
-- `--bending-weight`: the report lists the settings lowest by the score + this weight × the bending share. The
-  tables are the same whatever it is.
+- `--bending-weight`: the report lists the settings lowest by the score + this weight × the bending share (0.2
+  unless given, as the search has it). The tables are the same whatever it is.
 
 `settings.csv` has one row per setting, data set and seed, with the columns of the search's table of that name
 (`setting_score`, `setting_bending`, the knobs, the run and how its fit went) and, beside each knob's value, its level on the grid

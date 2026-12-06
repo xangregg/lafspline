@@ -5,9 +5,10 @@
 // score 0 there, and would hold any search where it starts. They are scored once at the result, beside the
 // defaults, to show what the result does to the data sets nobody has judged yet.
 //
-// With --bending-weight w the reviewed targets' mean bending share, times w, is added to what is minimized
-// (targets.mjs weighedScore): the share of the phase-1 fit's bending a fit keeps, the implicit target that a fit
-// be no more ambitious than it needs to be. The share is in the tables whatever the weight.
+// On top of it comes the reviewed targets' mean bending share times a weight (targets.mjs weighedScore,
+// BENDING_WEIGHT unless --bending-weight gives another; 0 for the score alone): the share of the phase-1 fit's
+// bending a fit keeps, the implicit target that a fit be no more ambitious than it needs to be. The share is in
+// the tables whatever the weight.
 //
 // The search is a coordinate search on the screen's grids (screen-knobs.mjs KNOB_VALUES), from the defaults: each
 // round scores every other value of every knob with the rest held, and takes the one move that lowers the score
@@ -24,7 +25,8 @@
 //   leaves them out); --seeds: seeds of the simulated signals;
 //   --knobs: the knobs moved (default: all of KNOB_VALUES); --set: where to start, in place of the defaults;
 //   --rounds: moves at most; --gain: what a move must lower the score by (SEARCH_GAIN);
-//   --bending-weight: the weight of the bending share in what is minimized (default 0: the score alone).
+//   --bending-weight: the weight of the bending share in what is minimized (default BENDING_WEIGHT; 0: the
+//   score alone).
 //   --csv: also write the result as tables (searchTables), one CSV file each, into this folder: the report's
 //   numbers at full precision, every feature at the defaults and at the result, violated or not, and every
 //   setting the search scored with each data set's score there.
@@ -34,7 +36,7 @@ import { SIGNALS } from '../src/core/signals.js';
 import { KNOB_DEFAULTS, KNOB_VALUES } from './screen-knobs.mjs';
 import {
     prepareTargets, scoreSettings, printScores, parseSettings, formatSettings, weighedScore, parseBendingWeight,
-    LOCAL_PREFIX,
+    LOCAL_PREFIX, BENDING_WEIGHT,
 } from './targets.mjs';
 
 // A move must lower the score by more than this (scores are 0 to 1): the last digit the report shows. Smaller
@@ -347,7 +349,7 @@ export function writeTables(dir, tables) {
 
 function parseArgs(argv) {
     const opts = { data: null, seeds: [1], knobs: Object.keys(KNOB_VALUES), set: {}, rounds: MAX_ROUNDS,
-        gain: SEARCH_GAIN, localData: true, csv: null, bendingWeight: 0 };
+        gain: SEARCH_GAIN, localData: true, csv: null, bendingWeight: BENDING_WEIGHT };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
@@ -474,7 +476,7 @@ function main() {
     if (settings) {
         const link = appLink(result.knobs);
         console.log(`- To score these settings again: npm run targets:score -- --set ${settings}`
-            + (opts.bendingWeight > 0 ? ` --bending-weight ${opts.bendingWeight}` : ''));
+            + (opts.bendingWeight === BENDING_WEIGHT ? '' : ` --bending-weight ${opts.bendingWeight}`));
         console.log(`- In the app (add &source=… for a data set): ${link.url}`
             + (link.left.length ? ` . Not in the link, because the app has no such setting: ${link.left.join(', ')}.`
                 : ''));

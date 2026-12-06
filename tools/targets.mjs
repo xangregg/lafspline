@@ -25,8 +25,8 @@
 //       mean over them; --set: settings to score in place of the defaults (KNOB_DEFAULTS' names), with the
 //       defaults' scores beside them. Each data set's bending share is printed beside its score (how much of the
 //       phase-1 fit's bending the fit keeps, core/targets.js bendingShare): it is not part of the score, and
-//       --bending-weight w also prints the mean score with w times the mean bending share on top, what a search
-//       given that weight minimizes.
+//       the mean score is printed with --bending-weight (default BENDING_WEIGHT) times the mean bending share
+//       on top, what a search minimizes.
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
@@ -39,6 +39,11 @@ import {
 
 export * from '../src/core/targets.js';
 
+// The weight of the bending share in what a search minimizes, unless --bending-weight gives another: the mean
+// score + this × the mean bending share. Scores are 0 to 1 and so, about, is the share. On the 39 reviewed targets
+// of 2026-12-06 a weight near 0.05 only broke ties between settings that scored alike, and from 0.25 to 0.45 the
+// bending outweighed what the best settings of a covering array gained on the targets; 0.2 is just below that.
+export const BENDING_WEIGHT = 0.2;
 // The bending share a fit that failed counts as in a data set's and a setting's mean: as much as the phase-1 fit,
 // as its score is 1. A number, so that the means stay numbers; the run's own cells are empty.
 const FAILED_BENDING = 1;
@@ -200,7 +205,7 @@ export function targetIndex(dir = TARGET_DIR) {
 
 function parseArgs(argv) {
     const opts = { command: argv[0], data: null, seeds: [1], force: false, reviewed: false, set: null,
-        localData: true, bendingWeight: 0 };
+        localData: true, bendingWeight: BENDING_WEIGHT };
     if (opts.command !== 'draft' && opts.command !== 'score') {
         throw new Error('usage: node tools/targets.mjs draft|score [--data ids] [--force] [--reviewed] '
             + '[--seeds 1,2,3] [--set knob=value,...] [--bending-weight w] [--no-local]');
@@ -391,15 +396,15 @@ export function scoreSettings(sets, knobs) {
 }
 
 /**
- * What a search minimizes: the reviewed targets' mean score, and with a weight their mean bending share times it
- * on top (the implicit target of core/targets.js bendingShare). Without a weight it is the mean score itself,
- * to the last bit.
+ * What a search minimizes: the reviewed targets' mean score, and their mean bending share times a weight on top
+ * (the implicit target of core/targets.js bendingShare). At a weight of 0 it is the mean score itself, to the
+ * last bit.
  *
  * @param {ReturnType<typeof scoreSettings>} scores
- * @param {number} [bendingWeight]  0 or more; 0.05 breaks ties, from about 0.3 it outweighs what the targets ask
+ * @param {number} [bendingWeight]  0 or more (BENDING_WEIGHT when left out)
  * @returns {number}
  */
-export function weighedScore(scores, bendingWeight = 0) {
+export function weighedScore(scores, bendingWeight = BENDING_WEIGHT) {
     if (!(bendingWeight > 0))
         return scores.reviewed.mean;
     return scores.reviewed.mean + bendingWeight * scores.bending.reviewed;
@@ -425,7 +430,8 @@ export function parseBendingWeight(text) {
  * @param {ReturnType<typeof scoreSettings>|null} base  the defaults' scores on the same sets, to print beside
  *     them with the change, so a data set made worse shows; null to leave them out
  * @param {{reviewed?: boolean, missing?: string[], bendingWeight?: number}} [opts]  reviewed: the drafts were
- *     left out; bendingWeight: also print what a search with that weight on the bending share minimizes
+ *     left out; bendingWeight: the weight of the bending share in what a search minimizes, which is printed
+ *     under the scores (BENDING_WEIGHT when left out; at 0 it is the mean score, and the line is left out)
  */
 export function printScores(at, base, opts = {}) {
     const fmt = v => v.toFixed(SCORE_DIGITS);
@@ -458,7 +464,9 @@ export function printScores(at, base, opts = {}) {
             + (before ? ` (defaults ${fmt(before.worst.score)} ${before.worst.id})` : '');
     };
     console.log(`\nScores are 0 (every feature shown) to 1 (all missed, or the fit leaves the region).`);
-    console.log(line('reviewed targets, what a search minimizes', at.reviewed, base?.reviewed));
+    const weight = opts.bendingWeight ?? BENDING_WEIGHT;
+    console.log(line(`reviewed targets${weight > 0 ? '' : ', what a search minimizes'}`, at.reviewed,
+        base?.reviewed));
     if (!opts.reviewed)
         console.log(line('drafts, which describe the fit at the defaults', at.drafts, base?.drafts));
     // the implicit target: read for every fit, and no part of the scores above
@@ -467,11 +475,12 @@ export function printScores(at, base, opts = {}) {
     console.log('Bending is the share of the phase-1 fit\'s bending a fit keeps (0: a straight line), not part of '
         + `a score. Means: ${[kept('reviewed', 'reviewed'), opts.reviewed ? '' : kept('drafts', 'drafts')]
             .filter(Boolean).join(', ') || 'none'}.`);
-    if (opts.bendingWeight > 0 && at.reviewed.count > 0) {
-        const sum = scores => `${fmt(scores.reviewed.mean)} + ${opts.bendingWeight} × `
-            + `${fmt(scores.bending.reviewed)} = ${fmt(weighedScore(scores, opts.bendingWeight))}`;
-        console.log(`With the bending at weight ${opts.bendingWeight}, what a search given --bending-weight `
-            + `${opts.bendingWeight} minimizes: ${sum(at)}${base ? ` (defaults ${sum(base)})` : ''}.`);
+    if (weight > 0 && at.reviewed.count > 0) {
+        const sum = scores => `${fmt(scores.reviewed.mean)} + ${weight} × ${fmt(scores.bending.reviewed)} = `
+            + fmt(weighedScore(scores, weight));
+        console.log(`What a search minimizes, the reviewed targets' mean score with the bending at weight ${weight}`
+            + `${weight === BENDING_WEIGHT ? '' : ' (--bending-weight)'}: ${sum(at)}`
+            + `${base ? ` (defaults ${sum(base)})` : ''}.`);
     }
     const local = at.rows.filter(row => row.id.startsWith(LOCAL_PREFIX));
     if (local.length) {
