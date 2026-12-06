@@ -143,10 +143,13 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
         scored.push({ knobs: { ...knobs }, scores });
         return scores.reviewed.mean;
     };
-    // from a start away from the defaults, over two knobs, one of them with Infinity on its grid
+    // From a start away from the defaults, over two knobs, one of them with Infinity on its grid. The screen's
+    // grids have no such value (a rounding limit of Infinity was dropped), but --set can still start a search
+    // at one, so the tables must hold it
+    assert.ok(Object.values(KNOB_VALUES).every(values => values.every(Number.isFinite)));
     const start = { ...KNOB_DEFAULTS, logRatio: -3 };
-    const result = searchGrid(objective, start,
-        { logRatio: KNOB_VALUES.logRatio, roundingLimit: KNOB_VALUES.roundingLimit });
+    const limits = [...KNOB_VALUES.roundingLimit, Infinity];
+    const result = searchGrid(objective, start, { logRatio: KNOB_VALUES.logRatio, roundingLimit: limits });
     const atResult = scoreSettings(drafted, result.knobs);
     const atDefaults = scoreSettings(drafted, KNOB_DEFAULTS);
     // without the settings scored there is no table of them
@@ -166,7 +169,7 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
     assert.deepEqual(tables.knobs.rows.map(row => row.knob), Object.keys(KNOB_DEFAULTS));
     assert.deepEqual(tables.knobs.rows.filter(row => row.moved).map(row => row.knob), ['logRatio', 'roundingLimit']);
     assert.equal(tables.knobs.rows.find(row => row.knob === 'logRatio').result, result.knobs.logRatio);
-    assert.equal(tables.profile.rows.length, KNOB_VALUES.logRatio.length + KNOB_VALUES.roundingLimit.length);
+    assert.equal(tables.profile.rows.length, KNOB_VALUES.logRatio.length + limits.length);
     assert.equal(tables.profile.rows.filter(row => row.at_result).length, 2);
     // Infinity keeps its name and leaves the numeric column empty, so that the column stays numeric
     const unlimited = tables.profile.rows.find(row => row.value_label === 'Infinity');
@@ -231,7 +234,7 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
     // a knob's profile at the result: the settings that differ from it in that knob only, one per other value
     const along = knob => new Set(settings.filter(row => row.differs_from_result === knob).map(row => row.setting));
     assert.equal(along('logRatio').size, KNOB_VALUES.logRatio.length - 1);
-    assert.equal(along('roundingLimit').size, KNOB_VALUES.roundingLimit.length - 1);
+    assert.equal(along('roundingLimit').size, limits.length - 1);
     // Infinity keeps its name beside an empty number
     const freed = settings.find(row => row.roundingLimit_label === 'Infinity');
     assert.equal(freed.roundingLimit, '');

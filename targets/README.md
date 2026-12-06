@@ -238,12 +238,15 @@ at the result, violated or not, and every setting the search scored, with each d
 every knob around it, and the same around each setting it moves to, so the settings lie along the knobs' axes
 through those points, not on a full grid. `differs_from_start` and `differs_from_result` name the knobs a setting
 has otherwise than there: the rows with one knob in `differs_from_result` are that knob's profile at the result,
-per data set and seed, and `setting_score` is the mean the search minimizes.
+per data set and seed. `setting_score` is the setting's overall score, the mean the search minimizes (over the
+reviewed data sets, a signal's score its mean over the seeds, each data set by its target's weight); it is the
+same on every row of a setting.
 
-A violation is as measured; a penalty is capped at 1 and multiplied by the feature's weight. A value that is not
-a finite number (the rounding limit's Infinity) is empty in its numeric column and spelled out in the `_label`
-column beside it. The tables include the local data sets unless `--no-local` is given, so write them where git
-does not look: a folder under `localdata/` is ignored (`--csv localdata/search-results/<name>`).
+A violation is as measured; a penalty is capped at 1 and multiplied by the feature's weight. A value that is not a
+finite number (a rounding limit of Infinity, which `--set` can give; the grids have none) is empty in its numeric
+column and spelled out in the `_label` column beside it. The tables include the local data sets unless `--no-local`
+is given, so write them where git does not look: a folder under `localdata/` is ignored
+(`--csv localdata/search-results/<name>`).
 
 The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as
 the default fit has): it is there so that a tidier fit wins among fits that show the same features. One bend too

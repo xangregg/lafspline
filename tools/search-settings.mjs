@@ -134,8 +134,9 @@ export function searchGrid(objective, start, grids, opts = {}) {
  * A search scores the start, then every other value of every knob around it, and the same around each setting
  * it moves to. differs_from_start and differs_from_result name the knobs a setting has otherwise than there
  * (separated by a space, empty for the setting itself): the rows with one knob in differs_from_result are that
- * knob's profile at the result, per data set and seed. A knob's value that is not a finite number (the rounding
- * limit's Infinity) is empty in its column, and a knob that takes one has a <knob>_label column beside it.
+ * knob's profile at the result, per data set and seed. A knob's value that is not a finite number (a rounding
+ * limit of Infinity, which --set can give) is empty in its column, and a knob that takes one has a <knob>_label
+ * column beside it.
  *
  * @param {{knobs: Object<string, number>, scores: ReturnType<typeof scoreSettings>}[]} scored  the settings in
  *     the order they were scored, the start first, each with its scores (of the data sets searched on)
@@ -181,7 +182,7 @@ export function settingsTable(scored, result) {
  * - features: feature of a target, per data set and seed, with its violation as measured, its penalty (capped,
  *   times its weight) and what the fit shows, at both settings;
  * - settings (when scored is given): setting the search scored, data set and seed (settingsTable).
- * A value that is not a finite number (the rounding limit's Infinity, a failed fit's NaN) is left empty in a
+ * A value that is not a finite number (a rounding limit of Infinity, a failed fit's NaN) is left empty in a
  * numeric column, so that the column stays numeric; knobs and profile keep the value as text beside it (_label).
  *
  * @param {ReturnType<typeof searchGrid>} result

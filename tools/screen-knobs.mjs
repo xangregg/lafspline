@@ -64,7 +64,9 @@ export const KNOB_VALUES = Object.freeze({
     bendLength: [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.15],
     extremumCost: [0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 6],
     inflectionCost: [0, 0.5, 1, 1.5, 2, 3, 4],
-    roundingLimit: [0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1, Infinity],
+    // without Infinity (no limit): over the reviewed targets at seeds 1 to 5 it scored as every value from 0.15
+    // up, and a value that is not a number has no place on an axis. --set roundingLimit=Infinity still tries it
+    roundingLimit: [0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1],
     epsilon: [0.01, 0.03, 0.1, 0.3, 1],
     logKappa: [3, 3.5, 4, 5, 6],
 });
