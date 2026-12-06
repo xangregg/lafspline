@@ -20,7 +20,8 @@
     "screen:knobs": "node tools/screen-knobs.mjs",
     "targets:draft": "node tools/targets.mjs draft",
     "targets:score": "node tools/targets.mjs score",
-    "targets:search": "node tools/search-settings.mjs"
+    "targets:search": "node tools/search-settings.mjs",
+    "targets:explore": "node tools/explore-settings.mjs"
   },
   "devDependencies": {
     "highs": "1.15.4"

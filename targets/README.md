@@ -231,7 +231,7 @@ at the result, violated or not, and every setting the search scored, with each d
 | `data-sets.csv` | data set: its score at the defaults and at the result |
 | `runs.csv` | data set and seed: both scores, and both fits' bends, extremes, inflections and steps |
 | `features.csv` | feature, per data set and seed: its violation, penalty and reading at both settings |
-| `settings.csv` | setting the search scored, data set and seed: a column per knob, the score there and the fit's bends, extremes, inflections and steps |
+| `settings.csv` | setting the search scored, data set and seed: a column per knob, the score there, the fit's bends, extremes, inflections and steps, and how the fit went |
 
 `runs.csv` and `features.csv` are at two settings only, the defaults and the result (which `knobs.csv` gives);
 `settings.csv` has them all, the reviewed data sets at each. The search scores the start, every other value of
@@ -242,11 +242,59 @@ per data set and seed. `setting_score` is the setting's overall score, the mean 
 reviewed data sets, a signal's score its mean over the seeds, each data set by its target's weight); it is the
 same on every row of a setting.
 
+How a fit went is in the last columns of `settings.csv`, empty where the fit failed:
+
+- `clamped`: 1 when the ambition asked for (epsilon × 10^logRatio) was above the top of its range. The fit is
+  then the one at the top, whatever `logRatio` and `epsilon` were, so such rows are one fit under several
+  settings: a plateau across them is not the knobs having no effect.
+- `settled`: 0 when the fitter's search stopped before its support stopped changing (an approximate fit).
+- `max_ratio`: the fit's largest distance from the region's center, in half-widths there (above 1 it leaves).
+- `ed`: the fit's effective dimension. `flat_share`: the share of the x range it is level on.
+- `ms`: the fit's time, which depends on the machine and what else it was doing.
+
 A violation is as measured; a penalty is capped at 1 and multiplied by the feature's weight. A value that is not a
 finite number (a rounding limit of Infinity, which `--set` can give; the grids have none) is empty in its numeric
 column and spelled out in the `_label` column beside it. The tables include the local data sets unless `--no-local`
 is given, so write them where git does not look: a folder under `localdata/` is ignored
 (`--csv localdata/search-results/<name>`).
+
+## Scoring a design
+
+The search moves one knob at a time, so its settings say nothing of what two or three knobs do together, or of
+the odd corners where a fit fails, leaves the region or changes in a jump. `npm run targets:explore` scores a
+whole design instead: settings made elsewhere (a covering array, a space-filling design, a random sample) and
+given as a CSV file with a column per knob. It minimizes nothing; every setting is scored as the search scores
+it, on the reviewed targets.
+
+```
+npm run targets:explore -- --design <file.csv> --out localdata/search-results/<name> --levels --jobs 8 \
+    --seeds 1,2,3,4,5 --add bendLength=0.02,extremumCost=1.5
+```
+
+- `--design`: a header line, then a line per setting. A knob without a column stays at its default; a column
+  `setting` numbers the rows (else they are numbered from 1).
+- `--levels`: the cells are levels, not values: 1 is the first value of the knob's grid (`KNOB_VALUES` in
+  `tools/screen-knobs.mjs`), 2 the second. Every level of every knob in the design must occur, so a design made
+  for grids of another size is refused. Without `--levels` the cells are the values themselves, on the grids or
+  not.
+- `--add`: one more setting, written as `--set` is; it may be repeated. The defaults are always added. These
+  rows have `source` `added` and `defaults` (the design's have `design`), and tie the table to the search: the
+  defaults score here what they score there.
+- `--jobs`: worker threads (4 unless given). A setting takes seconds, since every data set and seed is fitted.
+- `--out`: the folder for `settings.csv` and `settings.jsonl`. `--data`, `--seeds`, `--no-local`: as for the
+  scores.
+
+`settings.csv` has one row per setting, data set and seed, with the columns of the search's table of that name
+(`setting_score`, the knobs, the run and how its fit went) and, beside each knob's value, its level on the grid
+(`<knob>_level`, empty for a value off the grid). The rows are in the design's order.
+
+`settings.jsonl` gets a line as each setting is done, with every feature's violation and penalty. A run that was
+stopped goes on from it when started again with the same folder; it is refused if the data sets, seeds or
+targets have changed since (use another folder), because mixed scores would pass for one run.
+
+A design says how the score answers to the knobs over the whole space; it does not find the best setting, and
+the best of some thousand settings on eight knobs is not near the optimum unless the score is flat there. Start a
+search from a good row with `--set` to see where it leads.
 
 The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as
 the default fit has): it is there so that a tidier fit wins among fits that show the same features. One bend too

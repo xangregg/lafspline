@@ -125,11 +125,37 @@ export function searchGrid(objective, start, grids, opts = {}) {
     return { knobs: current, score: best, startScore, moves, converged, evaluations: cache.size, profile, edges };
 }
 
+// What the tables with a row per setting, data set and seed say of a run: its score, its fit's counts and how the
+// fit went (scoreSettings: a fit that failed has neither counts nor diagnostics, and those cells are empty)
+export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'score', 'bends', 'extremes', 'inflections',
+    'steps', 'violated', 'leaves', 'failed', 'clamped', 'settled', 'max_ratio', 'ed', 'flat_share', 'ms']);
+
+/**
+ * A run's cells for RUN_COLUMNS.
+ *
+ * @param {string} id  the data set
+ * @param {ReturnType<typeof scoreSettings>['rows'][0]['runs'][0]} run
+ * @returns {object}  clamped: 1 when the ambition asked for was above the top of its range, so that the fit is
+ *     the one at the top, whatever logRatio and epsilon were; settled: 0 when the fitter's search stopped
+ *     before its support stopped changing; max_ratio: the fit's largest distance from the region's center, in
+ *     half-widths there; ed: effective dimension; flat_share: share of the x range the fit is level on; ms: the
+ *     fit's time, which depends on the machine and what else it was doing
+ */
+export function runCells(id, run) {
+    const flag = v => (v === undefined ? undefined : (v ? 1 : 0));
+    return { data_set: id, kind: id.startsWith(LOCAL_PREFIX) ? 'local' : (SIGNALS[id] ? 'signal' : 'example'),
+        seed: run.label, score: run.score, bends: run.shape?.bends, extremes: run.shape?.extremes,
+        inflections: run.shape?.inflections, steps: run.shape?.steps,
+        violated: run.penalties.filter(p => p > 0).length, leaves: run.leaves ? 1 : 0, failed: run.shape ? 0 : 1,
+        clamped: flag(run.fit?.clamped), settled: flag(run.fit?.settled), max_ratio: run.fit?.maxRatio,
+        ed: run.fit?.ed, flat_share: run.fit?.flatShare, ms: run.fit?.ms };
+}
+
 /**
  * Every setting a search scored, as a table with one row per setting, data set and seed: the setting's number in
  * the order scored (1: the start), a column per knob with its value there, the score of that data set and seed
- * and the counts of its fit. So how a data set answers to a knob can be read, which the search's own numbers (the
- * mean over the data sets) do not show.
+ * and the counts of its fit, with how the fit went (runCells). So how a data set answers to a knob can be read,
+ * which the search's own numbers (the mean over the data sets) do not show.
  *
  * A search scores the start, then every other value of every knob around it, and the same around each setting
  * it moves to. differs_from_start and differs_from_result name the knobs a setting has otherwise than there
@@ -158,16 +184,10 @@ export function settingsTable(scored, result) {
             setting[knob] = Number.isFinite(knobs[knob]) ? knobs[knob] : '';
         for (const knob of labeled)
             setting[`${knob}_label`] = String(knobs[knob]);
-        return scores.rows.flatMap(row => row.runs.map(run => ({ ...setting, data_set: row.id,
-            kind: row.id.startsWith(LOCAL_PREFIX) ? 'local' : (SIGNALS[row.id] ? 'signal' : 'example'),
-            seed: run.label, score: run.score, bends: run.shape?.bends, extremes: run.shape?.extremes,
-            inflections: run.shape?.inflections, steps: run.shape?.steps,
-            violated: run.penalties.filter(p => p > 0).length, leaves: run.leaves ? 1 : 0,
-            failed: run.shape ? 0 : 1 })));
+        return scores.rows.flatMap(row => row.runs.map(run => ({ ...setting, ...runCells(row.id, run) })));
     });
     return { columns: ['setting', 'setting_score', 'is_start', 'is_result', 'differs_from_start',
-        'differs_from_result', ...names, ...labeled.map(knob => `${knob}_label`), 'data_set', 'kind', 'seed', 'score',
-        'bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves', 'failed'], rows };
+        'differs_from_result', ...names, ...labeled.map(knob => `${knob}_label`), ...RUN_COLUMNS], rows };
 }
 
 /**

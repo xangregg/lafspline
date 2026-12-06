@@ -330,10 +330,16 @@ export function prepareTargets(opts) {
  * @returns {{rows: {id: string, reviewed: boolean, weight: number, score: number,
  *     runs: {label: string, score: number, signature: string, items: {statement: string, penalty: number}[],
  *     violations: number[], penalties: number[], readings: string[], leaves: boolean,
- *     shape: {bends: number, extremes: number, inflections: number, steps: number}|null}[]}[],
- *     reviewed: ReturnType<typeof combineScores>, drafts: ReturnType<typeof combineScores>}}
+ *     shape: {bends: number, extremes: number, inflections: number, steps: number}|null,
+ *     fit: {clamped: boolean, settled: boolean, maxRatio: number, ed: number, flatShare: number,
+ *     ms: number}|null}[]}[], reviewed: ReturnType<typeof combineScores>,
+ *     drafts: ReturnType<typeof combineScores>}}
  *     a run's violations, penalties and readings are scoreTarget's, one per feature of the target, violated or
- *     not (NaN and '' for a fit that failed, whose shape is null); shape: the fit's counts, as in its signature
+ *     not (NaN and '' for a fit that failed, whose shape and fit are null); shape: the fit's counts, as in its
+ *     signature; fit: how the fit went (fitAt): clamped, the ambition asked for was above the top of its range,
+ *     so the fit is the one at the top whatever the knobs asked; settled, the search's support stopped changing;
+ *     maxRatio, its largest distance from the region's center in half-widths there; ed, its effective
+ *     dimension; flatShare, the share of the x range it is level on; ms, the time it took
  */
 export function scoreSettings(sets, knobs) {
     const rows = sets.map(({ id, target, runs }) => {
@@ -344,13 +350,15 @@ export function scoreSettings(sets, knobs) {
                 return { label, score: result.score, signature: signature(fit), items: result.items,
                     violations: result.violations, penalties: result.penalties, readings: result.readings,
                     leaves: result.leaves, shape: { bends: fit.bends, extremes: fit.extremes,
-                        inflections: fit.inflections, steps: fit.steps } };
+                        inflections: fit.inflections, steps: fit.steps },
+                    fit: { clamped: fit.clamped, settled: fit.settled, maxRatio: fit.maxRatio, ed: fit.ed,
+                        flatShare: fit.flatShare, ms: fit.ms } };
             }
             catch (err) {
                 return { label, score: 1, signature: 'failed',
                     items: [{ statement: `the fit failed: ${err.message ?? err}`, penalty: NaN }],
                     violations: target.features.map(() => NaN), penalties: target.features.map(() => NaN),
-                    readings: target.features.map(() => ''), leaves: false, shape: null };
+                    readings: target.features.map(() => ''), leaves: false, shape: null, fit: null };
             }
         });
         return { id, reviewed: target.reviewed, weight: target.weight ?? 1,

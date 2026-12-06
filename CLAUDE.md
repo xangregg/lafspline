@@ -48,6 +48,9 @@ tools/targets.mjs       drafts and scores the targets (npm run targets:draft, ta
 tools/search-settings.mjs  searches the phase-2 settings for the reviewed targets' best mean score (npm run
                         targets:search): a coordinate search on the screen's grids, from the defaults; --csv
                         <folder> writes its result as tables
+tools/explore-settings.mjs  scores a design of phase-2 settings (a covering array, a space-filling design or a
+                        sample, as CSV) on the reviewed targets, on worker threads (explore-worker.mjs), and writes
+                        a table with a row per setting, data set and seed (npm run targets:explore)
 targets/                what a good fit shows on each data set: weighted features per stretch of x (JSON, see its README); drafts until reviewed
 tools/serve.py          the dev server (http.server with a longer connection queue than python3 -m http.server); it
                         writes one thing, a target the app's editor saves (PUT targets/<id>.json or
