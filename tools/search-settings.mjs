@@ -23,7 +23,11 @@
 // together with it (LINKED_KNOBS): the ambition a/ε is on another scale under each penalty, so another penalty
 // at the same a/ε would always lose (the quadratic penalty at shaped bends' default leaves the region on 13 of
 // the 33 bundled data sets); each other penalty is scored at every a/ε of the grid and counts by its best, and
-// each other choice of λ by its best feature scale or undersmoothing.
+// each other choice of λ by its best feature scale or undersmoothing. So is the power penalty's exponent q: the
+// a/ε a q likes best rises as q falls (from about -1 at q 0.4 to 0.5 at q 0.1 on the reviewed targets), so that
+// another q at the a/ε of the present one reads far worse than it is. Links chain: another penalty is also
+// scored at every q that acts under it, each q at every a/ε, so the power penalty counts by its best pair of the
+// two and not by the q the search happens to stand at.
 //
 // The region's knobs (its coverage and its choice of λ) are moved like the fit's. A fit is made in its setting's
 // own region, and measured with the region at the defaults (targets.mjs scoreSettings).
@@ -60,8 +64,11 @@ const LINK_KNOBS = Object.freeze(['logRatio', 'flat', 'bendLength', 'extremumCos
     'logKappa', 'penalty', 'q', 'alpha', 'lambdaMode', 'featureScale', 'undersmooth']);
 // A knob moved together with another: when the search tries another value of the first, it also tries every
 // value of each of these (one at a time, where it acts), and the value counts by the best of them. The ambition
-// is on another scale under each penalty, and a choice of λ has its own strength.
-export const LINKED_KNOBS = Object.freeze({ penalty: ['logRatio'], lambdaMode: ['featureScale', 'undersmooth'] });
+// is on another scale under each penalty and under each exponent of the power penalty, and a choice of λ has its
+// own strength. A linked knob's value counts in turn by its own links: another penalty is scored at every
+// logRatio, and at every q with every logRatio, so the power penalty is read at its best q, not at the present one.
+export const LINKED_KNOBS = Object.freeze({ penalty: ['logRatio', 'q'], lambdaMode: ['featureScale', 'undersmooth'],
+    q: ['logRatio'] });
 
 /** A setting as a cache key: the knobs by name, so the order they were written in does not matter. */
 function keyOf(knobs) {
@@ -75,13 +82,14 @@ function keyOf(knobs) {
  * independent of the order of the knobs. Among moves that lower it equally, the one that goes least far along its
  * grid is taken (then the knob first by name), and a setting no better than the current one is never moved to, so
  * the search stays put on a plateau. Each setting is scored once. O(rounds × total grid values) evaluations,
- * times the linked knobs' grid values for the knobs that have them.
+ * times the linked knobs' grid values for the knobs that have them, and times those of their own links in turn.
  *
  * A knob's values are numbers, in ascending order, or names, in the order given: a name is one step from every
  * other. A knob that does not act at the current setting (opts.applies) is not moved there. A knob with linked
  * knobs (opts.linked) is moved together with them: each other value of it is scored as it is and with every
  * value of each linked knob that acts there, one linked knob at a time, and counts by the lowest of those; the
- * move sets both.
+ * move sets it too. Links chain: a linked knob's value counts by its own linked knobs in the same way, and the move
+ * sets them all (a knob already on the chain is not gone back to).
  *
  * @param {function(Object<string, number|string>): number} objective  lower is better; NaN counts as the worst
  * @param {Object<string, number|string>} start  every setting the objective needs, moved or not
@@ -125,19 +133,22 @@ export function searchGrid(objective, start, grids, opts = {}) {
         }
         return cache.get(k);
     };
-    /** A knob's value at a setting, alone and with each value of its linked knobs: the lowest of them. */
-    const best = (at, knob, value) => {
+    /**
+     * A knob's value at a setting, alone and with each value of its linked knobs: the lowest of them. A linked
+     * knob's value counts the same way, by its own links (chain: the knobs on the way here).
+     */
+    const best = (at, knob, value, chain = []) => {
         const moved = { ...at, [knob]: value };
         let cell = { value, score: score(moved), with: {} };
         if (value === at[knob])
             return cell;
         for (const other of linked[knob] ?? []) {
-            if (!(other in values) || !applies(other, moved))
+            if (!(other in values) || other === knob || chain.includes(other) || !applies(other, moved))
                 continue;
             for (const v of values[other]) {
-                const together = score({ ...moved, [other]: v });
-                if (together < cell.score)
-                    cell = { value, score: together, with: { [other]: v } };
+                const inner = best(moved, other, v, [...chain, knob]);
+                if (inner.score < cell.score)
+                    cell = { value, score: inner.score, with: { [other]: v, ...inner.with } };
             }
         }
         return cell;

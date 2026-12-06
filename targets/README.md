@@ -294,7 +294,27 @@ with the feature scale or the undersmoothing that goes with the choice. `penalty
   same `logRatio` would always lose: the quadratic penalty at shaped bends' default leaves the region on 13 of
   the 33 bundled data sets. The search scores each other penalty at every `logRatio` of the grid and counts it
   by the best, and each other choice of λ by its best feature scale or undersmoothing (`LINKED_KNOBS` in
-  `tools/search-settings.mjs`); a move sets both, and the report says `with` what.
+  `tools/search-settings.mjs`); a move sets every knob moved along, and the report says `with` what.
+- **`q` is moved with `logRatio` too.** Under the power penalty the `logRatio` a `q` likes best rises as `q`
+  falls. On the reviewed targets at seeds 1 to 5, with `flat` 0.15 and `featureScale` 0.06 (score + 0.2 ×
+  bending, the best of the `logRatio` values tried for each `q`, some of them off the grids):
+
+  | `q` | 0.1 | 0.15 | 0.2 | 0.25 | 0.3 | 0.35 | 0.4 | 0.5 | 0.75 | 1 | 1.5 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | best `logRatio` | 0.5 | 0 | −0.25 | −0.5 | −0.75 | −0.75 | −1 | −1.5 | −2.25 | −2.75 | −4 |
+  | score there | 0.150 | 0.132 | 0.121 | 0.111 | 0.127 | 0.129 | 0.139 | 0.168 | 0.196 | 0.204 | 0.243 |
+
+  Moved alone from `q` 0.25 at `logRatio` −0.5, the grid's other values read 0.222, 0.417, 0.606 and 0.707, far
+  worse than they are. Below 0.25 nothing is gained, so the grid ends there; `q` 1.5 has its best at the low end
+  of the `logRatio` grid.
+- **Links chain.** A linked knob's value counts by its own links in turn: another penalty is scored at every
+  `logRatio`, and at every `q` that acts under it with every `logRatio` (65 settings for the power penalty), and
+  a move sets all three. From the defaults the power penalty so reads 0.132, with `q` 0.25 and `logRatio` −0.5;
+  at the default `q` of 1 it read 0.206, and the search still makes no move from the defaults (0.117).
+- **A linked value is flattered a little,** and unevenly. It counts by the best of a grid of scores, and the
+  score is jumpy from one setting to the next: the 0.111 above stands on a ridge that reads 0.12 to 0.13 beside
+  it. The power penalty counts by the best of 65 scores, the sparse and the quadratic one by the best of 13, and
+  the penalty the search stands at by its one.
 - **A fit is measured with the region at the defaults,** whatever region it was made in. It is made in its
   setting's own region and must stay inside that one (else it scores 1). But a target's limits are in
   half-widths, and over these grids the median half-width runs from some 0.6 to 1.3 times the default's: in its

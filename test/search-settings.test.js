@@ -8,12 +8,12 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-    searchGrid, appLink, searchTables, csvText, writeTables, SEARCH_GAIN,
+    searchGrid, appLink, searchTables, csvText, writeTables, SEARCH_GAIN, LINKED_KNOBS,
 } from '../tools/search-settings.mjs';
 import {
     prepareTargets, scoreSettings, draftTarget, parseSettings, formatSettings, weighedScore,
 } from '../tools/targets.mjs';
-import { KNOB_DEFAULTS, KNOB_VALUES, fitAt } from '../tools/screen-knobs.mjs';
+import { KNOB_DEFAULTS, KNOB_VALUES, fitAt, knobApplies, settingKey } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
 
 const GRIDS = { a: [0, 1, 2, 3, 4], b: [-2, -1, 0, 1, 2], c: [10, 20, 30] };
@@ -141,6 +141,60 @@ test('a knob moved together with another counts by the best of the other\'s valu
     const inert = searchGrid(objective, start, grids, { linked: { kind: ['a'] },
         applies: (knob, k) => knob !== 'a' || k.kind === 'plain' });
     assert.deepEqual(inert.knobs, start);
+});
+
+test('knobs on a ridge are moved together, links chain, and the penalty is tried at each q with each logRatio', () => {
+    // a ridge along a + b = 4, lowest at a = 3: a step in either knob alone leaves the ridge and scores worse
+    const objective = k => Math.abs(k.a + k.b - 4) + Math.abs(k.a - 3) / 10;
+    const grids = { a: GRIDS.a, b: [0, 1, 2, 3, 4] };
+    const start = { a: 1, b: 3 };
+    // regression: moved alone, neither knob leaves the start
+    assert.deepEqual(searchGrid(objective, start, grids).knobs, start);
+    const together = searchGrid(objective, start, grids, { linked: { a: ['b'] } });
+    assert.deepEqual(together.knobs, { a: 3, b: 1 });
+    assert.deepEqual(together.moves.map(m => [m.knob, m.from, m.to, m.with]), [['a', 1, 3, { b: 1 }]]);
+    // the profile at the result has each other a at its own best b
+    assert.deepEqual(together.profile.a.map(cell => cell.with), [{ b: 4 }, { b: 3 }, { b: 2 }, {}, { b: 0 }]);
+
+    // links chain: kind sharp is best at c = 30, and there only at a = 4; c is linked from kind, and a from c
+    const chained = k => (k.kind === 'sharp' ? 0.1 + Math.abs(k.c - 30) / 10 + Math.abs(k.a - (k.c === 30 ? 4 : 0)) / 10
+        : 0.3 + k.a / 10);
+    const three = { kind: ['plain', 'sharp'], a: GRIDS.a, c: GRIDS.c };
+    const from = { kind: 'plain', a: 0, c: 10 };
+    // regression: with c linked from kind but a not from c, sharp reads 0.5 at best (c = 30 with a = 0) and loses
+    assert.deepEqual(searchGrid(chained, from, three, { linked: { kind: ['a', 'c'] } }).knobs, from);
+    const chain = searchGrid(chained, from, three, { linked: { kind: ['a', 'c'], c: ['a'] } });
+    assert.deepEqual(chain.knobs, { kind: 'sharp', a: 4, c: 30 });
+    assert.deepEqual(chain.moves.map(m => [m.knob, m.to, m.with]), [['kind', 'sharp', { c: 30, a: 4 }]]);
+    // links that point at each other end where they began
+    const loop = searchGrid(chained, from, three, { linked: { kind: ['c'], c: ['a'], a: ['c'] } });
+    assert.deepEqual(loop.knobs, { kind: 'sharp', a: 4, c: 30 });
+
+    // the tool's own links: the settings a search scores from a start, on an objective that only records them
+    assert.deepEqual([LINKED_KNOBS.q, LINKED_KNOBS.penalty], [['logRatio'], ['logRatio', 'q']]);
+    const before = { penalty: ['logRatio'], lambdaMode: LINKED_KNOBS.lambdaMode };
+    const scored = (from, linked) => {
+        const keys = new Set();
+        const record = knobs => {
+            keys.add(settingKey(knobs));
+            return 1;
+        };
+        searchGrid(record, from, KNOB_VALUES, { applies: knobApplies, linked, keyOf: settingKey });
+        return keys;
+    };
+    // under shaped bends q does not act and is not moved; the power penalty is tried from there at every other q
+    // with every logRatio, and nothing else is new
+    const others = KNOB_VALUES.q.length - 1;
+    const fromShaped = [...scored(KNOB_DEFAULTS, LINKED_KNOBS)].filter(key => !scored(KNOB_DEFAULTS, before).has(key));
+    assert.equal(fromShaped.length, others * KNOB_VALUES.logRatio.length);
+    const powerOnly = key => !key.includes(`,q=${KNOB_DEFAULTS.q},`) && key.includes('penalty=power');
+    assert.ok(fromShaped.every(powerOnly), fromShaped[0]);
+    assert.equal([...scored(KNOB_DEFAULTS, before)].every(key => scored(KNOB_DEFAULTS, LINKED_KNOBS).has(key)), true);
+    // under the power penalty every other q is scored at every logRatio beside the present one
+    const power = { ...KNOB_DEFAULTS, penalty: 'power' };
+    const more = [...scored(power, LINKED_KNOBS)].filter(key => !scored(power, before).has(key));
+    assert.equal(more.length, others * (KNOB_VALUES.logRatio.length - 1));
+    assert.ok(more.every(powerOnly), more[0]);
 });
 
 test('settings are written as --set reads them, Infinity included; a link carries what the app takes', async () => {
