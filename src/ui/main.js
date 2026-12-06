@@ -130,15 +130,19 @@ const state = {
     ambitionFrom: 'ratio', // the ambition knob: 'ratio' (a/ε, logRatio) | 'star' (decades from a*, ambition)
     logRatio: -2, // log₁₀ a/ε: the ambition against the pull toward the region's center
     ambition: -3.4, // decades from a*, the largest ambition before the fit leaves the region
-    flat: 0.15, // share of the ambition toward flat (D₁) rather than straight (D₂)
-    bendLength: SHAPE_DEFAULTS.length, // shaped bends: fraction of the x range (fit.js fitShaped)
+    // flat, bendLength, inflectionCost, logKappa and epsilon start where a search over the settings on the
+    // reviewed targets ended (targets/README.md, Searching the settings), not at the fitter's own defaults
+    // (fit.js SHAPE_DEFAULTS: a bend length of 0.05, an inflection at 1). tools/screen-knobs.mjs KNOB_DEFAULTS
+    // has the same values, and a test holds the two together.
+    flat: 0.2, // share of the ambition toward flat (D₁) rather than straight (D₂)
+    bendLength: 0.01, // shaped bends: fraction of the x range (fit.js fitShaped); this short, hardly any rounding
     extremumCost: SHAPE_DEFAULTS.extremum, // shaped bends: extra cost of an extremum, in plain bends
-    inflectionCost: SHAPE_DEFAULTS.inflection, // and of an inflection
+    inflectionCost: 2, // and of an inflection
     // two prototypes for shaped bends (fit.js fitShaped), off in the app's defaults:
     localMoves: false, // a local search over the steps and bends after the usual search (opts.localMoves)
     extremeTurns: false, // extremes charged at every turn of the fit, not once per bend (shape.extremesBy 'turns')
-    logKappa: 4, // log₁₀ κ
-    epsilon: 0.1, // pull toward the region's center (the core's default is 0.01: fit.js DEFAULT_EPSILON)
+    logKappa: 3.5, // log₁₀ κ
+    epsilon: 0.01, // pull toward the region's center (the core's default too: fit.js DEFAULT_EPSILON)
     anchors: [], // phase 2: [x, y] points the fit passes through exactly, or [x, y, slope] (core/anchors.js)
     lower: null, // phase 2: bounds on the fit, applied to a band's boxes (null: none); not to Aₙ
     upper: null,

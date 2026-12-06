@@ -29,9 +29,10 @@ test('the screen\'s defaults are the app\'s', () => {
     has('lambdaMode: \'scale\',');
     has('penalty: \'shaped\',');
     has('ambitionFrom: \'ratio\',');
-    has('bendLength: SHAPE_DEFAULTS.length,');
+    has(`bendLength: ${KNOB_DEFAULTS.bendLength},`);
     has('extremumCost: SHAPE_DEFAULTS.extremum,');
-    has('inflectionCost: SHAPE_DEFAULTS.inflection,');
+    has(`inflectionCost: ${KNOB_DEFAULTS.inflectionCost},`);
+    assert.equal(KNOB_DEFAULTS.extremumCost, SHAPE_DEFAULTS.extremum);
     assert.equal(REGION_DEFAULTS.scale, FEATURE_SCALE_START);
     assert.equal(KNOB_DEFAULTS.roundingLimit, SHAPE_DEFAULTS.roundingLimit);
 });

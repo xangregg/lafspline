@@ -363,7 +363,7 @@ export function bendingOf(grid, g, from, to, s) {
  * How much of the phase-1 fit's bending a fit keeps: its bending over the whole x range (bendingOf) as a share
  * of the phase-1 fit's. It is the implicit target beside staying inside the region: of two fits that show a
  * target's features alike, the one that bends less is the less ambitious. The bending alone would not compare
- * between data sets (at the app's defaults it runs from none to some 290 half-widths, as the data ask), so it is
+ * between data sets (at the app's defaults it runs from none to some 330 half-widths, as the data ask), so it is
  * set against the curve that follows the data without restraint: 0 is a straight line, 1 a fit that bends as
  * much as phase 1 found, and a fit with sharper corners than the phase-1 fit can pass 1.
  *

@@ -398,7 +398,10 @@ curvature √(1/q): a bend widens with its turn, and a small turn stays in one d
 The knob is a length L (fraction of the x range): q = (L·nseg)⁴/4 makes a bend leave its tangent by one median
 half-width over L, whatever the segments. Measured at a*: L = 0.05 rounds the sine's tops (largest |D₂β| 2.48 →
 0.97 median half-widths at n = 200), turns Tukey coal's sharp hump into one gentle bend and removes Nile's slight
-extremum; ozone, whose region forces its shape, barely changes; L ≤ 0.02 changes nothing on these.
+extremum; ozone, whose region forces its shape, barely changes; L ≤ 0.02 changes nothing on these. *App default
+since 2026-12-06: L = 0.01,* with flat 0.2, an inflection at 2, log₁₀ κ 3.5 and ε 0.01: where a search over the
+settings ended on the reviewed targets (targets/README.md, Searching the settings), which ask for sharper bends
+than L = 0.05 gives on several data sets. `SHAPE_DEFAULTS` in fit.js, the fitter's own, stays at 0.05 and 1.
 
 **Costs by a bend's shape**, judged by the straight pieces it joins (so a symmetric peak costs the same read from
 either end): extra for an extremum (sides sloping in opposite directions; a straight piece that rises less than 5%

@@ -34,8 +34,8 @@ The phase-2 fit is a cubic P-spline g = Bβ on a fine check grid. It minimizes
 
 where c and h are the region's center and half-width at each grid point (for Aₙ, each term is one interval instead:
 a box for the fit's mean over it). The first term makes the region nearly
-hard (κ = 10⁴); the second is a slight pull toward the center (ε = 0.1 in the app, from 0.01 to 1; 0.01 in the
-core's default) that also makes the fit unique. All
+hard (κ = 10^3.5 in the app); the second is a slight pull toward the center (ε = 0.01, the low end of the app's
+range of 0.01 to 1) that also makes the fit unique. All
 terms are scaled by the region's median half-width, with x mapped to [0, 1], so they mean the same whatever the
 units, the number of segments or the grid density. Inside the region only the ambition weight a and ε trade off, so
 the knob is **a/ε** (default 0.01): with a count of bends, a plain bend is kept only if it brings the fit closer to
@@ -44,8 +44,12 @@ ambition at which the fit still stays inside the region (to within 1% of its hal
 up on the region. Advanced has the older knob, decades from a\*, where 0 is the simplest fit inside; its meaning
 drifts between data sets, since a\* depends on how tight the region's tightest spot is.
 
-"Ambition" is departure from a straight line (second differences of β) and, with a share toward flat (15% by
+"Ambition" is departure from a straight line (second differences of β) and, with a share toward flat (20% by
 default), from a constant (first differences). How it is counted is the choice of penalty.
+
+The app's defaults for the share toward flat, the bend length, the cost of an inflection, κ and ε are where a
+search over the settings ended on the reviewed targets, the written-down judgments of what a good fit shows on
+each example ([targets/README.md](targets/README.md)); they were 15%, 5%, 1, 10⁴ and 0.1 before.
 
 ### Shaped bends (the default penalty)
 
@@ -63,15 +67,16 @@ consecutive nonzero second differences, by its shape:
 - **Rounding.** Each bend also pays q·Σd² for its second differences d. A turn T spread over m differences then
   costs about c·m + q·T²/m, least at a constant curvature, so a bend widens with how far it turns while a small turn
   stays short. q is set so that a bend leaves its tangent line by one median half-width of the region over the
-  *bend length* (5% of the x range by default), whatever the number of segments. The rounding cost levels off at
+  *bend length* (1% of the x range by default, at which bends are hardly rounded; 5% rounds the tops of a wave),
+  whatever the number of segments. The rounding cost levels off at
   0.2·(range of the center / median half-width)², so a turn the region forces to be sharp, such as a spike narrower
   than the bend length, costs at most about that much instead of dominating the fit and tilting the straight pieces
   beside it.
 - **Extremes.** A bend whose two sides slope in opposite directions (a local maximum or minimum) costs 2 more plain
   bends. A straight piece that rises less than 5% of a half-width counts as level, so rising and leveling off is not
   an extremum.
-- **Inflections.** Each change in the direction of bending costs 1 more plain bend, which discourages wiggles even
-  where the fit keeps rising.
+- **Inflections.** Each change in the direction of bending costs 2 more plain bends by default, which discourages
+  wiggles even where the fit keeps rising.
 
 The reweighting cannot trade an extremum or an inflection away, since the refit takes the signs of the differences
 from the region. So a shape search reruns the fit with sign constraints, a stretch kept monotone or bending one way,

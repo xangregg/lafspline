@@ -220,7 +220,7 @@ share of the phase-1 fit's, the curve that follows the data without restraint. 0
 that bends as much as phase 1 found; a fit with sharper corners than the phase-1 fit can pass 1.
 
 - **Why a share:** the bending alone does not compare between data sets. At the defaults it runs from none to
-  some 290 half-widths, as the data ask.
+  some 330 half-widths, as the data ask.
 - **The phase-1 fit** is the P-spline the region is built around, what the chart draws as the phase-1 fit. One
   that bends less than 1 half-width counts as bending 1, so that the share is not the ratio of two bendings the
   data cannot tell from none.
@@ -231,10 +231,11 @@ that bends as much as phase 1 found; a fit with sharper corners than the phase-1
   (`BENDING_WEIGHT` in `tools/targets.mjs`); at 0 the search minimizes the score alone. A fit that fails counts
   as a share of 1 there.
 - **It trades against the targets, and the weight decides.** The settings the targets like best bend more than
-  the defaults, on the very data sets they improve. Measured on the 39 reviewed targets (seeds 1 to 5), the
-  defaults keep 0.21 of the bending and the two best regions of a covering array of the grids 0.26 and 0.29,
-  with scores some 0.02 lower: a weight of about 0.05 breaks ties between settings that score alike, and from
-  about 0.25 to 0.45 the bending outweighs what those targets gain. The default, 0.2, is just below that.
+  the app's defaults of the time did (those before 2026-12-06, see Searching the settings), on the very data
+  sets they improve. Measured on the 39 reviewed targets (seeds 1 to 5), those defaults kept 0.21 of the bending
+  and the two best regions of a covering array of the grids 0.26 and 0.29, with scores some 0.02 lower: a weight
+  of about 0.05 breaks ties between settings that score alike, and from about 0.25 to 0.45 the bending outweighs
+  what those targets gain. The default, 0.2, is just below that.
 - **What it does not see:** it counts wanted bending too (a target that asks for a corner works against it
   there), and only the bending half of ambition: a steep straight line bends nothing and is not flat. On a
   plateau of a knob, where the fits are the same, so is the share.
@@ -257,6 +258,28 @@ score with 0.2 × their mean bending share on top (see Bending, under Scores), s
   score the result again and a link for the app (which has no rounding limit setting).
 - **With few reviewed targets** the result is what suits those data sets, and the report says so. With none it
   refuses.
+
+**The app's defaults are a result of it** (2026-12-06). A covering array of the grids (Scoring a design) gave the
+region to start in, and a search from its best neighborhood, at weight 0.2, ended at `flat` 0.2, `bendLength`
+0.01, `inflectionCost` 2, `logKappa` 3.5 and `epsilon` 0.01, with `logRatio` −2 and `extremumCost` 2 as they
+were. Before, the five were 0.15, 0.05, 1, 4 and 0.1.
+
+- On the 39 reviewed targets at seeds 1 to 5 the mean score went from 0.087 to 0.066 and the bending share from
+  0.21 to 0.26: 0.130 to 0.117 as the search counts it. A single setting's score is partly luck, so the two
+  were also read as the mean over 32 settings near each: 0.131 around the defaults before and 0.118 around the
+  search's start, which differs from its result in `logKappa` alone (6).
+- `flat`, `bendLength` and `inflectionCost` carry it. `logKappa` and `epsilon` are on a plateau: with them at 4
+  and 0.1, as before, the result reads 0.119, a difference within what a single setting's score moves by
+  chance.
+- The search also ended at a rounding limit of 0.05. The app has no such setting and the fitter's 0.2 stays:
+  the two score alike here (no run differs by more than 0.0002), a bend this short being hardly rounded.
+- Not every data set gains: `chicago-deaths-temperature`, `bike-sharing-temperature`, `dog-ages` and `sine`
+  score worse than before, on the limits of their sharpest bends.
+- The readings of "the default fit" quoted under Features (its bending on the sine, its sharpest bends on the
+  step, the ramp and the exponential) were taken at the defaults before. With a bend length of 0.01 the default
+  fit's bends are sharper than those readings say.
+- A search from the defaults now starts here, and a `--set` or `--add` that names only some knobs leaves the
+  others at these values, not at those it had when it was written.
 
 Options, after `--`: `--data`, `--seeds`, `--no-local` and `--set` (where to start) as for the scores;
 `--knobs logRatio,flat` to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain;

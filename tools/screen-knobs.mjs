@@ -45,15 +45,18 @@ export const BOOT_B_SMALL = 2000; // bootstrap replicates for n ≤ BOOT_SMALL_N
 export const BOOT_B_LARGE = 1000; // and above
 export const BOOT_SMALL_N = 1000; // observations
 
+// The app's defaults (src/ui/main.js state; a test holds the two together). flat, bendLength, inflectionCost,
+// epsilon and logKappa are where a search on the reviewed targets ended (targets/README.md), not the fitter's own
+// defaults; the rounding limit is not a setting of the app, which leaves it at the fitter's.
 export const KNOB_DEFAULTS = Object.freeze({
     logRatio: -2, // log₁₀ a/ε
-    flat: 0.15, // share of the ambition toward flat
-    bendLength: SHAPE_DEFAULTS.length, // share of the x range
+    flat: 0.2, // share of the ambition toward flat
+    bendLength: 0.01, // share of the x range
     extremumCost: SHAPE_DEFAULTS.extremum, // plain bends
-    inflectionCost: SHAPE_DEFAULTS.inflection, // plain bends
+    inflectionCost: 2, // plain bends
     roundingLimit: SHAPE_DEFAULTS.roundingLimit, // plain bends × (center's range / median half-width)²
-    epsilon: 0.1, // pull toward the region's center, per grid point
-    logKappa: 4, // log₁₀ κ, the weight outside the region
+    epsilon: 0.01, // pull toward the region's center, per grid point
+    logKappa: 3.5, // log₁₀ κ, the weight outside the region
 });
 
 // The values each knob is moved through; each list holds the knob's default. epsilon is moved with a/ε held, so
