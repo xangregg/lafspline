@@ -1,4 +1,5 @@
-// Scores a design: many settings of the phase-2 knobs, given as a table, each on every data set with a target.
+// Scores a design: many settings of the knobs, of the fit and of its region, given as a table, each on every data
+// set with a target.
 //
 // The search (search-settings.mjs) moves one knob at a time, so what it scores lies along the knobs' axes through
 // a few settings. That finds a local optimum and says nothing of what the knobs do together, or of the odd
@@ -9,8 +10,15 @@
 // seed, to explore in a statistics package. Each run's bending share is written too (how much of the phase-1
 // fit's bending the fit keeps), and each setting's mean of it, so that any weight on it can be tried in the table.
 //
+// Some knobs do not act at every setting (screen-knobs.mjs knobApplies: the shape costs without shaped bends, q
+// without the power penalty, the feature scale or the undersmoothing without the choice of λ it goes with). A
+// design gives them values all the same; two of its settings that differ only in such knobs are one setting,
+// scored once, and each row of the table names its knobs that do not act (inert).
+//
 // A setting takes seconds (every data set and seed is fitted), so they are scored on worker threads
-// (explore-worker.mjs), handed out one at a time. The data sets are prepared once and copied to the workers. Each
+// (explore-worker.mjs), handed out one at a time. The data sets are prepared once and copied to the workers. A
+// setting with region knobs off the defaults needs its own regions, which take some 7 times the fits' time: a
+// worker keeps those it has made, and is handed the settings whose regions it has before any other. Each
 // finished setting is appended to <out>/settings.jsonl, so a run that is stopped goes on where it was when it is
 // started again with the same design, data sets and targets (a change in those is refused: mixed scores would
 // pass for one run).
@@ -19,7 +27,8 @@
 //        [--add bendLength=0.02,extremumCost=1.5]... [--bending-weight 0.05] [--data ozone-annual,step]
 //        [--seeds 1,2,3] [--no-local]
 //   --design: a CSV file with a header line, a column per knob (those left out stay at their defaults) and, if
-//   wanted, a column `setting` numbering the rows (else they are numbered from 1);
+//   wanted, a column `setting` numbering the rows (else they are numbered from 1); a knob that is a name (penalty,
+//   lambdaMode) has the name in its cells;
 //   --levels: the design gives each knob's level, 1 for the first value of its grid (screen-knobs.mjs
 //   KNOB_VALUES), not the value itself; every level of every knob in the design must occur, so that a design
 //   made for other grids is refused;
@@ -34,11 +43,11 @@ import { Worker } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
-import { KNOB_DEFAULTS, KNOB_VALUES } from './screen-knobs.mjs';
+import { KNOB_DEFAULTS, KNOB_VALUES, knobApplies, settingKey, regionKey } from './screen-knobs.mjs';
 import {
     prepareTargets, parseSettings, formatSettings, parseBendingWeight, LOCAL_PREFIX, BENDING_WEIGHT,
 } from './targets.mjs';
-import { RUN_COLUMNS, runCells, writeTables } from './search-settings.mjs';
+import { RUN_COLUMNS, runCells, knobCell, writeTables } from './search-settings.mjs';
 import { SCORING } from '../src/core/targets.js';
 
 export const DEFAULT_JOBS = 4; // worker threads
@@ -46,17 +55,19 @@ const LOG_FILE = 'settings.jsonl';
 const PROGRESS_EVERY = 60; // seconds between progress lines
 const SCORE_DIGITS = 3; // decimals of a score in the report
 const BEST_SHOWN = 10; // settings listed in the report, best first
+// Region settings a worker is taken to hold (targets.mjs REGION_CACHE keeps as many per data set and seed, the
+// oldest going first): the settings whose regions a worker has are handed to it before others.
+const WORKER_REGIONS = 32;
 
-/** A setting as a key: the knobs by name, so the order they were written in does not matter. */
-function keyOf(knobs) {
-    return Object.keys(knobs).sort().map(name => `${name}=${knobs[name]}`).join(',');
-}
+/** A setting as a key: its knobs by name, those that do not act there at their defaults (settingKey). */
+const keyOf = settingKey;
 
 /**
  * A design read from CSV text: a header line, then a line per setting, a column per knob. Knobs without a column
- * stay at their defaults. With levels, a cell is the 1-based number of a value on the knob's grid, and the levels
- * of each knob in the design must be exactly those of its grid: a design made for a grid with another number of
- * values would otherwise be read against the wrong values without a sign of it.
+ * stay at their defaults. A knob that is a number has numbers in its cells, one that is a name (penalty,
+ * lambdaMode) one of its grid's names. With levels, every cell is the 1-based number of a value on the knob's
+ * grid, and the levels of each knob in the design must be exactly those of its grid: a design made for a grid
+ * with another number of values would otherwise be read against the wrong values without a sign of it.
  *
  * @param {string} text
  * @param {{levels?: boolean}} [opts]
@@ -75,15 +86,22 @@ export function readDesign(text, opts = {}) {
         throw new Error(`the design's columns must be knobs (${Object.keys(KNOB_DEFAULTS).join(', ')}), each once, `
             + `and may include setting; found ${header.join(', ')}`);
     }
+    // a name's cell is read as it is, unless the design gives levels
+    const named = name => !opts.levels && typeof KNOB_DEFAULTS[name] === 'string';
     const settings = lines.slice(1).map((line, k) => {
-        const cells = line.split(',').map(cell => Number(cell.trim()));
-        if (cells.length !== header.length || !cells.every(Number.isFinite))
+        const texts = line.split(',').map(cell => cell.trim());
+        const cells = texts.map((text, j) => (named(header[j]) ? text : Number(text)));
+        if (cells.length !== header.length || !cells.every((cell, j) => named(header[j]) || Number.isFinite(cell)))
             throw new Error(`the design's line ${k + 2} must have a number per column: ${line}`);
         const knobs = { ...KNOB_DEFAULTS };
         let setting = k + 1;
         header.forEach((name, j) => {
             if (name === 'setting')
                 setting = cells[j];
+            else if (named(name) && !KNOB_VALUES[name].includes(cells[j])) {
+                throw new Error(`the design's line ${k + 2}: ${name} ${cells[j] || '(empty)'}, which is one of `
+                    + `${KNOB_VALUES[name].join(', ')}`);
+            }
             else if (!opts.levels)
                 knobs[name] = cells[j];
             else if (Number.isInteger(cells[j]) && cells[j] >= 1 && cells[j] <= KNOB_VALUES[name].length)
@@ -126,64 +144,98 @@ function levelsOf(knobs) {
  *
  * @param {ReturnType<typeof import('./targets.mjs').scoreSettings>} scores
  * @returns {{mean: number, bending: number, worst: {id: string, score: number}|null, rows: {id: string,
- *     score: number, bending: number, runs: {label: string, score: number, leaves: boolean,
- *     bending: object|null, shape: object|null, fit: object|null, violations: number[],
+ *     score: number, bending: number, runs: {label: string, score: number, scoreOwn: number, leaves: boolean,
+ *     bending: object|null, region: object|null, shape: object|null, fit: object|null, violations: number[],
  *     penalties: number[]}[]}[]}}  mean, worst: of the reviewed data sets' scores; bending: the mean of their
  *     bending shares
  */
 export function compactScores(scores) {
     return { mean: scores.reviewed.mean, bending: scores.bending.reviewed, worst: scores.reviewed.worst,
         rows: scores.rows.map(row => ({ id: row.id, score: row.score, bending: row.bending,
-            runs: row.runs.map(run => ({ label: run.label, score: run.score, leaves: run.leaves,
-                bending: run.bending, shape: run.shape, fit: run.fit, violations: run.violations,
+            runs: row.runs.map(run => ({ label: run.label, score: run.score, scoreOwn: run.scoreOwn,
+                leaves: run.leaves, bending: run.bending, region: run.region, shape: run.shape, fit: run.fit,
+                violations: run.violations,
                 penalties: run.penalties })) })) };
 }
 
 /**
  * Scores settings on worker threads. Each worker gets a copy of the prepared data sets and is sent one setting at
  * a time, the next when it answers, so a slow setting holds up one worker only. O(settings) fits of every data
- * set and seed; a setting already in `done` is not scored again.
+ * set and seed; a setting already in `done` is not scored again, and of settings with the same key (keyOf: they
+ * differ only in knobs that do not act there) one is scored, for all of them.
+ *
+ * A worker keeps the regions it has made (targets.mjs regionFor), so it is sent a setting whose regions it has,
+ * else one whose regions no worker has, else any: settings that share their region knobs mostly go to one worker,
+ * and their regions are made once. The order the settings are scored in does not change their scores.
  *
  * @param {ReturnType<typeof prepareTargets>['sets']} sets
  * @param {{knobs: typeof KNOB_DEFAULTS}[]} settings
  * @param {{jobs?: number, done?: Map<string, object>, onDone?: function(number, object, boolean): void}} [opts]
  *     done: results by a setting's key (keyOf), from an earlier run; onDone: called with a setting's index and
- *     result as each is ready, and whether it was scored now
+ *     result as each is ready, and whether it was scored now (once per key: not for a setting that shares
+ *     another's result)
  * @returns {Promise<object[]>}  compactScores' result for each setting, in the settings' order, each with the
  *     seconds it took
  */
 export function runDesign(sets, settings, opts = {}) {
     const results = new Array(settings.length);
     const queue = [];
+    const sharing = new Map(); // by key: the settings waiting for the one in the queue
     settings.forEach((setting, index) => {
-        const known = opts.done?.get(keyOf(setting.knobs));
+        const key = keyOf(setting.knobs);
+        const known = opts.done?.get(key);
         if (known) {
             results[index] = known;
             opts.onDone?.(index, known, false);
         }
-        else
+        else if (sharing.has(key))
+            sharing.get(key).push(index);
+        else {
+            sharing.set(key, []);
             queue.push(index);
+        }
     });
     if (queue.length === 0)
         return Promise.resolve(results);
     const jobs = Math.min(opts.jobs ?? DEFAULT_JOBS, queue.length);
+    const atDefaults = regionKey(KNOB_DEFAULTS); // every worker has these regions from the start
     return new Promise((resolve, reject) => {
         const workers = [];
+        const held = new Map(); // worker → the region keys it is taken to hold, oldest first
         let left = queue.length;
         let failed = false;
         const stop = () => Promise.all(workers.map(worker => worker.terminate()));
         const next = worker => {
-            if (queue.length > 0) {
-                const index = queue.shift();
-                worker.postMessage({ index, knobs: settings[index].knobs });
+            if (queue.length === 0)
+                return;
+            const mine = held.get(worker);
+            const regions = queue.map(index => regionKey(settings[index].knobs));
+            let at = regions.findIndex(key => key === atDefaults || mine.includes(key));
+            if (at < 0)
+                at = regions.findIndex(key => !workers.some(other => held.get(other).includes(key)));
+            if (at < 0)
+                at = 0;
+            const [index] = queue.splice(at, 1);
+            if (regions[at] !== atDefaults && !mine.includes(regions[at])) {
+                mine.push(regions[at]);
+                if (mine.length > WORKER_REGIONS)
+                    mine.shift();
             }
+            worker.postMessage({ index, knobs: settings[index].knobs });
         };
         for (let k = 0; k < jobs; k++) {
             const worker = new Worker(new URL('./explore-worker.mjs', import.meta.url), { workerData: { sets } });
             workers.push(worker);
+            held.set(worker, []);
+        }
+        for (const worker of workers) {
             worker.on('message', ({ index, result }) => {
                 results[index] = result;
                 opts.onDone?.(index, result, true);
+                for (const other of sharing.get(keyOf(settings[index].knobs))) {
+                    results[other] = result;
+                    opts.onDone?.(other, result, false);
+                }
                 left--;
                 if (left === 0)
                     stop().then(() => resolve(results));
@@ -202,13 +254,26 @@ export function runDesign(sets, settings, opts = {}) {
 }
 
 /**
+ * Which of the settings is the defaults: by its key, not by where it came from, since a design may hold the
+ * defaults as one of its own rows (they are then not added a second time).
+ *
+ * @param {{knobs: typeof KNOB_DEFAULTS}[]} settings
+ * @returns {number}  its index, −1 when none is
+ */
+export function defaultsIndex(settings) {
+    const key = keyOf(KNOB_DEFAULTS);
+    return settings.findIndex(setting => keyOf(setting.knobs) === key);
+}
+
+/**
  * A scored design as a table, one row per setting, data set and seed, like the search's settings table (its
  * columns of the same name mean the same): the setting's number in the design, where it came from (source:
  * design, defaults or added), setting_score (the mean over the reviewed data sets, a signal's score its mean over
  * the seeds, each data set by its target's weight: the same on every row of a setting), setting_bending (the
  * mean of their bending shares, combined the same way: a search with a bending weight minimizes setting_score +
- * weight × setting_bending), a column per knob with its value and one with its level on the knob's grid (empty
- * off the grid), and the run (runCells).
+ * weight × setting_bending), inert (the knobs that do not act at the setting, whose values there say nothing:
+ * knobApplies), a column per knob with its value (a name for penalty and lambdaMode) and one with its level on
+ * the knob's grid (empty off the grid), and the run (runCells).
  *
  * @param {ReturnType<typeof readDesign>['settings']} settings
  * @param {Awaited<ReturnType<typeof runDesign>>} results
@@ -219,26 +284,30 @@ export function designTable(settings, results) {
     const rows = settings.flatMap((setting, k) => {
         const cells = { setting: setting.setting, source: setting.source,
             setting_score: Number.isFinite(results[k].mean) ? results[k].mean : '',
-            setting_bending: Number.isFinite(results[k].bending) ? results[k].bending : '' };
+            setting_bending: Number.isFinite(results[k].bending) ? results[k].bending : '',
+            inert: names.filter(name => !knobApplies(name, setting.knobs)).join(' ') };
         for (const name of names) {
-            cells[name] = Number.isFinite(setting.knobs[name]) ? setting.knobs[name] : '';
+            cells[name] = knobCell(setting.knobs[name]);
             cells[`${name}_level`] = setting.levels[name];
         }
         return results[k].rows.flatMap(row => row.runs.map(run => ({ ...cells, ...runCells(row.id, run) })));
     });
-    return { columns: ['setting', 'source', 'setting_score', 'setting_bending', ...names,
+    return { columns: ['setting', 'source', 'setting_score', 'setting_bending', 'inert', ...names,
         ...names.map(name => `${name}_level`), ...RUN_COLUMNS], rows };
 }
 
 /**
  * What a run of the tool depends on besides the settings, as a short hash: the data sets, their seeds, their
- * targets, the sizes of their grids, and how the features are scored (SCORING). A log of finished settings is
- * used again only under the same one.
+ * targets, the sizes of their grids, how the features are scored (SCORING), which knobs a setting has (a
+ * setting scored before a knob existed has no value for it, nor what the tables say of its runs since) and the
+ * region knobs' defaults, which make the region every fit is measured with. A log of finished settings is used
+ * again only under the same one.
  */
 export function fingerprint(sets) {
     const what = sets.map(set => [set.id, set.target, set.runs.map(run => [run.label, run.region.grid.length,
         run.height])]);
-    return createHash('sha256').update(JSON.stringify([SCORING, what])).digest('hex').slice(0, 16);
+    return createHash('sha256').update(JSON.stringify([SCORING, Object.keys(KNOB_DEFAULTS),
+        regionKey(KNOB_DEFAULTS), what])).digest('hex').slice(0, 16);
 }
 
 /**
@@ -268,7 +337,7 @@ export function readLog(file, print) {
         }
         if (entry.fingerprint !== print) {
             throw new Error(`${file} holds settings scored on other data sets, seeds or targets, or by an `
-                + 'earlier scoring: use another folder, or delete the file');
+                + 'earlier scoring or with other knobs: use another folder, or delete the file');
         }
         done.set(entry.key, entry.result);
     }
@@ -326,17 +395,22 @@ async function main() {
     const design = readDesign(readFileSync(opts.design, 'utf8'), { levels: opts.levels });
     // the defaults and the settings added, numbered on from the design's largest number
     const settings = [...design.settings];
-    const seen = new Set(settings.map(s => keyOf(s.knobs)));
+    // as written: two rows may be one setting once the knobs that do not act are set aside, but not the same row
+    const asWritten = knobs => Object.keys(knobs).sort().map(name => `${name}=${knobs[name]}`).join(',');
+    const seen = new Set(settings.map(s => asWritten(s.knobs)));
+    if (seen.size !== settings.length)
+        throw new Error('the design has the same setting more than once');
     let number = Math.max(...settings.map(s => s.setting));
     const extra = [['defaults', { ...KNOB_DEFAULTS }], ...opts.add.map(set => ['added', { ...KNOB_DEFAULTS, ...set }])];
     for (const [source, knobs] of extra) {
-        if (!seen.has(keyOf(knobs))) {
-            seen.add(keyOf(knobs));
+        // the defaults are added unless the design has them, whatever its knobs that do not act there say
+        const has = source === 'defaults' ? defaultsIndex(settings) >= 0 : seen.has(asWritten(knobs));
+        if (!has) {
+            seen.add(asWritten(knobs));
             settings.push({ setting: ++number, source, knobs, levels: levelsOf(knobs) });
         }
     }
-    if (seen.size !== settings.length)
-        throw new Error('the design has the same setting more than once');
+    const distinct = new Set(settings.map(s => keyOf(s.knobs)));
 
     const { sets: all } = prepareTargets(opts);
     const sets = all.filter(set => set.target.reviewed);
@@ -347,13 +421,19 @@ async function main() {
     mkdirSync(opts.out, { recursive: true });
     const log = `${opts.out.replace(/\/$/, '')}/${LOG_FILE}`;
     const done = readLog(log, print);
-    const waiting = settings.filter(s => !done.has(keyOf(s.knobs))).length;
+    const waiting = [...distinct].filter(key => !done.has(key)).length;
     console.log(`# A design scored: ${design.settings.length} settings from ${opts.design} (columns: `
         + `${design.knobs.join(', ')}${opts.levels ? '; as levels of the grids' : ''}) and `
         + `${settings.length - design.settings.length} more (the defaults, --add), on ${sets.length} reviewed `
         + `targets, ${runs} runs each${opts.seeds.length > 1 ? ` (signals at seeds ${opts.seeds.join(', ')})` : ''}.`);
+    if (distinct.size < settings.length) {
+        console.log(`${settings.length - distinct.size} of them differ from another only in knobs that do not act `
+            + `there (the table's inert column), so ${distinct.size} are scored.`);
+    }
+    console.log('A fit is made in its setting\'s own region and measured with the region at the defaults '
+        + '(score; score_own_region is the app\'s reading). Nothing counts what a region claims.');
     console.log(`${checkout() || 'not in a checkout'}; data sets, seeds and targets ${print}. `
-        + `${settings.length - waiting} already in ${log}, `
+        + `${distinct.size - waiting} already in ${log}, `
         + (waiting > 0 ? `${waiting} to score on ${Math.min(opts.jobs, waiting)} worker threads.` : 'none to score.'));
 
     let scored = 0;
@@ -389,7 +469,8 @@ async function main() {
     const ranked = result => (weight > 0 ? result.mean + weight * result.bending : result.mean);
     const order = settings.map((setting, k) => ({ setting, result: results[k] }))
         .sort((a, b) => ranked(a.result) - ranked(b.result));
-    const at = order.find(entry => entry.setting.source === 'defaults');
+    const defaults = settings[defaultsIndex(settings)];
+    const at = order.find(entry => entry.setting === defaults);
     console.log(`\n## Scores\nThe defaults score ${fmt(at.result.mean)} and keep ${fmt(at.result.bending)} of the `
         + 'phase-1 fit\'s bending (the mean bending share, which is not part of a score)'
         + (weight > 0 ? `: ${fmt(ranked(at.result))} with the bending at weight ${weight}, which the settings are `

@@ -9,11 +9,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
-    targetIndex, prepareTargets, scoreSettings, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
+    targetIndex, prepareTargets, scoreSettings, regionFor, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
     directionAt, frameHeight, localHalf, outsideOf, bendingShare, weighedScore, parseBendingWeight, KINDS,
     VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, BENDING_FLOOR, BENDING_WEIGHT,
 } from '../tools/targets.mjs';
-import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
+import { loadDataSets, defaultRegion, regionAt, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
 
 const G = 101;
@@ -579,6 +579,61 @@ test('settings are scored over data sets: a signal by its mean over seeds, revie
     // reviewed only
     const reviewed = prepareTargets({ data: new Set(['ozone-annual', 'step']), seeds: [1], reviewed: true });
     assert.ok(reviewed.sets.every(set => set.target.reviewed));
+});
+
+test('a fit made in another region is measured with the region at the defaults', () => {
+    const { sets } = prepareTargets({ data: new Set(['dog-ages', 'nile-flow']), seeds: [1] });
+    const run = sets.find(set => set.id === 'dog-ages').runs[0];
+    const { target } = sets.find(set => set.id === 'dog-ages');
+    // at the default region knobs the two regions are one: the score is the one in the region's own half-widths
+    const at = scoreSettings(sets, KNOB_DEFAULTS);
+    for (const row of at.rows) {
+        assert.equal(row.runs[0].scoreOwn, row.runs[0].score);
+        assert.equal(row.runs[0].region.halfRatio, 1);
+    }
+    assert.equal(regionFor(run, { ...KNOB_DEFAULTS, flat: 0.5, penalty: 'power' }), run.region);
+    // a 99% region is wider everywhere; the fit is made in it and measured with the 90% one
+    const wideKnobs = { ...KNOB_DEFAULTS, alpha: 0.99 };
+    const wide = scoreSettings(sets, wideKnobs);
+    assert.ok(wide.rows.every(row => row.runs[0].region.halfRatio > 1.1));
+    const dog = wide.rows.find(row => row.id === 'dog-ages').runs[0];
+    const own = regionAt(run.x, run.y, wideKnobs);
+    const fit = fitAt(own, wideKnobs);
+    assert.equal(dog.score, scoreTarget(target, run.region, fit, run.height).score);
+    assert.equal(dog.scoreOwn, scoreTarget(target, own, fit, run.height).score);
+    assert.deepEqual(dog.bending, bendingShare(run.region, fit.g));
+    assert.equal(dog.leaves, fit.leaves);
+    // regression: measured in its own, larger half-widths the same fit misses less of the target
+    assert.ok(dog.scoreOwn < dog.score - 0.01, `${dog.scoreOwn} against ${dog.score}`);
+    // the region is made once per setting of its knobs and kept with the run, whatever the fit's knobs
+    assert.equal(regionFor(run, { ...wideKnobs, flat: 0.5 }), regionFor(run, wideKnobs));
+    assert.deepEqual(regionFor(run, wideKnobs).half, own.half);
+    // knobs that do not act change nothing: q without the power penalty, the undersmoothing with a feature scale
+    const same = scoreSettings(sets, { ...wideKnobs, q: 0.5, undersmooth: 1 });
+    assert.deepEqual(same.rows.map(row => row.score), wide.rows.map(row => row.score));
+    // a penalty that counts no bends is not judged on a bends feature, and is no failed fit
+    const smooth = scoreSettings(sets, { ...KNOB_DEFAULTS, penalty: 'quadratic' });
+    const nile = smooth.rows.find(row => row.id === 'nile-flow').runs[0];
+    const bends = sets.find(set => set.id === 'nile-flow').target.features.findIndex(f => f.kind === 'bends');
+    assert.ok(bends >= 0, 'the Nile\'s target should have a bends feature');
+    assert.ok(Number.isNaN(nile.violations[bends]) && nile.violations.some(Number.isFinite));
+    assert.deepEqual([nile.signature, nile.shape.bends, nile.fit.settled], ['smooth', undefined, true]);
+    // a region that cannot be made fails its run, there and each time after: data on a line have no spread
+    const x = Float64Array.from({ length: 50 }, (_, i) => i / 49);
+    const line = [{ id: 'line', target: { ...target, features: [{ kind: 'up', from: 0.2, to: 0.8 }] },
+        runs: [{ label: '', x, y: x.map(v => 2 * v), region: run.region, height: 2 }] }];
+    for (let k = 0; k < 2; k++) {
+        const failed = scoreSettings(line, wideKnobs).rows[0].runs[0];
+        assert.deepEqual([failed.score, failed.signature, failed.region, failed.bending], [1, 'failed', null, null]);
+        assert.match(failed.items[0].statement, /the fit failed: .*no spread/);
+    }
+    // a setting without one of the knobs is refused, not scored at whatever the fitter falls back on
+    const { penalty, alpha, ...older } = KNOB_DEFAULTS;
+    assert.throws(() => scoreSettings(sets, older), /a setting needs every knob; it has no penalty, alpha/);
+    // a region on another check grid than the yardstick's is no failed fit: it stops the scoring
+    const other = [{ ...sets[0], runs: [{ ...sets[0].runs[0], regions: undefined,
+        region: sets[1].runs[0].region }] }];
+    assert.throws(() => scoreSettings(other, wideKnobs), /another check grid/);
 });
 
 test('a draft cuts the x range into stretches: level, rising or falling, and turns', () => {

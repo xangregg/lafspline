@@ -1,4 +1,4 @@
-// Search over the phase-2 settings for the ones the reviewed targets like best.
+// Search over the settings, of the fit and of its region, for the ones the reviewed targets like best.
 //
 // What is minimized is the mean score of the reviewed targets (tools/targets.mjs scoreSettings: each data set 0 to
 // 1, a signal by its mean over the seeds). The drafts are left out of it: they describe the fit at the defaults,
@@ -17,7 +17,16 @@
 // on these grids: a gain that needs two knobs moved at once is not found, nor a value between two grid values.
 // On a plateau it stays where it is, so a knob the targets do not care about keeps its default.
 //
-// The regions are the app's defaults throughout (defaultRegion): the search moves the fit's settings only.
+// Two kinds of knob need more than that. A knob that does not act at a setting (screen-knobs.mjs knobApplies: the
+// shape costs without shaped bends, q without the power penalty, the feature scale or the undersmoothing without
+// the choice of λ it goes with) is not moved there. And a knob that changes what another one means is moved
+// together with it (LINKED_KNOBS): the ambition a/ε is on another scale under each penalty, so another penalty
+// at the same a/ε would always lose (the quadratic penalty at shaped bends' default leaves the region on 13 of
+// the 33 bundled data sets); each other penalty is scored at every a/ε of the grid and counts by its best, and
+// each other choice of λ by its best feature scale or undersmoothing.
+//
+// The region's knobs (its coverage and its choice of λ) are moved like the fit's. A fit is made in its setting's
+// own region, and measured with the region at the defaults (targets.mjs scoreSettings).
 //
 // Usage: node tools/search-settings.mjs [--data ozone-annual,step] [--seeds 1,2,3] [--knobs logRatio,flat]
 //        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--bending-weight 0.05] [--no-local] [--csv folder]
@@ -33,7 +42,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
-import { KNOB_DEFAULTS, KNOB_VALUES } from './screen-knobs.mjs';
+import { KNOB_DEFAULTS, KNOB_VALUES, knobApplies, settingKey } from './screen-knobs.mjs';
 import {
     prepareTargets, scoreSettings, printScores, parseSettings, formatSettings, weighedScore, parseBendingWeight,
     LOCAL_PREFIX, BENDING_WEIGHT,
@@ -48,7 +57,11 @@ const SCORE_DIGITS = 3; // decimals of a score in the report
 const APP_URL = 'http://localhost:8002/';
 // the knobs a link to the app can carry (src/ui/urlstate.js); the rounding limit is not a setting of the app
 const LINK_KNOBS = Object.freeze(['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'epsilon',
-    'logKappa']);
+    'logKappa', 'penalty', 'q', 'alpha', 'lambdaMode', 'featureScale', 'undersmooth']);
+// A knob moved together with another: when the search tries another value of the first, it also tries every
+// value of each of these (one at a time, where it acts), and the value counts by the best of them. The ambition
+// is on another scale under each penalty, and a choice of λ has its own strength.
+export const LINKED_KNOBS = Object.freeze({ penalty: ['logRatio'], lambdaMode: ['featureScale', 'undersmooth'] });
 
 /** A setting as a cache key: the knobs by name, so the order they were written in does not matter. */
 function keyOf(knobs) {
@@ -61,45 +74,86 @@ function keyOf(knobs) {
  * SEARCH_GAIN or maxRounds moves are made. Taking the best move of a round, not the first, makes the result
  * independent of the order of the knobs. Among moves that lower it equally, the one that goes least far along its
  * grid is taken (then the knob first by name), and a setting no better than the current one is never moved to, so
- * the search stays put on a plateau. Each setting is scored once. O(rounds × total grid values) evaluations.
+ * the search stays put on a plateau. Each setting is scored once. O(rounds × total grid values) evaluations,
+ * times the linked knobs' grid values for the knobs that have them.
  *
- * @param {function(Object<string, number>): number} objective  lower is better; NaN counts as the worst
- * @param {Object<string, number>} start  every setting the objective needs, moved or not
- * @param {Object<string, number[]>} grids  the knobs moved and their values; start's value is added where missing
- * @param {{maxRounds?: number, gain?: number, onMove?: function(object): void}} [opts]  onMove: called with each
- *     move as it is made
- * @returns {{knobs: Object<string, number>, score: number, startScore: number,
- *     moves: {knob: string, from: number, to: number, score: number, evaluations: number}[], converged: boolean,
- *     evaluations: number, profile: Object<string, {value: number, score: number}[]>, edges: string[]}}
- *     knobs: the result; moves: in order, with the score after each and the settings scored so far; converged:
- *     false when maxRounds stopped it; evaluations: distinct settings scored; profile: each knob's score across
- *     its grid at the result, the rest held; edges: the knobs that ended at an end of their grid
+ * A knob's values are numbers, in ascending order, or names, in the order given: a name is one step from every
+ * other. A knob that does not act at the current setting (opts.applies) is not moved there. A knob with linked
+ * knobs (opts.linked) is moved together with them: each other value of it is scored as it is and with every
+ * value of each linked knob that acts there, one linked knob at a time, and counts by the lowest of those; the
+ * move sets both.
+ *
+ * @param {function(Object<string, number|string>): number} objective  lower is better; NaN counts as the worst
+ * @param {Object<string, number|string>} start  every setting the objective needs, moved or not
+ * @param {Object<string, (number|string)[]>} grids  the knobs moved and their values; start's value is added
+ *     where missing
+ * @param {{maxRounds?: number, gain?: number, onMove?: function(object): void,
+ *     applies?: function(string, object): boolean, linked?: Object<string, readonly string[]>,
+ *     keyOf?: function(object): string}} [opts]  onMove: called with each move as it is made; applies: whether
+ *     a knob acts at a setting (always); linked: the knobs moved together with a knob, which must be in grids
+ *     to be moved; keyOf: a setting's key, the same for settings that need not be scored twice (the knobs by
+ *     name)
+ * @returns {{knobs: Object<string, number|string>, score: number, startScore: number,
+ *     moves: {knob: string, from: number|string, to: number|string, with: object, score: number,
+ *     evaluations: number}[], converged: boolean, evaluations: number,
+ *     profile: Object<string, {value: number|string, score: number, with: object}[]>, edges: string[]}}
+ *     knobs: the result; moves: in order, with the score after each and the settings scored so far, and in
+ *     `with` the linked knobs moved along and their values ({} when none); converged: false when maxRounds
+ *     stopped it; evaluations: distinct settings scored; profile: each knob's score across its grid at the
+ *     result, the rest held but for the linked knobs in a cell's `with` (a knob that does not act at the result
+ *     has its one value); edges: the knobs with numbers that ended at an end of their grid
  */
 export function searchGrid(objective, start, grids, opts = {}) {
     const maxRounds = opts.maxRounds ?? MAX_ROUNDS;
     const gain = opts.gain ?? SEARCH_GAIN;
+    const applies = opts.applies ?? (() => true);
+    const linked = opts.linked ?? {};
+    const key = opts.keyOf ?? keyOf;
+    const named = knob => typeof start[knob] === 'string';
     const values = {};
-    for (const [knob, grid] of Object.entries(grids))
-        values[knob] = [...new Set([...grid, start[knob]])].sort((a, b) => a - b);
+    for (const [knob, grid] of Object.entries(grids)) {
+        values[knob] = [...new Set([...grid, start[knob]])];
+        if (!named(knob))
+            values[knob].sort((a, b) => a - b);
+    }
     const cache = new Map();
     const score = knobs => {
-        const key = keyOf(knobs);
-        if (!cache.has(key)) {
+        const k = key(knobs);
+        if (!cache.has(k)) {
             const v = objective(knobs);
-            cache.set(key, Number.isNaN(v) ? Infinity : v);
+            cache.set(k, Number.isNaN(v) ? Infinity : v);
         }
-        return cache.get(key);
+        return cache.get(k);
+    };
+    /** A knob's value at a setting, alone and with each value of its linked knobs: the lowest of them. */
+    const best = (at, knob, value) => {
+        const moved = { ...at, [knob]: value };
+        let cell = { value, score: score(moved), with: {} };
+        if (value === at[knob])
+            return cell;
+        for (const other of linked[knob] ?? []) {
+            if (!(other in values) || !applies(other, moved))
+                continue;
+            for (const v of values[other]) {
+                const together = score({ ...moved, [other]: v });
+                if (together < cell.score)
+                    cell = { value, score: together, with: { [other]: v } };
+            }
+        }
+        return cell;
     };
     /** Every knob's scores across its grid at a setting: one round's evaluations, and the result's profile. */
     const sweep = at => {
         const profile = {};
-        for (const knob of Object.keys(values))
-            profile[knob] = values[knob].map(value => ({ value, score: score({ ...at, [knob]: value }) }));
+        for (const knob of Object.keys(values)) {
+            profile[knob] = applies(knob, at) ? values[knob].map(value => best(at, knob, value))
+                : [{ value: at[knob], score: score(at), with: {} }];
+        }
         return profile;
     };
     let current = { ...start };
-    let best = score(current);
-    const startScore = best;
+    let lowest = score(current);
+    const startScore = lowest;
     const moves = [];
     let converged = false;
     let profile = sweep(current);
@@ -107,61 +161,80 @@ export function searchGrid(objective, start, grids, opts = {}) {
         let move = null;
         for (const knob of Object.keys(values).sort()) {
             const here = values[knob].indexOf(current[knob]);
-            profile[knob].forEach((cell, k) => {
-                if (!(cell.score < best - gain))
-                    return;
-                const far = Math.abs(k - here);
+            for (const cell of profile[knob]) {
+                if (!(cell.score < lowest - gain))
+                    continue;
+                const far = named(knob) ? 1 : Math.abs(values[knob].indexOf(cell.value) - here);
                 // better by more than the gain, or as good and nearer: knobs come by name, so an equal one is kept
                 if (!move || cell.score < move.score - gain
                     || (Math.abs(cell.score - move.score) <= gain && far < move.far))
-                    move = { knob, to: cell.value, score: cell.score, far };
-            });
+                    move = { knob, to: cell.value, with: cell.with, score: cell.score, far };
+            }
         }
         if (!move) {
             converged = true;
             break;
         }
-        const made = { knob: move.knob, from: current[move.knob], to: move.to, score: move.score };
-        current = { ...current, [move.knob]: move.to };
-        best = move.score;
+        const made = { knob: move.knob, from: current[move.knob], to: move.to, with: move.with, score: move.score };
+        current = { ...current, [move.knob]: move.to, ...move.with };
+        lowest = move.score;
         profile = sweep(current);
         moves.push({ ...made, evaluations: cache.size });
         opts.onMove?.(moves[moves.length - 1]);
     }
-    const edges = Object.keys(values).filter(knob => values[knob].length > 1
+    const edges = Object.keys(values).filter(knob => !named(knob) && values[knob].length > 1
+        && applies(knob, current)
         && (current[knob] === values[knob][0] || current[knob] === values[knob][values[knob].length - 1]));
-    return { knobs: current, score: best, startScore, moves, converged, evaluations: cache.size, profile, edges };
+    return { knobs: current, score: lowest, startScore, moves, converged, evaluations: cache.size, profile, edges };
 }
 
 // What the tables with a row per setting, data set and seed say of a run: its score, how much of the phase-1 fit's
 // bending its fit keeps, its fit's counts and how the fit went (scoreSettings: a fit that failed has no bending,
-// counts or diagnostics, and those cells are empty)
-export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'score', 'bending_share', 'bending_fit',
-    'bending_phase1', 'bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves', 'failed', 'clamped',
-    'settled', 'max_ratio', 'ed', 'flat_share', 'ms']);
+// counts or diagnostics, and those cells are empty; so are the counts a fit's penalty does not make)
+export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'score', 'score_own_region', 'bending_share',
+    'bending_fit', 'bending_phase1', 'bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves', 'failed',
+    'clamped', 'settled', 'max_ratio', 'ed', 'flat_share', 'half_ratio', 'region_ed', 'ms']);
 
 /**
  * A run's cells for RUN_COLUMNS.
  *
  * @param {string} id  the data set
  * @param {ReturnType<typeof scoreSettings>['rows'][0]['runs'][0]} run
- * @returns {object}  bending_share: the fit's bending over the whole x range as a share of the phase-1 fit's
- *     (bendingShare), which is not part of the score; bending_fit, bending_phase1: the two bendings, median
- *     half-widths; clamped: 1 when the ambition asked for was above the top of its range, so that the fit is
+ * @returns {object}  score: the run's, its features measured with the region at the defaults; score_own_region:
+ *     the same measured with the setting's own region, which is what the app shows there (equal to score at the
+ *     default region knobs); bending_share: the fit's bending over the whole x range as a share of the phase-1
+ *     fit's (bendingShare), which is not part of the score; bending_fit, bending_phase1: the two bendings, median
+ *     half-widths, both of the region at the defaults; bends, extremes, inflections, steps: as the fit's penalty
+ *     counts them (screen-knobs.mjs fitAt: empty where it does not); half_ratio: the median half-width of the
+ *     setting's region over that of the region at the defaults; region_ed: the effective dimension of the
+ *     setting's phase-1 fit; clamped: 1 when the ambition asked for was above the top of its range, so that the fit is
  *     the one at the top, whatever logRatio and epsilon were; settled: 0 when the fitter's search stopped
  *     before its support stopped changing; max_ratio: the fit's largest distance from the region's center, in
- *     half-widths there; ed: effective dimension; flat_share: share of the x range the fit is level on; ms: the
+ *     half-widths there; ed: effective dimension; flat_share: share of the x range the fit is level on, by
+ *     the half-widths of the setting's own region (as max_ratio is); ms: the
  *     fit's time, which depends on the machine and what else it was doing
  */
 export function runCells(id, run) {
     const flag = v => (v === undefined ? undefined : (v ? 1 : 0));
     return { data_set: id, kind: id.startsWith(LOCAL_PREFIX) ? 'local' : (SIGNALS[id] ? 'signal' : 'example'),
-        seed: run.label, score: run.score, bending_share: run.bending?.share, bending_fit: run.bending?.fit,
+        seed: run.label, score: run.score, score_own_region: run.scoreOwn, bending_share: run.bending?.share,
+        bending_fit: run.bending?.fit,
         bending_phase1: run.bending?.reference, bends: run.shape?.bends, extremes: run.shape?.extremes,
         inflections: run.shape?.inflections, steps: run.shape?.steps,
         violated: run.penalties.filter(p => p > 0).length, leaves: run.leaves ? 1 : 0, failed: run.shape ? 0 : 1,
         clamped: flag(run.fit?.clamped), settled: flag(run.fit?.settled), max_ratio: run.fit?.maxRatio,
-        ed: run.fit?.ed, flat_share: run.fit?.flatShare, ms: run.fit?.ms };
+        ed: run.fit?.ed, flat_share: run.fit?.flatShare, half_ratio: run.region?.halfRatio,
+        region_ed: run.region?.ed, ms: run.fit?.ms };
+}
+
+/** A knob's value in a table: a name as it is, a number unless it is not finite (empty then). */
+export function knobCell(value) {
+    return typeof value === 'string' || Number.isFinite(value) ? value : '';
+}
+
+/** The linked knobs moved along with a knob, as --set writes them ('' when none). */
+function withText(linked) {
+    return Object.entries(linked ?? {}).map(([name, value]) => `${name}=${value}`).join(',');
 }
 
 /**
@@ -175,9 +248,10 @@ export function runCells(id, run) {
  * A search scores the start, then every other value of every knob around it, and the same around each setting
  * it moves to. differs_from_start and differs_from_result name the knobs a setting has otherwise than there
  * (separated by a space, empty for the setting itself): the rows with one knob in differs_from_result are that
- * knob's profile at the result, per data set and seed. A knob's value that is not a finite number (a rounding
- * limit of Infinity, which --set can give) is empty in its column, and a knob that takes one has a <knob>_label
- * column beside it.
+ * knob's profile at the result, per data set and seed. A knob that is a name (penalty, lambdaMode) has the name in
+ * its column. A number knob's value that is not finite (a rounding limit of Infinity, which --set can give) is
+ * empty in its column, and a knob that takes one has a <knob>_label column beside it. inert names the knobs that
+ * do not act at the setting (knobApplies), whose values there say nothing.
  *
  * @param {{knobs: Object<string, number>, scores: ReturnType<typeof scoreSettings>}[]} scored  the settings in
  *     the order they were scored, the start first, each with its scores (of the data sets searched on)
@@ -186,7 +260,8 @@ export function runCells(id, run) {
  */
 export function settingsTable(scored, result) {
     const names = Object.keys(KNOB_DEFAULTS);
-    const labeled = names.filter(knob => scored.some(({ knobs }) => !Number.isFinite(knobs[knob])));
+    const labeled = names.filter(knob => scored.some(({ knobs }) => typeof knobs[knob] !== 'string'
+        && !Number.isFinite(knobs[knob])));
     const differs = (knobs, from) => names.filter(knob => knobs[knob] !== from[knob]).join(' ');
     const start = scored.length > 0 ? scored[0].knobs : result;
     const rows = scored.flatMap(({ knobs, scores }, k) => {
@@ -195,25 +270,28 @@ export function settingsTable(scored, result) {
         const setting = { setting: k + 1, setting_score: Number.isFinite(scores.reviewed.mean)
             ? scores.reviewed.mean : '', setting_bending: Number.isFinite(scores.bending.reviewed)
             ? scores.bending.reviewed : '', is_start: from === '' ? 1 : 0, is_result: to === '' ? 1 : 0,
-            differs_from_start: from, differs_from_result: to };
+            differs_from_start: from, differs_from_result: to,
+            inert: names.filter(knob => !knobApplies(knob, knobs)).join(' ') };
         for (const knob of names)
-            setting[knob] = Number.isFinite(knobs[knob]) ? knobs[knob] : '';
+            setting[knob] = knobCell(knobs[knob]);
         for (const knob of labeled)
             setting[`${knob}_label`] = String(knobs[knob]);
         return scores.rows.flatMap(row => row.runs.map(run => ({ ...setting, ...runCells(row.id, run) })));
     });
     return { columns: ['setting', 'setting_score', 'setting_bending', 'is_start', 'is_result', 'differs_from_start',
-        'differs_from_result', ...names, ...labeled.map(knob => `${knob}_label`), ...RUN_COLUMNS], rows };
+        'differs_from_result', 'inert', ...names, ...labeled.map(knob => `${knob}_label`), ...RUN_COLUMNS], rows };
 }
 
 /**
  * A search's result as tables, for a statistics package: what the report prints, at full precision, and beside it
  * what the report leaves out, every feature of every target at the defaults and at the result, violated or not.
  * One row per:
- * - moves: step of the search (0: the start), with the knob moved and the score after it (what was minimized:
- *   with a bending weight, the mean score and the weighted bending share together);
+ * - moves: step of the search (0: the start), with the knob moved, the linked knobs moved along with it (with)
+ *   and the score after it (what was minimized: with a bending weight, the mean score and the weighted bending
+ *   share together);
  * - knobs: knob, with its default and its result;
- * - profile: value of a knob's grid, with the score there at the result, the other knobs held;
+ * - profile: value of a knob's grid, with the score there at the result, the other knobs held but for the linked
+ *   ones in `with`, at the values that score best there;
  * - data-sets: data set, with its score and its bending share at the defaults and at the result (a signal's:
  *   the means over its seeds);
  * - runs: data set and seed, with both scores, both bending shares and the counts of both fits;
@@ -232,17 +310,17 @@ export function settingsTable(scored, result) {
  */
 export function searchTables(result, sets, atResult, atDefaults, scored) {
     const number = v => (Number.isFinite(v) ? v : '');
-    const moves = [{ step: 0, knob: '', from: '', to: '', score: result.startScore, settings_scored: '' },
+    const moves = [{ step: 0, knob: '', from: '', to: '', with: '', score: result.startScore, settings_scored: '' },
         ...result.moves.map((move, k) => ({ step: k + 1, knob: move.knob, from: number(move.from),
-            to: number(move.to), from_label: String(move.from), to_label: String(move.to), score: move.score,
-            settings_scored: move.evaluations }))];
+            to: number(move.to), from_label: String(move.from), to_label: String(move.to),
+            with: withText(move.with), score: move.score, settings_scored: move.evaluations }))];
     const knobs = Object.keys(KNOB_DEFAULTS).map(knob => ({ knob, default_label: String(KNOB_DEFAULTS[knob]),
         result_label: String(result.knobs[knob]), default: number(KNOB_DEFAULTS[knob]),
         result: number(result.knobs[knob]), changed: result.knobs[knob] !== KNOB_DEFAULTS[knob] ? 1 : 0,
         moved: knob in result.profile ? 1 : 0, at_grid_end: result.edges.includes(knob) ? 1 : 0 }));
     const profile = Object.entries(result.profile).flatMap(([knob, cells]) => cells.map(cell => ({ knob,
-        value_label: String(cell.value), value: number(cell.value), score: number(cell.score),
-        at_result: cell.value === result.knobs[knob] ? 1 : 0,
+        value_label: String(cell.value), value: number(cell.value), with: withText(cell.with),
+        score: number(cell.score), at_result: cell.value === result.knobs[knob] ? 1 : 0,
         at_default: cell.value === KNOB_DEFAULTS[knob] ? 1 : 0 })));
 
     const both = [['defaults', atDefaults], ['result', atResult]];
@@ -293,11 +371,13 @@ export function searchTables(result, sets, atResult, atDefaults, scored) {
     });
     const per = suffixes => ['defaults', 'result'].flatMap(name => suffixes.map(suffix => `${suffix}_${name}`));
     return {
-        moves: { columns: ['step', 'knob', 'from', 'to', 'from_label', 'to_label', 'score', 'settings_scored'],
+        moves: { columns: ['step', 'knob', 'from', 'to', 'from_label', 'to_label', 'with', 'score',
+            'settings_scored'],
             rows: moves },
         knobs: { columns: ['knob', 'default_label', 'result_label', 'default', 'result', 'changed', 'moved',
             'at_grid_end'], rows: knobs },
-        profile: { columns: ['knob', 'value_label', 'value', 'score', 'at_result', 'at_default'], rows: profile },
+        profile: { columns: ['knob', 'value_label', 'value', 'with', 'score', 'at_result', 'at_default'],
+            rows: profile },
         'data-sets': { columns: ['data_set', 'kind', 'reviewed', 'target_weight', 'seeds', 'features',
             'feature_weight', 'score_defaults', 'score_result', 'change', 'bending_defaults', 'bending_result'],
         rows: dataSets },
@@ -389,13 +469,15 @@ function parseArgs(argv) {
  * A link to the app at these settings, and the knobs it cannot carry.
  *
  * @param {typeof KNOB_DEFAULTS} knobs
- * @returns {{url: string, left: string[]}}  url: the settings that differ from the defaults, without a data set;
- *     left: the differing knobs that are not settings of the app
+ * @returns {{url: string, left: string[]}}  url: the settings that differ from the defaults, without a data set
+ *     (the undersmoothing as the app's links write it, by its divisor); left: the differing knobs that are not
+ *     settings of the app
  */
 export function appLink(knobs) {
     const changed = Object.keys(KNOB_DEFAULTS).filter(name => knobs[name] !== KNOB_DEFAULTS[name]);
     const carried = changed.filter(name => LINK_KNOBS.includes(name));
-    return { url: `${APP_URL}#${carried.map(name => `${name}=${knobs[name]}`).join('&')}`,
+    const written = name => (name === 'undersmooth' ? Math.round(1 / knobs[name]) : knobs[name]);
+    return { url: `${APP_URL}#${carried.map(name => `${name}=${written(name)}`).join('&')}`,
         left: changed.filter(name => !LINK_KNOBS.includes(name)) };
 }
 
@@ -435,10 +517,12 @@ function main() {
             scored.push({ knobs: { ...knobs }, scores });
         return weighedScore(scores, opts.bendingWeight);
     };
-    const result = searchGrid(objective, start, grids, { maxRounds: opts.rounds, gain: opts.gain, onMove: move => {
-        console.log(`move ${move.knob} ${move.from} → ${move.to}: score ${fmt(move.score)} `
-            + `(${move.evaluations} settings scored)`);
-    } });
+    const along = linked => (withText(linked) ? ` with ${withText(linked)}` : '');
+    const result = searchGrid(objective, start, grids, { maxRounds: opts.rounds, gain: opts.gain,
+        applies: knobApplies, linked: LINKED_KNOBS, keyOf: settingKey, onMove: move => {
+            console.log(`move ${move.knob} ${move.from} → ${move.to}${along(move.with)}: score ${fmt(move.score)} `
+                + `(${move.evaluations} settings scored)`);
+        } });
     console.log(`start ${fmt(result.startScore)} → result ${fmt(result.score)}: `
         + (result.converged ? `no further move lowers the score, after ${result.moves.length} `
             + `move${result.moves.length === 1 ? '' : 's'}` : `stopped at the limit of ${opts.rounds} moves, NOT `
@@ -446,19 +530,27 @@ function main() {
         + `; ${result.evaluations} settings scored.`);
 
     console.log('\n## Result');
-    console.log(`${'knob'.padEnd(16)}${'default'.padStart(9)}${'result'.padStart(9)}`);
+    console.log(`${'knob'.padEnd(16)}${'default'.padStart(10)}${'result'.padStart(10)}`);
     for (const knob of Object.keys(KNOB_DEFAULTS)) {
         const moved = result.knobs[knob] !== KNOB_DEFAULTS[knob];
-        console.log(`${knob.padEnd(16)}${String(KNOB_DEFAULTS[knob]).padStart(9)}`
-            + `${String(result.knobs[knob]).padStart(9)}${moved ? '  changed' : ''}`
+        console.log(`${knob.padEnd(16)}${String(KNOB_DEFAULTS[knob]).padStart(10)}`
+            + `${String(result.knobs[knob]).padStart(10)}${moved ? '  changed' : ''}`
             + `${result.edges.includes(knob) ? '  at the end of its grid: the best may lie beyond' : ''}`
+            + `${knobApplies(knob, result.knobs) ? '' : '  does not act at the result'}`
             + `${opts.knobs.includes(knob) ? '' : '  not moved'}`);
     }
 
-    console.log('\n## Each knob across its grid at the result, the others held ([ ]: the result)');
+    console.log('\n## Each knob across its grid at the result, the others held ([ ]: the result; a value "with" '
+        + 'another knob is scored at that knob\'s best value for it)');
     for (const [knob, cells] of Object.entries(result.profile)) {
-        console.log(`${knob.padEnd(16)}${cells.map(cell => (cell.value === result.knobs[knob]
-            ? `[${cell.value}: ${fmt(cell.score)}]` : `${cell.value}: ${fmt(cell.score)}`)).join('  ')}`);
+        if (!knobApplies(knob, result.knobs)) {
+            console.log(`${knob.padEnd(16)}does not act at the result`);
+            continue;
+        }
+        console.log(`${knob.padEnd(16)}${cells.map(cell => {
+            const text = `${cell.value}: ${fmt(cell.score)}${along(cell.with)}`;
+            return cell.value === result.knobs[knob] ? `[${text}]` : text;
+        }).join('  ')}`);
     }
 
     console.log('\n## Every target at the result, beside the defaults');
@@ -471,7 +563,14 @@ function main() {
         + 'value between two grid values.');
     console.log('- Only reviewed targets were searched on. The drafts describe the fit at the defaults, so a change '
         + 'in their scores says the fit changed there, not that it got worse.');
-    console.log('- The regions are the app\'s defaults throughout.');
+    console.log('- A fit is made in its setting\'s own region and must stay inside it; its features and its bending '
+        + 'are measured with the region at the defaults, so that a wider region does not score better by its '
+        + 'larger half-widths. The app\'s score panel measures with the region drawn (score_own_region in the '
+        + 'tables), so it differs from these scores where the region knobs are not the defaults.');
+    console.log('- Nothing here counts what a region claims: a lower coverage or a stiffer first fit gives a '
+        + 'narrower region for a weaker statement, and only the targets judge the fits made in it.');
+    console.log('- Only shaped bends count bends as a target\'s bends feature reads them: under another penalty '
+        + 'those features are not judged, and the score is over the others.');
     const settings = formatSettings(result.knobs);
     if (settings) {
         const link = appLink(result.knobs);

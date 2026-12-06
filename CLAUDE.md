@@ -42,13 +42,14 @@ localdata/              data sets kept on this machine (git ignores all but its 
                         their targets are in localdata/targets/ (ignored too)
 tools/check-page.mjs    headless-Chrome page check (console errors, worker exceptions, screenshot)
 tools/ui-checks.js      in-page UI regression checks, run by npm run check:ui
-tools/screen-knobs.mjs  sensitivity screen of the phase-2 settings over the examples and signals (npm run screen:knobs)
+tools/screen-knobs.mjs  sensitivity screen of the phase-2 settings over the examples and signals (npm run screen:knobs);
+                        also the knobs the targets' tools score and search over, the penalty and the region's among them
 tools/targets.mjs       drafts and scores the targets (npm run targets:draft, targets:score); the scoring itself is
                         src/core/targets.js, and the app's score panel and editor src/ui/targets.js
-tools/search-settings.mjs  searches the phase-2 settings for the reviewed targets' best mean score (npm run
-                        targets:search): a coordinate search on the screen's grids, from the defaults; --csv
-                        <folder> writes its result as tables
-tools/explore-settings.mjs  scores a design of phase-2 settings (a covering array, a space-filling design or a
+tools/search-settings.mjs  searches the settings, of the fit and of its region, for the reviewed targets' best mean
+                        score (npm run targets:search): a coordinate search on the screen's grids, from the
+                        defaults; --csv <folder> writes its result as tables
+tools/explore-settings.mjs  scores a design of settings (a covering array, a space-filling design or a
                         sample, as CSV) on the reviewed targets, on worker threads (explore-worker.mjs), and writes
                         a table with a row per setting, data set and seed (npm run targets:explore)
 targets/                what a good fit shows on each data set: weighted features per stretch of x (JSON, see its README); drafts until reviewed

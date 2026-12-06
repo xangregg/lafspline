@@ -31,7 +31,9 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
 import { readDataset, datasetId } from '../src/core/datasets.js';
-import { loadDataSets, defaultRegion, fitAt, signature, KNOB_DEFAULTS } from './screen-knobs.mjs';
+import {
+    loadDataSets, defaultRegion, regionAt, regionKey, fitAt, signature, KNOB_DEFAULTS, KNOB_VALUES,
+} from './screen-knobs.mjs';
 import {
     curveTurns, levelRuns, valueAt, median, scoreTarget, combineScores, formatTarget, frameHeight, bendingShare,
     TURN_RISE, CHANGE_RISE,
@@ -47,6 +49,9 @@ export const BENDING_WEIGHT = 0.2;
 // The bending share a fit that failed counts as in a data set's and a setting's mean: as much as the phase-1 fit,
 // as its score is 1. A number, so that the means stay numbers; the run's own cells are empty.
 const FAILED_BENDING = 1;
+// Regions kept per data set and seed, by their knobs (regionKey), beside the one at the defaults: a region takes
+// some 7 times a fit's time, and a search comes back to the same few. The oldest goes first.
+const REGION_CACHE = 32;
 
 // Drafting.
 const MIN_FLAT = 0.05; // level stretches shorter than this, once pulled in, are not drafted as flat
@@ -232,8 +237,9 @@ function parseArgs(argv) {
 }
 
 /**
- * logRatio=-2.3,flat=0.2 as an object, each name one of KNOB_DEFAULTS'. Infinity is a value (a rounding limit
- * that does not limit), so what formatSettings writes can be read back.
+ * logRatio=-2.3,flat=0.2,penalty=sparse as an object, each name one of KNOB_DEFAULTS'. A knob that is a number
+ * takes any number, Infinity too (a rounding limit that does not limit), so what formatSettings writes can be
+ * read back; a knob that is a name (penalty, lambdaMode) takes one of its grid's.
  *
  * @param {string} text
  * @returns {Partial<typeof KNOB_DEFAULTS>}
@@ -242,9 +248,17 @@ export function parseSettings(text) {
     const settings = {};
     for (const part of text.split(',')) {
         const [name, value] = part.split('=');
-        if (!(name in KNOB_DEFAULTS) || value === undefined || value === '' || Number.isNaN(Number(value)))
-            throw new Error(`--set ${part}: name=number, the name one of ${Object.keys(KNOB_DEFAULTS).join(', ')}`);
-        settings[name] = Number(value);
+        if (!(name in KNOB_DEFAULTS) || value === undefined || value === '')
+            throw new Error(`--set ${part}: name=value, the name one of ${Object.keys(KNOB_DEFAULTS).join(', ')}`);
+        if (typeof KNOB_DEFAULTS[name] === 'string') {
+            if (!KNOB_VALUES[name].includes(value))
+                throw new Error(`--set ${part}: ${name} is one of ${KNOB_VALUES[name].join(', ')}`);
+            settings[name] = value;
+        }
+        else if (Number.isNaN(Number(value)))
+            throw new Error(`--set ${part}: ${name} is a number`);
+        else
+            settings[name] = Number(value);
     }
     return settings;
 }
@@ -298,16 +312,18 @@ function draft(opts) {
 }
 
 /**
- * The data sets that have a target, each with its region at the app's defaults: the part of scoring that does not
- * depend on the settings, done once so that many settings can be scored (scoreSettings). A simulated signal has
- * one region per seed, all judged by the signal's one target.
+ * The data sets that have a target, each with its data and its region at the app's defaults: the part of scoring
+ * that does not depend on the settings, done once so that many settings can be scored (scoreSettings). A
+ * simulated signal has one region per seed, all judged by the signal's one target. The region at the defaults is
+ * also the yardstick every fit is measured with, whatever region it was made in (scoreSettings).
  *
  * @param {{data: Set<string>|null, seeds: number[], reviewed?: boolean, localData?: boolean, localDir?: URL}} opts
  *     reviewed: reviewed targets only; localData: the local data sets too (local:<id>), from localDir (localdata/)
- * @returns {{sets: {id: string, target: object, runs: {label: string, region: object, height: number}[]}[],
- *     missing: string[]}}  a run's height: the data's y range (frameHeight), the frame of a sharpest bend
- *     runs: one per seed of a signal (label: the seed, '' with one seed or for an example); missing: data sets
- *     without a target
+ * @returns {{sets: {id: string, target: object, runs: {label: string, x: Float64Array, y: Float64Array,
+ *     region: object, height: number}[]}[], missing: string[]}}  a run's x and y: its data, for the regions at
+ *     other settings; region: at the defaults; height: the data's y range (frameHeight), the frame of a sharpest
+ *     bend. runs: one per seed of a signal (label: the seed, '' with one seed or for an example); missing: data
+ *     sets without a target
  */
 export function prepareTargets(opts) {
     const byId = new Map();
@@ -328,9 +344,48 @@ export function prepareTargets(opts) {
         const set = byId.get(id);
         if (opts.reviewed && !set.target.reviewed)
             continue;
-        set.runs.push({ label: seed, region: defaultRegion(x, y), height: frameHeight(y) });
+        set.runs.push({ label: seed, x, y, region: defaultRegion(x, y), height: frameHeight(y) });
     }
     return { sets: [...byId.values()].filter(set => set.runs.length > 0), missing: [...missing] };
+}
+
+/**
+ * A run's region at a setting: the one at the defaults, or one made for the setting's region knobs and kept with
+ * the run (REGION_CACHE of them), reduced to what a fit and its scoring read. A region that cannot be made
+ * (RangeError: no spread to make a band from) is kept as that, and thrown again each time it is asked for.
+ *
+ * @param {ReturnType<typeof prepareTargets>['sets'][0]['runs'][0]} run
+ * @param {typeof KNOB_DEFAULTS} knobs
+ * @returns {object}  run.region, or {grid, center, half, target, rows, params: {xl, xr, nseg, fit, ed}}
+ */
+export function regionFor(run, knobs) {
+    const key = regionKey(knobs);
+    if (key === regionKey(KNOB_DEFAULTS))
+        return run.region;
+    run.regions ??= new Map();
+    let entry = run.regions.get(key);
+    if (!entry) {
+        try {
+            const { grid, center, half, target, rows, params } = regionAt(run.x, run.y, knobs);
+            entry = { region: { grid, center, half, target, rows,
+                params: { xl: params.xl, xr: params.xr, nseg: params.nseg, fit: params.fit, ed: params.ed } } };
+        }
+        catch (err) {
+            if (!(err instanceof RangeError))
+                throw err;
+            entry = { error: err };
+        }
+        run.regions.set(key, entry);
+        if (run.regions.size > REGION_CACHE)
+            run.regions.delete(run.regions.keys().next().value);
+    }
+    if (entry.error)
+        throw entry.error;
+    // a region made in another basis could not be measured with the one at the defaults: no knob does that today
+    const { grid } = run.region;
+    if (entry.region.grid.length !== grid.length || entry.region.grid.some((v, j) => v !== grid[j]))
+        throw new Error(`the region at ${key} is on another check grid than the one at the defaults`);
+    return entry.region;
 }
 
 /**
@@ -339,11 +394,20 @@ export function prepareTargets(opts) {
  * The reviewed targets are combined into the number a search minimizes (combineScores); the drafts, which describe
  * the fit at the defaults, are combined apart.
  *
+ * The fit is made in the region at the setting's own region knobs (regionFor) and must stay inside that one. Its
+ * features and its bending are measured with the region at the defaults, whatever the setting: a target's
+ * limits are in half-widths, and those of the setting's own region would make a wide region's fit look better
+ * for no other reason than that its unit is larger (over the knobs' grids the median half-width runs from some
+ * 0.6 to 1.3 times the default's). At the default region knobs the two regions are one, and the scores are what
+ * they were before the region had knobs. scoreOwn is the score in the setting's own half-widths, which is what
+ * the app's score panel shows at those settings.
+ *
  * @param {ReturnType<typeof prepareTargets>['sets']} sets
  * @param {typeof KNOB_DEFAULTS} knobs
  * @returns {{rows: {id: string, reviewed: boolean, weight: number, score: number, bending: number,
  *     runs: {label: string, score: number, signature: string, items: {statement: string, penalty: number}[],
- *     violations: number[], penalties: number[], readings: string[], leaves: boolean,
+ *     violations: number[], penalties: number[], readings: string[], leaves: boolean, scoreOwn: number,
+ *     region: {halfRatio: number, ed: number}|null,
  *     bending: ReturnType<typeof bendingShare>|null,
  *     shape: {bends: number, extremes: number, inflections: number, steps: number}|null,
  *     fit: {clamped: boolean, settled: boolean, maxRatio: number, ed: number, flatShare: number,
@@ -353,32 +417,55 @@ export function prepareTargets(opts) {
  *     its score; a row's: the mean of its runs' shares, a failed fit counting as FAILED_BENDING; the result's:
  *     the means over the reviewed data sets and over the drafts, combined as the scores are (NaN without any).
  *     A run's violations, penalties and readings are scoreTarget's, one per feature of the target, violated or
- *     not (NaN and '' for a fit that failed, whose bending, shape and fit are null); shape: the fit's counts, as in its
- *     signature; fit: how the fit went (fitAt): clamped, the ambition asked for was above the top of its range,
- *     so the fit is the one at the top whatever the knobs asked; settled, the search's support stopped changing;
+ *     not (NaN and '' for a fit that failed, whose bending, shape, region and fit are null, as when its region
+ *     could not be made); shape: the fit's counts, as in its signature, without those its penalty does not count
+ *     (fitAt); region: the setting's region beside the one at the defaults, halfRatio its median half-width
+ *     over the default's, ed its P-spline's effective dimension; fit: how the fit went (fitAt): clamped, the
+ *     ambition asked for was above the top of its range, so the fit is the one at the top whatever the knobs
+ *     asked; settled, the search's support stopped changing;
  *     maxRatio, its largest distance from the region's center in half-widths there; ed, its effective
  *     dimension; flatShare, the share of the x range it is level on; ms, the time it took
  */
 export function scoreSettings(sets, knobs) {
+    // a setting written before a knob existed would make its region and its fit at whatever the fitter falls
+    // back on, and pass for a setting scored
+    const missing = Object.keys(KNOB_DEFAULTS).filter(name => knobs[name] === undefined);
+    if (missing.length > 0)
+        throw new Error(`a setting needs every knob; it has no ${missing.join(', ')}`);
     const rows = sets.map(({ id, target, runs }) => {
-        const scored = runs.map(({ label, region, height }) => {
+        const failed = (label, err) => ({ label, score: 1, signature: 'failed',
+            items: [{ statement: `the fit failed: ${err.message ?? err}`, penalty: NaN }],
+            violations: target.features.map(() => NaN), penalties: target.features.map(() => NaN),
+            readings: target.features.map(() => ''), leaves: false, scoreOwn: 1, bending: null, region: null,
+            shape: null, fit: null });
+        const scored = runs.map(run => {
+            const { label, region: yardstick, height } = run;
+            let region;
+            try {
+                region = regionFor(run, knobs);
+            }
+            catch (err) {
+                // a region that cannot be made fails the run; anything else (another check grid) stops the scoring
+                if (!(err instanceof RangeError))
+                    throw err;
+                return failed(label, err);
+            }
             try {
                 const fit = fitAt(region, knobs);
-                const result = scoreTarget(target, region, fit, height);
+                const result = scoreTarget(target, yardstick, fit, height);
+                const scoreOwn = region === yardstick ? result.score
+                    : scoreTarget(target, region, fit, height).score;
                 return { label, score: result.score, signature: signature(fit), items: result.items,
                     violations: result.violations, penalties: result.penalties, readings: result.readings,
-                    leaves: result.leaves, bending: bendingShare(region, fit.g),
+                    leaves: result.leaves, scoreOwn, bending: bendingShare(yardstick, fit.g),
+                    region: { halfRatio: median(region.half) / median(yardstick.half), ed: region.params.ed },
                     shape: { bends: fit.bends, extremes: fit.extremes,
                         inflections: fit.inflections, steps: fit.steps },
                     fit: { clamped: fit.clamped, settled: fit.settled, maxRatio: fit.maxRatio, ed: fit.ed,
                         flatShare: fit.flatShare, ms: fit.ms } };
             }
             catch (err) {
-                return { label, score: 1, signature: 'failed',
-                    items: [{ statement: `the fit failed: ${err.message ?? err}`, penalty: NaN }],
-                    violations: target.features.map(() => NaN), penalties: target.features.map(() => NaN),
-                    readings: target.features.map(() => ''), leaves: false, bending: null, shape: null,
-                    fit: null };
+                return failed(label, err);
             }
         });
         return { id, reviewed: target.reviewed, weight: target.weight ?? 1,

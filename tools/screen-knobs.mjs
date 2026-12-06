@@ -16,9 +16,15 @@
 // What this is not: a judgment of which fit is better. It finds the knobs and data sets that matter, before any
 // scoring. One seed per signal by default, so a signal's row is one sample, not an average (--seeds).
 //
+// The knobs listed here (KNOB_DEFAULTS, KNOB_VALUES) are also those the targets' tools score and search over
+// (targets.mjs, search-settings.mjs, explore-settings.mjs), and there are more of them than the screen moves: the
+// ambition penalty and the power penalty's q, which change what a signature means, and the region's coverage and
+// its choice of λ, which change the region the screen holds fixed. The screen moves SCREEN_KNOBS only.
+//
 // Usage: node tools/screen-knobs.mjs [--knobs logRatio,flat] [--data nile-flow,step] [--seeds 1,2,3]
 //            [--out screen.json] [--quiet] [--local] [--turns]
-//   --data: example ids (data/index.json) and signal names; --seeds: seeds of the simulated signals;
+//   --knobs: of SCREEN_KNOBS; --data: example ids (data/index.json) and signal names; --seeds: seeds of the
+//   simulated signals;
 //   --out: every cell as JSON; --quiet: the summaries without the per-knob tables;
 //   --local, --turns: fitShaped's prototypes, the local moves after the search and extremes charged by the
 //   coefficients' turns (neither is the app's setting).
@@ -28,7 +34,10 @@ import { bootstrapBand } from '../src/core/bootstrap.js';
 import { readDataset } from '../src/core/datasets.js';
 import { simulate, SIGNALS } from '../src/core/signals.js';
 import { FLAT_RISE } from '../src/core/targets.js';
-import { regionSpec, fitShaped, shapedLambdas, shapedMaxAmbition, LEAVE_TOL, SHAPE_DEFAULTS } from '../src/core/fit.js';
+import {
+    regionSpec, fitShaped, fitSparse, fitPower, fitIterated, shapedLambdas, sparseLambdas, powerLambdas,
+    shapedMaxAmbition, sparseMaxAmbition, powerMaxAmbition, maxAmbition, LEAVE_TOL, SHAPE_DEFAULTS,
+} from '../src/core/fit.js';
 
 // The app's defaults (src/ui/main.js `state` and computeBand), repeated here because src/ui needs a browser.
 // test/screen-knobs.test.js fails if they drift from main.js.
@@ -44,6 +53,7 @@ export const REGION_DEFAULTS = Object.freeze({
 export const BOOT_B_SMALL = 2000; // bootstrap replicates for n ≤ BOOT_SMALL_N
 export const BOOT_B_LARGE = 1000; // and above
 export const BOOT_SMALL_N = 1000; // observations
+const UNDERSMOOTH_DEFAULT = 1 / 4; // multiplier on the λ a criterion or a rule of thumb chose (main.js undersmooth)
 
 // The app's defaults (src/ui/main.js state; a test holds the two together). flat, bendLength, inflectionCost,
 // epsilon and logKappa are where a search on the reviewed targets ended (targets/README.md), not the fitter's own
@@ -57,6 +67,17 @@ export const KNOB_DEFAULTS = Object.freeze({
     roundingLimit: SHAPE_DEFAULTS.roundingLimit, // plain bends × (center's range / median half-width)²
     epsilon: 0.01, // pull toward the region's center, per grid point
     logKappa: 3.5, // log₁₀ κ, the weight outside the region
+    // the ambition penalty (main.js penalty): shaped bends, the count of differences (sparse), Σ|differences|^q
+    // (power) or their squares (quadratic)
+    penalty: 'shaped',
+    q: 1, // the power penalty's exponent
+    // the region, a bootstrap band throughout: its coverage, and how its P-spline's λ is chosen (main.js
+    // lambdaMode: by feature scale, by GCV or AIC, or by a rule of thumb), with the feature scale or the
+    // undersmoothing that goes with the choice
+    alpha: REGION_DEFAULTS.alpha,
+    lambdaMode: REGION_DEFAULTS.criterion,
+    featureScale: REGION_DEFAULTS.scale, // share of the x range
+    undersmooth: UNDERSMOOTH_DEFAULT,
 });
 
 // The values each knob is moved through; each list holds the knob's default. epsilon is moved with a/ε held, so
@@ -72,13 +93,81 @@ export const KNOB_VALUES = Object.freeze({
     roundingLimit: [0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1],
     epsilon: [0.01, 0.03, 0.1, 0.3, 1],
     logKappa: [3, 3.5, 4, 5, 6],
+    // names, in no order: a design's level k is the k-th of them
+    penalty: ['shaped', 'sparse', 'power', 'quadratic'],
+    q: [0.25, 0.5, 0.75, 1, 1.5], // 2 is the quadratic penalty
+    alpha: [0.7, 0.8, 0.85, 0.9, 0.95, 0.99],
+    lambdaMode: ['scale', 'gcv', 'aic', 'silverman', 'rot'], // without 'given': one λ means nothing across data sets
+    featureScale: [0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3],
+    undersmooth: [1 / 64, 1 / 16, 1 / 4, 1], // the app's choices (urlstate.js UNDERSMOOTH_VALUES)
 });
+
+// The knobs that make the region; the others make the fit inside it.
+export const REGION_KNOBS = Object.freeze(['alpha', 'lambdaMode', 'featureScale', 'undersmooth']);
+const SHAPE_KNOBS = Object.freeze(['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit']);
+// The knobs the screen moves: those of the fit that are numbers and act at the defaults.
+export const SCREEN_KNOBS = Object.freeze(['logRatio', 'flat', ...SHAPE_KNOBS, 'epsilon', 'logKappa']);
+
+/**
+ * Whether a knob acts at a setting. The shape costs are shaped bends' alone, q the power penalty's, the feature
+ * scale goes with λ by feature scale and the undersmoothing with every other choice of λ: elsewhere the knob's
+ * value changes nothing.
+ *
+ * @param {string} name
+ * @param {typeof KNOB_DEFAULTS} knobs
+ * @returns {boolean}
+ */
+export function knobApplies(name, knobs) {
+    if (SHAPE_KNOBS.includes(name))
+        return knobs.penalty === 'shaped';
+    if (name === 'q')
+        return knobs.penalty === 'power';
+    if (name === 'featureScale')
+        return knobs.lambdaMode === 'scale';
+    if (name === 'undersmooth')
+        return knobs.lambdaMode !== 'scale';
+    return true;
+}
+
+/**
+ * A setting with the knobs that do not act there (knobApplies) at their defaults: two settings with the same
+ * effective knobs give the same region and the same fit.
+ *
+ * @param {typeof KNOB_DEFAULTS} knobs
+ * @returns {typeof KNOB_DEFAULTS}
+ */
+export function effectiveKnobs(knobs) {
+    const out = { ...knobs };
+    for (const name of Object.keys(KNOB_DEFAULTS)) {
+        if (!knobApplies(name, knobs))
+            out[name] = KNOB_DEFAULTS[name];
+    }
+    return out;
+}
+
+/**
+ * A setting as a key: its effective knobs by name, so that neither the order they were written in nor the value
+ * of a knob that does not act there matters.
+ *
+ * @param {typeof KNOB_DEFAULTS} knobs
+ * @param {readonly string[]} [names]  the knobs in the key (all)
+ * @returns {string}
+ */
+export function settingKey(knobs, names = Object.keys(KNOB_DEFAULTS)) {
+    const effective = effectiveKnobs(knobs);
+    return [...names].sort().map(name => `${name}=${effective[name]}`).join(',');
+}
+
+/** The part of a setting its region depends on, as a key (settingKey of REGION_KNOBS). */
+export function regionKey(knobs) {
+    return settingKey(knobs, REGION_KNOBS);
+}
 
 const NAME_WIDTH = 30; // characters of a data set's name in the tables
 const DATA_DIR = new URL('../data/', import.meta.url);
 
 function parseArgs(argv) {
-    const opts = { knobs: Object.keys(KNOB_VALUES), data: null, seeds: [1], out: null, quiet: false, local: false,
+    const opts = { knobs: [...SCREEN_KNOBS], data: null, seeds: [1], out: null, quiet: false, local: false,
         turns: false };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--knobs')
@@ -99,8 +188,8 @@ function parseArgs(argv) {
             throw new Error(`unknown argument ${argv[i]}`);
     }
     for (const knob of opts.knobs) {
-        if (!KNOB_VALUES[knob])
-            throw new Error(`unknown knob ${knob}: one of ${Object.keys(KNOB_VALUES).join(', ')}`);
+        if (!SCREEN_KNOBS.includes(knob))
+            throw new Error(`--knobs ${knob}: the screen moves ${SCREEN_KNOBS.join(', ')}`);
     }
     return opts;
 }
@@ -135,15 +224,34 @@ export function loadDataSets(opts) {
 }
 
 /**
- * The region at the app's defaults (main.js computeBand).
+ * The region at a setting's region knobs, as the app computes it (main.js computeBand for the bootstrap band):
+ * λ by feature scale takes the scale and no undersmoothing, every other choice of λ the undersmoothing.
+ *
+ * @param {Float64Array} x
+ * @param {Float64Array} y
+ * @param {typeof KNOB_DEFAULTS} [knobs]  its REGION_KNOBS are read (the defaults)
+ * @returns {object}  bootstrap.js bootstrapBand's region
+ */
+export function regionAt(x, y, knobs = KNOB_DEFAULTS) {
+    const { criterion, scale, alpha, ...rest } = REGION_DEFAULTS;
+    const opts = { ...rest, alpha: knobs.alpha, criterion: knobs.lambdaMode,
+        B: y.length <= BOOT_SMALL_N ? BOOT_B_SMALL : BOOT_B_LARGE };
+    if (knobs.lambdaMode === 'scale')
+        opts.scale = knobs.featureScale;
+    else
+        opts.undersmooth = knobs.undersmooth;
+    return bootstrapBand(x, y, opts);
+}
+
+/**
+ * The region at the app's defaults.
  *
  * @param {Float64Array} x
  * @param {Float64Array} y
  * @returns {object}  bootstrap.js bootstrapBand's region
  */
 export function defaultRegion(x, y) {
-    const B = y.length <= BOOT_SMALL_N ? BOOT_B_SMALL : BOOT_B_LARGE;
-    return bootstrapBand(x, y, { ...REGION_DEFAULTS, B });
+    return regionAt(x, y, KNOB_DEFAULTS);
 }
 
 function median(values) {
@@ -171,43 +279,75 @@ export function flatShare(grid, g, s) {
     return level / range;
 }
 
+// The top of the ambition's range under each penalty (fit.js leavingAmbition's `top`).
+const TOP_AMBITION = Object.freeze({ shaped: shapedMaxAmbition, sparse: sparseMaxAmbition, power: powerMaxAmbition,
+    quadratic: maxAmbition });
+
 /**
- * The phase-2 fit at the knobs, as the app computes it (main.js computeFit with shaped bends and the a/ε knob),
- * reduced to what the screen compares.
+ * The phase-2 fit at the knobs, as the app computes it (main.js computeFit with the a/ε knob, under the penalty
+ * the setting names), reduced to what the screen compares.
+ *
+ * What a fit counts depends on its penalty. Shaped bends count bends, extremes, inflections and steps. The count
+ * of differences and the power penalty leave runs of nonzero differences, which are counted as bends (second
+ * differences) and steps (first), without extremes or inflections; the quadratic penalty leaves a smooth curve
+ * and counts nothing. Only shaped bends give bendAt, as in the app, so a target's bends feature is judged for
+ * them alone (core/targets.js scoreTarget).
  *
  * @param {object} region  a band (bootstrapBand)
- * @param {typeof KNOB_DEFAULTS} knobs
+ * @param {typeof KNOB_DEFAULTS} knobs  its region knobs are not read: the region is given
  * @param {{local?: boolean, turns?: boolean}} [proto]  fitShaped's prototypes: local moves, extremes by turns
- * @returns {{g: Float64Array, bends: number, extremes: number, inflections: number, steps: number,
- *     bendAt: number[], flatShare: number, ed: number, maxRatio: number, leaves: boolean, clamped: boolean,
+ * @returns {{g: Float64Array, bends?: number, extremes?: number, inflections?: number, steps?: number,
+ *     bendAt?: number[], flatShare: number, ed: number, maxRatio: number, leaves: boolean, clamped: boolean,
  *     settled: boolean, ms: number}}  bendAt: the middle of each bend (x); clamped: the ambition asked for was
- *     above the top of the range; settled: the search's support stopped changing
+ *     above the top of the range; settled: the search's support stopped changing (the quadratic penalty's
+ *     iteration converged)
  */
 export function fitAt(region, knobs, proto = {}) {
-    const shape = { length: knobs.bendLength, extremum: knobs.extremumCost, inflection: knobs.inflectionCost,
-        roundingLimit: knobs.roundingLimit, extremesBy: proto.turns ? 'turns' : 'sides' };
+    const { penalty } = knobs;
+    if (!TOP_AMBITION[penalty])
+        throw new Error(`penalty ${penalty}: one of ${Object.keys(TOP_AMBITION).join(', ')}`);
+    const shape = penalty === 'shaped' ? { length: knobs.bendLength, extremum: knobs.extremumCost,
+        inflection: knobs.inflectionCost, roundingLimit: knobs.roundingLimit,
+        extremesBy: proto.turns ? 'turns' : 'sides' } : undefined;
+    const q = penalty === 'power' ? knobs.q : undefined;
     const base = { flat: knobs.flat, kappa: 10 ** knobs.logKappa, epsilon: knobs.epsilon };
-    const top = shapedMaxAmbition({ ...regionSpec(region, { ...base, ambition: 0 }), shape });
+    const top = TOP_AMBITION[penalty]({ ...regionSpec(region, { ...base, ambition: 0 }), shape, q });
     const wanted = knobs.epsilon * 10 ** knobs.logRatio;
     const a = Math.min(wanted, top);
     const G = region.center.length;
-    const spec = { ...regionSpec(region, { ...base, ambition: a }), shape };
+    const spec = { ...regionSpec(region, { ...base, ambition: a }), shape, q };
     const start = performance.now();
-    const fit = fitShaped({ ...spec, ...shapedLambdas({ ambition: a, flat: knobs.flat, G }) },
-        { localMoves: Boolean(proto.local) });
+    let fit;
+    if (penalty === 'shaped') {
+        fit = fitShaped({ ...spec, ...shapedLambdas({ ambition: a, flat: knobs.flat, G }) },
+            { localMoves: Boolean(proto.local) });
+    }
+    else if (penalty === 'sparse')
+        fit = fitSparse({ ...spec, ...sparseLambdas({ ambition: a, flat: knobs.flat, G }) });
+    else if (penalty === 'power')
+        fit = fitPower({ ...spec, ...powerLambdas({ ambition: a, q, flat: knobs.flat, G, nseg: spec.nseg }) });
+    else
+        fit = fitIterated(spec);
     const ms = performance.now() - start;
-    const steps = fit.pieces.orders.find(o => o.order === 1)?.joins.length ?? 0;
+    const joins = order => fit.pieces?.orders.find(o => o.order === order)?.joins.length;
     return {
-        g: fit.g, bends: fit.bends.length, extremes: fit.extremes, inflections: fit.inflections, steps,
-        bendAt: fit.bends.map(b => b.x),
+        g: fit.g, bends: fit.bends ? fit.bends.length : joins(2), extremes: fit.extremes,
+        inflections: fit.inflections, steps: fit.pieces ? joins(1) ?? 0 : undefined,
+        bendAt: fit.bends?.map(b => b.x),
         flatShare: flatShare(region.grid, fit.g, median(region.half)), ed: fit.ed, maxRatio: fit.maxRatio,
-        leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: wanted > top, settled: fit.settled, ms,
+        leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: wanted > top, settled: fit.settled ?? fit.converged, ms,
     };
 }
 
-/** bends·extremes·inflections·steps, with ! when the fit leaves the region. */
+/**
+ * bends·extremes·inflections·steps, with ! when the fit leaves the region; – for what its penalty does not
+ * count (fitAt), and "smooth" for a fit that counts nothing.
+ */
 export function signature(f) {
-    return `${f.bends}·${f.extremes}·${f.inflections}·${f.steps}${f.leaves ? '!' : ''}`;
+    const count = v => v ?? '–';
+    if (f.bends === undefined && f.steps === undefined)
+        return `smooth${f.leaves ? '!' : ''}`;
+    return `${count(f.bends)}·${count(f.extremes)}·${count(f.inflections)}·${count(f.steps)}${f.leaves ? '!' : ''}`;
 }
 
 /** max_j |g_j − ref_j| / h_j: the largest distance between two fits, in half-widths of the region there. */

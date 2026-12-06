@@ -82,13 +82,85 @@ test('a search stopped by the limit of moves says so; a start off the grid is sc
     assert.equal(nan.knobs.a, 0);
 });
 
+test('a knob that is a name is one step from every other name, in the order given', () => {
+    const grids = { kind: ['plain', 'round', 'sharp'], a: GRIDS.a };
+    const cost = { plain: 0.5, round: 0.2, sharp: 0.2 };
+    const result = searchGrid(k => cost[k.kind] + Math.abs(k.a - 1) / 10, { kind: 'plain', a: 0 }, grids);
+    // round and sharp are as good and as near: the first in the grid's order; names are not sorted
+    assert.deepEqual(result.knobs, { kind: 'round', a: 1 });
+    assert.deepEqual(result.profile.kind.map(cell => cell.value), ['plain', 'round', 'sharp']);
+    // a knob of names has no end of its grid
+    assert.deepEqual(result.edges, []);
+    // a start off the grid is kept in front of nothing: it is added after the grid's names
+    const off = searchGrid(() => 0, { kind: 'odd', a: 0 }, grids);
+    assert.deepEqual(off.profile.kind.map(cell => cell.value), ['plain', 'round', 'sharp', 'odd']);
+});
+
+test('a knob that does not act at a setting is not moved there, and two such settings are scored once', () => {
+    // b acts only when kind is round; the objective would reward moving it all the same
+    const calls = [];
+    const objective = k => {
+        calls.push(`${k.kind},${k.a},${k.b}`);
+        return (k.kind === 'round' ? 0.2 : 0.5) + Math.abs(k.a - 1) / 10 - k.b / 100;
+    };
+    const applies = (knob, k) => knob !== 'b' || k.kind === 'round';
+    const keyOf = k => `${k.kind},${k.a},${applies('b', k) ? k.b : 0}`;
+    const grids = { kind: ['plain', 'round'], a: GRIDS.a, b: GRIDS.b };
+    const stay = searchGrid(objective, { kind: 'plain', a: 1, b: 0 }, { a: GRIDS.a, b: GRIDS.b }, { applies, keyOf });
+    assert.deepEqual(stay.knobs, { kind: 'plain', a: 1, b: 0 });
+    assert.deepEqual(stay.profile.b, [{ value: 0, score: 0.5, with: {} }]);
+    assert.ok(!stay.edges.includes('b'));
+    calls.length = 0;
+    // once kind is round, b acts and is moved
+    const moved = searchGrid(objective, { kind: 'plain', a: 1, b: 0 }, grids, { applies, keyOf });
+    assert.deepEqual(moved.knobs, { kind: 'round', a: 1, b: 2 });
+    assert.deepEqual(moved.moves.map(m => m.knob), ['kind', 'b']);
+    assert.equal(new Set(calls).size, calls.length);
+    assert.equal(calls.filter(call => call.startsWith('plain')).every(call => call.endsWith(',0')), true);
+});
+
+test('a knob moved together with another counts by the best of the other\'s values', () => {
+    // each kind has its own best a, far from the other's: at the start's a, sharp looks worse than plain
+    const bestA = { plain: 0, sharp: 4 };
+    const objective = k => (k.kind === 'sharp' ? 0.1 : 0.3) + Math.abs(k.a - bestA[k.kind]) / 10;
+    const grids = { kind: ['plain', 'sharp'], a: GRIDS.a };
+    const start = { kind: 'plain', a: 0 };
+    // regression: moved alone, sharp at a = 0 scores 0.5 against 0.3 and is never reached
+    const alone = searchGrid(objective, start, grids);
+    assert.deepEqual(alone.knobs, start);
+    const together = searchGrid(objective, start, grids, { linked: { kind: ['a'] } });
+    assert.deepEqual(together.knobs, { kind: 'sharp', a: 4 });
+    assert.deepEqual(together.moves.map(m => [m.knob, m.from, m.to, m.with]), [['kind', 'plain', 'sharp', { a: 4 }]]);
+    assert.ok(Math.abs(together.score - 0.1) < 1e-12);
+    // the profile at the result says what plain would score at its own best a
+    const plain = together.profile.kind.find(cell => cell.value === 'plain');
+    assert.deepEqual([plain.with, plain.score], [{ a: 0 }, 0.3]);
+    // a linked knob that is not moved, or does not act at the value tried, is left alone
+    const held = searchGrid(objective, start, { kind: grids.kind }, { linked: { kind: ['a'] } });
+    assert.deepEqual(held.knobs, start);
+    const inert = searchGrid(objective, start, grids, { linked: { kind: ['a'] },
+        applies: (knob, k) => knob !== 'a' || k.kind === 'plain' });
+    assert.deepEqual(inert.knobs, start);
+});
+
 test('settings are written as --set reads them, Infinity included; a link carries what the app takes', async () => {
     const knobs = { ...KNOB_DEFAULTS, logRatio: -2.5, flat: 0.3, roundingLimit: Infinity };
     assert.equal(formatSettings(knobs), 'logRatio=-2.5,flat=0.3,roundingLimit=Infinity');
     assert.deepEqual({ ...KNOB_DEFAULTS, ...parseSettings(formatSettings(knobs)) }, knobs);
     assert.equal(formatSettings(KNOB_DEFAULTS), '');
-    assert.throws(() => parseSettings('flat=lots'), /name=number/);
-    assert.throws(() => parseSettings('flatness=1'), /name=number/);
+    assert.throws(() => parseSettings('flat=lots'), /flat is a number/);
+    assert.throws(() => parseSettings('flatness=1'), /name=value/);
+    // a knob that is a name takes one of its grid's
+    const named = { ...KNOB_DEFAULTS, penalty: 'power', q: 0.5, lambdaMode: 'gcv', undersmooth: 1 / 16, alpha: 0.95 };
+    assert.equal(formatSettings(named), 'penalty=power,q=0.5,alpha=0.95,lambdaMode=gcv,undersmooth=0.0625');
+    assert.deepEqual({ ...KNOB_DEFAULTS, ...parseSettings(formatSettings(named)) }, named);
+    assert.throws(() => parseSettings('penalty=cubic'), /penalty is one of shaped, sparse, power, quadratic/);
+    assert.throws(() => parseSettings('lambdaMode=given'), /lambdaMode is one of/);
+    // and the link carries them as the app reads them, the undersmoothing by its divisor
+    const namedLink = await hashToState(new URL(appLink(named).url).hash, { source: 'sine' });
+    assert.deepEqual(namedLink.rejected, []);
+    assert.deepEqual([namedLink.state.penalty, namedLink.state.q, namedLink.state.lambdaMode,
+        namedLink.state.undersmooth, namedLink.state.alpha], ['power', 0.5, 'gcv', 1 / 16, 0.95]);
     const link = appLink(knobs);
     assert.deepEqual(link.left, ['roundingLimit']);
     const { state, rejected } = await hashToState(new URL(link.url).hash, { source: 'sine' });
@@ -101,6 +173,8 @@ test('settings are written as --set reads them, Infinity included; a link carrie
             const read = await hashToState(new URL(appLink({ ...KNOB_DEFAULTS, [knob]: value }).url).hash,
                 { source: 'sine' });
             assert.deepEqual(read.rejected, [], `${knob} = ${value}`);
+            if (value !== KNOB_DEFAULTS[knob])
+                assert.equal(read.state[knob], value, `${knob} = ${value}`);
         }
     }
 });
@@ -163,7 +237,8 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
     // From a start away from the defaults, over two knobs, one of them with Infinity on its grid. The screen's
     // grids have no such value (a rounding limit of Infinity was dropped), but --set can still start a search
     // at one, so the tables must hold it
-    assert.ok(Object.values(KNOB_VALUES).every(values => values.every(Number.isFinite)));
+    assert.ok(Object.values(KNOB_VALUES).every(values => values.every(v => typeof v === 'string'
+        || Number.isFinite(v))));
     const start = { ...KNOB_DEFAULTS, logRatio: -3 };
     const limits = [...KNOB_VALUES.roundingLimit, Infinity];
     const result = searchGrid(objective, start, { logRatio: KNOB_VALUES.logRatio, roundingLimit: limits });

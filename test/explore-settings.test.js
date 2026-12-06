@@ -7,11 +7,11 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-    readDesign, runDesign, designTable, compactScores, fingerprint, readLog,
+    readDesign, runDesign, designTable, compactScores, fingerprint, readLog, defaultsIndex,
 } from '../tools/explore-settings.mjs';
 import { RUN_COLUMNS, runCells, csvText } from '../tools/search-settings.mjs';
 import { prepareTargets, scoreSettings } from '../tools/targets.mjs';
-import { KNOB_DEFAULTS, KNOB_VALUES } from '../tools/screen-knobs.mjs';
+import { KNOB_DEFAULTS, KNOB_VALUES, settingKey } from '../tools/screen-knobs.mjs';
 
 test('a design is read as values, or as levels of the grids; knobs without a column stay at their defaults', () => {
     const values = readDesign('setting,bendLength,flat\n7,0.02,0.3\n9,0.033,0.15\n');
@@ -36,6 +36,25 @@ test('a design is read as values, or as levels of the grids; knobs without a col
         assert.deepEqual([s.levels.epsilon, s.levels.logKappa], [k + 1, count - k]);
         assert.equal(s.knobs.flat, KNOB_DEFAULTS.flat);
     });
+
+    // a knob that is a name has the name in its cells, or with levels its place on the grid
+    const names = readDesign('penalty,alpha,lambdaMode\nsparse,0.95,gcv\nshaped,0.9,scale\n');
+    assert.deepEqual(names.settings.map(s => [s.knobs.penalty, s.knobs.alpha, s.knobs.lambdaMode]),
+        [['sparse', 0.95, 'gcv'], ['shaped', 0.9, 'scale']]);
+    assert.equal(names.settings[0].levels.penalty, KNOB_VALUES.penalty.indexOf('sparse') + 1);
+    const places = KNOB_VALUES.penalty.map((_, k) => k + 1);
+    const byLevel = readDesign(`penalty\n${places.join('\n')}\n`, { levels: true });
+    assert.deepEqual(byLevel.settings.map(s => s.knobs.penalty), KNOB_VALUES.penalty);
+});
+
+test('the defaults are found among a design\'s own rows', () => {
+    // regression: the report looked for the row added as the defaults, which is not added when the design has
+    // them, and stopped on a design that did
+    const design = readDesign('flat,penalty,q\n0.3,shaped,1\n0.2,shaped,0.5\n0.2,sparse,1\n');
+    // the second row is the defaults: q does not act under shaped bends
+    assert.equal(defaultsIndex(design.settings), 1);
+    assert.equal(defaultsIndex(design.settings.slice(0, 1)), -1);
+    assert.equal(defaultsIndex([{ knobs: { ...KNOB_DEFAULTS } }]), 0);
 });
 
 test('a design that cannot be read as asked is refused', () => {
@@ -52,11 +71,18 @@ test('a design that cannot be read as asked is refused', () => {
     const past = KNOB_VALUES.epsilon.length + 1;
     assert.throws(() => readDesign(`epsilon\n${past}\n`, { levels: true }), new RegExp(`level ${past} of epsilon`));
     assert.throws(() => readDesign('epsilon\n1\n2\n', { levels: true }), /uses 2 levels of epsilon/);
+    // a name that is not on the knob's grid, a name where a level is wanted, a number where a name is
+    assert.throws(() => readDesign('penalty\ncubic\n'), /line 2: penalty cubic, which is one of shaped/);
+    assert.throws(() => readDesign('penalty\n2\n'), /penalty 2, which is one of/);
+    assert.throws(() => readDesign('penalty\nsparse\n', { levels: true }), /must have a number per column/);
+    assert.throws(() => readDesign('flat\nsparse\n'), /must have a number per column/);
 });
 
 test('settings scored on worker threads score as they do in place, whatever the number of workers', async () => {
     const { sets } = prepareTargets({ data: new Set(['nile-flow', 'step']), seeds: [1, 2] });
-    const design = readDesign('setting,bendLength,extremumCost\n1,0.02,1.5\n2,0.1,0\n3,0.05,4\n');
+    // three settings: shaped bends, another penalty (whose shape costs do not act), and a region of its own
+    const design = readDesign('setting,bendLength,extremumCost,penalty,alpha\n1,0.02,1.5,shaped,0.9\n'
+        + '2,0.1,0,sparse,0.9\n3,0.05,4,shaped,0.95\n');
     const settings = [...design.settings,
         { setting: 4, source: 'defaults', knobs: { ...KNOB_DEFAULTS }, levels: design.settings[0].levels }];
     // a fit's time is the one thing that differs from run to run
@@ -72,8 +98,9 @@ test('settings scored on worker threads score as they do in place, whatever the 
     assert.ok(one.every(result => result.seconds > 0));
     assert.ok(inPlace.some(result => result.mean !== inPlace[0].mean), 'the settings should not all score alike');
 
-    // a setting already scored is not scored again: it is taken by its knobs, in whatever order they are written
-    const key = Object.keys(KNOB_DEFAULTS).sort().map(name => `${name}=${settings[1].knobs[name]}`).join(',');
+    // a setting already scored is not scored again: it is taken by its key (settingKey), which is of its knobs
+    // that act, in whatever order they are written
+    const key = settingKey(settings[1].knobs);
     const told = [];
     const again = await runDesign(sets, settings.slice(0, 2), { jobs: 2, done: new Map([[key, { mean: -1 }]]),
         onDone: (index, result, fresh) => told.push([index, fresh]) });
@@ -81,13 +108,34 @@ test('settings scored on worker threads score as they do in place, whatever the 
     assert.deepEqual(timeless([again[0]]), timeless([inPlace[0]]));
     assert.deepEqual(told.sort((a, b) => a[0] - b[0]), [[0, true], [1, false]]);
 
+    // two settings that differ only in knobs that do not act there are one: scored once, for both
+    const twin = { ...settings[1], setting: 5, knobs: { ...settings[1].knobs, bendLength: 0.03, q: 0.5 } };
+    assert.equal(settingKey(twin.knobs), settingKey(settings[1].knobs));
+    const shared = [];
+    const twins = await runDesign(sets, [settings[1], settings[0], twin], { jobs: 2,
+        onDone: (index, result, fresh) => shared.push([index, fresh]) });
+    assert.deepEqual(shared.sort((a, b) => a[0] - b[0]), [[0, true], [1, true], [2, false]]);
+    assert.equal(twins[2], twins[0]);
+    assert.deepEqual(timeless([twins[0], twins[1]]), timeless([inPlace[1], inPlace[0]]));
+
     // the table: a row per setting, data set and seed, the setting's score the mean on each of its rows
     const table = designTable(settings, one);
     const runs = sets.reduce((a, set) => a + set.runs.length, 0);
     assert.equal(table.rows.length, settings.length * runs);
-    for (const name of ['setting', 'source', 'setting_score', 'setting_bending', 'bendLength', 'bendLength_level',
-        'bending_share', ...RUN_COLUMNS])
+    for (const name of ['setting', 'source', 'setting_score', 'setting_bending', 'inert', 'bendLength',
+        'bendLength_level', 'penalty', 'penalty_level', 'alpha', 'bending_share', 'score_own_region', 'half_ratio',
+        'region_ed', ...RUN_COLUMNS])
         assert.ok(table.columns.includes(name), name);
+    // a name is in its knob's column; the knobs that do not act at a setting are named beside it
+    const of = number => table.rows.filter(row => row.setting === number);
+    assert.ok(of(2).every(row => row.penalty === 'sparse'
+        && row.inert === 'bendLength extremumCost inflectionCost roundingLimit q undersmooth'));
+    assert.ok(of(1).every(row => row.penalty === 'shaped' && row.inert === 'q undersmooth'));
+    // a count of differences counts bends and steps, no extremes; and where its bends are it does not say
+    assert.ok(of(2).every(row => typeof row.bends === 'number' && row.extremes === undefined && row.failed === 0));
+    // in the region at the defaults the two scores are one; a 95% region is wider, and its own score may differ
+    assert.ok(of(1).every(row => row.half_ratio === 1 && row.score_own_region === row.score));
+    assert.ok(of(3).every(row => row.half_ratio > 1 && row.region_ed > 0));
     settings.forEach((s, k) => {
         const rows = table.rows.filter(row => row.setting === s.setting);
         assert.equal(rows.length, runs);

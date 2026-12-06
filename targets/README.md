@@ -242,8 +242,9 @@ that bends as much as phase 1 found; a fit with sharper corners than the phase-1
 
 ## Searching the settings
 
-`npm run targets:search` looks for the phase-2 settings the reviewed targets like best: it minimizes their mean
-score with 0.2 × their mean bending share on top (see Bending, under Scores), starting from the defaults.
+`npm run targets:search` looks for the settings the reviewed targets like best, of the fit and of its region (The
+knobs, below): it minimizes their mean score with 0.2 × their mean bending share on top (see Bending, under
+Scores), starting from the defaults.
 
 - **How:** each round scores every other value of every knob on the screen's grids (`KNOB_VALUES` in
   `tools/screen-knobs.mjs`) with the rest held, and makes the one move that lowers the score most. It stops when
@@ -251,13 +252,68 @@ score with 0.2 × their mean bending share on top (see Bending, under Scores), s
   a hair inside a violation, not a feature won. On a plateau it stays put, so a knob the targets do not care
   about keeps its default.
 - **What it finds:** a local optimum on those grids. A gain that needs two knobs moved at once is not found, nor
-  a value between two grid values. The regions stay at the app's defaults.
+  a value between two grid values, but for the knobs that are moved together (The knobs).
 - **What it prints:** the moves, the result beside the defaults (and which knobs ended at the end of their
   grid), each knob's score across its grid at the result, and every target at the result beside the defaults,
   drafts included, so what the result does to the data sets not yet judged shows. It ends with the `--set` to
   score the result again and a link for the app (which has no rounding limit setting).
 - **With few reviewed targets** the result is what suits those data sets, and the report says so. With none it
   refuses.
+
+### The knobs
+
+The search and the design tool move these (`KNOB_DEFAULTS` and `KNOB_VALUES` in `tools/screen-knobs.mjs`; the
+names are the app's, so `--set` and a link read alike). In a design given as levels, level 1 is the first value
+listed.
+
+| knob | default | values | acts |
+|---|---|---|---|
+| `logRatio` | −2 | −4, −3.5, −3, −2.75, −2.5, −2.25, −2, −1.75, −1.5, −1.25, −1, −0.5, 0 | always |
+| `flat` | 0.2 | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5 | always |
+| `bendLength` | 0.01 | 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.15 | shaped bends |
+| `extremumCost` | 2 | 0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 6 | shaped bends |
+| `inflectionCost` | 2 | 0, 0.5, 1, 1.5, 2, 3, 4 | shaped bends |
+| `roundingLimit` | 0.2 | 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1 | shaped bends (not a setting of the app) |
+| `epsilon` | 0.01 | 0.01, 0.03, 0.1, 0.3, 1 | always |
+| `logKappa` | 3.5 | 3, 3.5, 4, 5, 6 | always |
+| `penalty` | shaped | shaped, sparse, power, quadratic | always |
+| `q` | 1 | 0.25, 0.5, 0.75, 1, 1.5 | the power penalty |
+| `alpha` | 0.9 | 0.7, 0.8, 0.85, 0.9, 0.95, 0.99 | always |
+| `lambdaMode` | scale | scale, gcv, aic, silverman, rot | always |
+| `featureScale` | 0.08 | 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3 | λ by feature scale |
+| `undersmooth` | 0.25 | 1/64, 1/16, 1/4, 1 | every other choice of λ |
+
+The last four make the region, a bootstrap band throughout: its coverage, and how its P-spline's λ is chosen,
+with the feature scale or the undersmoothing that goes with the choice. `penalty` is the ambition penalty and
+`q` the power penalty's exponent.
+
+- **A knob that does not act** at a setting (the last column) changes nothing there. Two settings that differ
+  only in such knobs are one setting: the search does not move those knobs, the design tool scores the setting
+  once, and the tables name them in `inert`, where their values say nothing.
+- **Knobs moved together.** The ambition a/ε is on another scale under each penalty, so another penalty at the
+  same `logRatio` would always lose: the quadratic penalty at shaped bends' default leaves the region on 13 of
+  the 33 bundled data sets. The search scores each other penalty at every `logRatio` of the grid and counts it
+  by the best, and each other choice of λ by its best feature scale or undersmoothing (`LINKED_KNOBS` in
+  `tools/search-settings.mjs`); a move sets both, and the report says `with` what.
+- **A fit is measured with the region at the defaults,** whatever region it was made in. It is made in its
+  setting's own region and must stay inside that one (else it scores 1). But a target's limits are in
+  half-widths, and over these grids the median half-width runs from some 0.6 to 1.3 times the default's: in its
+  own half-widths a wide region's fit would miss less for no other reason than that its unit is larger. So the
+  features, and the bending share and the phase-1 fit it is a share of, are read with the region at the app's
+  defaults, per data set and seed. At the default region knobs the two regions are one and the scores are what
+  they were before the region had knobs. The yardstick is the region at the defaults of the day: were a region
+  knob's default changed, every limit in half-widths would be read in the new region's, and the targets should
+  be looked over again. `score_own_region` in the tables is the score in the setting's own
+  half-widths, which is what the app's score panel shows at those settings.
+- **Nothing counts what a region claims.** A lower coverage, or a stiffer first fit, gives a narrower region
+  for a weaker statement about the data. The targets judge the fits made in it and nothing else does, so a
+  setting that wins by a region that says less is the reader's to weigh.
+- **Bend counts are judged for shaped bends only,** as in the app. Under another penalty a target's `bends`
+  feature is not judged and the score is over its other features: 13 of the 39 reviewed targets have one, about
+  a sixth of their weight. A penalty other than shaped bends is so judged on a little less.
+- **Regions cost more than fits:** some 7 times the fits of a setting. They are kept, per data set and seed, by
+  their knobs, so a search makes each once; a design whose rows nearly all have their own region knobs takes
+  several times as long as one that leaves them out.
 
 **The app's defaults are a result of it** (2026-12-06). A covering array of the grids (Scoring a design) gave the
 region to start in, and a search from its best neighborhood, at weight 0.2, ended at `flat` 0.2, `bendLength`
@@ -293,9 +349,9 @@ at the result, violated or not, and every setting the search scored, with each d
 
 | File | One row per |
 |---|---|
-| `moves.csv` | step of the search (0 is the start): the knob moved and the score after it (what was minimized) |
+| `moves.csv` | step of the search (0 is the start): the knob moved, the knobs moved along `with` it, and the score after it (what was minimized) |
 | `knobs.csv` | knob: its default and its result |
-| `profile.csv` | value on a knob's grid: the score there at the result, the others held |
+| `profile.csv` | value on a knob's grid: the score there at the result, the others held, but for those moved along `with` it |
 | `data-sets.csv` | data set: its score and its bending share at the defaults and at the result |
 | `runs.csv` | data set and seed: both scores, both bending shares, and both fits' bends, extremes, inflections and steps |
 | `features.csv` | feature, per data set and seed: its violation, penalty and reading at both settings |
@@ -320,10 +376,16 @@ How a fit went is in the last columns of `settings.csv`, empty where the fit fai
   settings: a plateau across them is not the knobs having no effect.
 - `settled`: 0 when the fitter's search stopped before its support stopped changing (an approximate fit).
 - `max_ratio`: the fit's largest distance from the region's center, in half-widths there (above 1 it leaves).
-- `ed`: the fit's effective dimension. `flat_share`: the share of the x range it is level on.
+- `ed`: the fit's effective dimension. `flat_share`: the share of the x range it is level on. Both, like
+  `max_ratio`, are of the fit in its setting's own region.
+- `half_ratio`: the median half-width of the setting's region over that of the region at the defaults (1 at the
+  default region knobs). `region_ed`: the effective dimension of the setting's phase-1 fit.
+- `bends`, `extremes`, `inflections`, `steps`: as the fit's penalty counts them. Shaped bends count all four;
+  the count of differences and the power penalty count bends and steps; the quadratic penalty counts nothing.
 - `ms`: the fit's time, which depends on the machine and what else it was doing.
 
-A violation is as measured; a penalty is capped at 1 and multiplied by the feature's weight. A value that is not a
+A knob that is a name (`penalty`, `lambdaMode`) has the name in its column. A violation is as measured; a penalty
+is capped at 1 and multiplied by the feature's weight. A value that is not a
 finite number (a rounding limit of Infinity, which `--set` can give; the grids have none) is empty in its numeric
 column and spelled out in the `_label` column beside it. The tables include the local data sets unless `--no-local`
 is given, so write them where git does not look: a folder under `localdata/` is ignored
@@ -343,7 +405,8 @@ npm run targets:explore -- --design <file.csv> --out localdata/search-results/<n
 ```
 
 - `--design`: a header line, then a line per setting. A knob without a column stays at its default; a column
-  `setting` numbers the rows (else they are numbered from 1).
+  `setting` numbers the rows (else they are numbered from 1). A knob that is a name has the name in its cells
+  (`sparse`, `gcv`), or its level with `--levels`.
 - `--levels`: the cells are levels, not values: 1 is the first value of the knob's grid (`KNOB_VALUES` in
   `tools/screen-knobs.mjs`), 2 the second. Every level of every knob in the design must occur, so a design made
   for grids of another size is refused. Without `--levels` the cells are the values themselves, on the grids or
@@ -359,15 +422,17 @@ npm run targets:explore -- --design <file.csv> --out localdata/search-results/<n
 
 `settings.csv` has one row per setting, data set and seed, with the columns of the search's table of that name
 (`setting_score`, `setting_bending`, the knobs, the run and how its fit went) and, beside each knob's value, its level on the grid
-(`<knob>_level`, empty for a value off the grid). The rows are in the design's order.
+(`<knob>_level`, empty for a value off the grid). The rows are in the design's order. `inert` names the knobs
+that do not act at a row's setting; rows that differ only in those were scored once and share their numbers.
 
 `settings.jsonl` gets a line as each setting is done, with every feature's violation and penalty. A run that was
 stopped goes on from it when started again with the same folder; it is refused if the data sets, seeds or
-targets have changed since, or how a kind of feature is scored or what is kept of a run (use another folder),
+targets have changed since, or how a kind of feature is scored, what is kept of a run or which knobs there are
+(use another folder),
 because mixed scores would pass for one run.
 
 A design says how the score answers to the knobs over the whole space; it does not find the best setting, and
-the best of some thousand settings on eight knobs is not near the optimum unless the score is flat there. Start a
+the best of some thousand settings on fourteen knobs is not near the optimum unless the score is flat there. Start a
 search from a good row with `--set` to see where it leads.
 
 The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as
