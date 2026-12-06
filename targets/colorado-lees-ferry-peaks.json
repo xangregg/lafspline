@@ -8,7 +8,7 @@
         { "kind": "flat", "from": 1932, "to": 1950, "weight": 1 },
         { "kind": "down", "from": 1950, "to": 1971, "weight": 1 },
         { "kind": "flat", "from": 1969, "to": 1978, "weight": 1 },
-        { "kind": "bow", "from": 1980, "to": 1989, "lo": -0.33, "hi": 0, "weight": 1 },
+        { "kind": "sharpest", "from": 1980, "to": 1989, "hi": 120, "weight": 1 },
         { "kind": "flat", "from": 1994, "to": 2023, "weight": 1 },
         { "kind": "not-rising", "from": 1921, "to": 1932, "weight": 1 },
         { "kind": "band", "from": 1968, "to": 1978, "lo": 18600, "hi": 35500, "weight": 1 },

@@ -9,6 +9,6 @@
         { "kind": "min", "from": 0.323, "to": 0.423, "area": [0.124, 0.62], "weight": 0.1 },
         { "kind": "max", "from": 0.57, "to": 0.67, "area": [0.373, 0.876], "weight": 0.1 },
         { "kind": "min", "from": 0.826, "to": 0.926, "area": [0.62, 1], "weight": 0.1 },
-        { "kind": "up", "from": 0.71, "to": 0.73, "weight": 0.5 }
+        { "kind": "not-falling", "from": 0.71, "to": 0.73, "weight": 0.5 }
     ]
 }
