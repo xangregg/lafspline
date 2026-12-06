@@ -50,6 +50,11 @@ export const FLAT_RISE = 0.05;
 // should not outweigh the rest.
 export const VIOLATION_CAP = 1;
 
+// The scoring's version: raised whenever a kind's violation is measured otherwise, so that scores kept from
+// before (the log of a design's finished settings) are not taken for today's. 2: a band's is its average distance
+// outside, not its largest.
+export const SCORING = 2;
+
 export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'bending', 'sharpest', 'up', 'down', 'not-falling',
     'not-rising', 'max', 'min', 'band', 'bends']);
 // The length of curve a sharpest bend is read over, in the frame (frame widths): where the curve is level that
@@ -162,6 +167,44 @@ function pointsOver(grid, g, from, to) {
     xs.push(to);
     ys.push(valueAt(grid, g, to));
     return { xs, ys };
+}
+
+/**
+ * How far a curve is outside [lo, hi] over a stretch, for a band: its distance outside averaged over x, so that a
+ * curve outside all along is further out than one that leaves at one end (the largest distance says the same of
+ * both); with it the largest distance and the share of the stretch where the curve is outside at all. The curve
+ * is straight between its points, and so is its distance outside but for a corner where the curve crosses lo or
+ * hi: each piece is cut there and added up exactly. An average over the points would count a part of the stretch
+ * by how many grid points it has, and the grid is denser where the data are.
+ *
+ * @param {number[]} xs  the curve's points over the stretch, ascending, from its start to its end (pointsOver)
+ * @param {number[]} ys
+ * @param {number} lo  units of y
+ * @param {number} hi
+ * @returns {{mean: number, most: number, share: number}}  mean, most: units of y; share: 0 to 1
+ */
+export function outsideOf(xs, ys, lo, hi) {
+    const out = y => Math.max(lo - y, y - hi, 0);
+    let area = 0;
+    let length = 0;
+    let most = 0;
+    for (let j = 1; j < xs.length; j++) {
+        const y0 = ys[j - 1];
+        const rise = ys[j] - y0;
+        // where the piece crosses lo and hi, as shares of it (none for a level piece: the division is not finite)
+        const cuts = [lo, hi].map(level => (level - y0) / rise).filter(t => t > 0 && t < 1).sort((a, b) => a - b);
+        const ts = [0, ...cuts, 1];
+        for (let k = 1; k < ts.length; k++) {
+            const width = (ts[k] - ts[k - 1]) * (xs[j] - xs[j - 1]);
+            area += (out(y0 + ts[k - 1] * rise) + out(y0 + ts[k] * rise)) / 2 * width;
+            // by its middle: at a crossing the distance is 0 only up to rounding
+            if (out(y0 + (ts[k - 1] + ts[k]) / 2 * rise) > 0)
+                length += width;
+        }
+        most = Math.max(most, out(y0), out(ys[j]));
+    }
+    const whole = xs[xs.length - 1] - xs[0];
+    return { mean: area / whole, most, share: length / whole };
 }
 
 /**
@@ -516,7 +559,9 @@ function bowRange(f, unit = '') {
  * - max, min: the distance in x from the stretch to the fit's top or bottom over the feature's area (extremeOff,
  *   within TURN_RISE of its highest or lowest there), as a share of the distance from the stretch to the area's end
  *   on that side: 0 to 1, near 1 for a fit that rises or falls right through the area;
- * - band: its largest excursion outside [lo, hi];
+ * - band: its distance outside [lo, hi], averaged over the stretch (outsideOf): a fit outside all along by a
+ *   half-width is a miss, one that leaves at one end costs by how much of the stretch it is outside and how
+ *   far. The largest distance outside, which this was, cannot tell the two apart;
  * - bow: how far its bow (bowOf) is outside [lo, hi];
  * - bending: how far its bending (bendingOf) is outside [lo, hi], as a share of what was asked, like the bend
  *   count it stands in for: over hi by (bending − hi) / (hi + 1), under lo by (lo − bending) / lo. A height
@@ -606,8 +651,11 @@ function violation(f, region, s, fit, height) {
         return { penalty: 0, found: shown };
     }
     if (f.kind === 'band') {
-        const out = Math.max(f.lo - Math.min(...ys), Math.max(...ys) - f.hi, 0) / local;
-        return { penalty: out, found: `${out.toFixed(2)} ${unit} outside [${f.lo}, ${f.hi}]` };
+        const out = outsideOf(xs, ys, f.lo, f.hi);
+        // the largest distance and the share beside the average, which alone does not say where the fit is
+        return { penalty: out.mean / local,
+            found: `averages ${(out.mean / local).toFixed(2)} ${unit} outside [${f.lo}, ${f.hi}]: outside over `
+                + `${(100 * out.share).toFixed(0)}% of the stretch, by ${(out.most / local).toFixed(2)} at most` };
     }
     const have = fit.bendAt.filter(x => x >= f.from && x <= f.to).length;
     const [least, most] = f.count;

@@ -71,15 +71,23 @@ y range.
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
 | `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
-| `band` | stays between `lo` and `hi` (y values) | its largest excursion outside, in local half-widths |
+| `band` | stays between `lo` and `hi` (y values) | its distance outside, averaged over the stretch, in local half-widths |
 | `bends` | the number of bends with their middle there is within `count: [least, most]` | 1 / (most + 1) for each bend too many, 1 / least for each too few |
 
 The local half-width matters where the region is much wider than usual, at the ends or where the data are
 sparse. A fit can move several median half-widths there without leaving the region, so in median half-widths a
-`band` or a `flat` would be missed (1) long before the fit is near the region's edge; in local ones it is missed
-when the fit is a half-width of the region there outside. It works the other way where the region is narrow: the same
-distance in y counts for more. Each of these violations says the local half-width in y, so it can be checked on
-the chart.
+`band` or a `flat` would be missed (1) long before the fit is near the region's edge; in local ones a `flat` is
+missed when the fit spans a half-width of the region there, and a `band` when it is that far outside on average.
+It works the other way where the region is narrow: the same distance in y counts for more. Each of these
+violations says the local half-width in y, so it can be checked on the chart.
+
+A `band` counts how far the fit is outside and over how much of the stretch: its distance outside `lo` to `hi`
+(0 where it is inside) averaged over x. A fit outside all along by a half-width is missed; one that leaves at
+one end costs that end's share of the stretch times how far out it is there, so a fit a half-width out over a
+tenth of the stretch scores 0.1, and a short excursion costs little. (It was the largest distance outside, by
+which a fit that left at one end scored as one that missed the band altogether.) The reading says the largest
+distance too, and the share of the stretch where the fit is outside. Where a short excursion matters, give it a
+stretch of its own.
 
 A `max` or `min` has two ranges: the stretch, where the highest or lowest must lie, and around it the area it is
 the highest or lowest of (the whole x range when `area` is left out). The top or bottom is wherever the fit is
@@ -290,7 +298,8 @@ npm run targets:explore -- --design <file.csv> --out localdata/search-results/<n
 
 `settings.jsonl` gets a line as each setting is done, with every feature's violation and penalty. A run that was
 stopped goes on from it when started again with the same folder; it is refused if the data sets, seeds or
-targets have changed since (use another folder), because mixed scores would pass for one run.
+targets have changed since, or how a kind of feature is scored (use another folder), because mixed scores would
+pass for one run.
 
 A design says how the score answers to the knobs over the whole space; it does not find the best setting, and
 the best of some thousand settings on eight knobs is not near the optimum unless the score is flat there. Start a

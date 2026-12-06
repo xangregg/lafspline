@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
     targetIndex, prepareTargets, scoreSettings, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
-    directionAt, frameHeight, localHalf, KINDS, VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW,
+    directionAt, frameHeight, localHalf, outsideOf, KINDS, VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
@@ -65,11 +65,12 @@ test('each kind of feature is 0 when it holds and measures its violation when it
     assert.ok(Math.abs(bends.violations[5] - 2 / 3) < TOL);
     assert.equal(bends.items.length, 1);
 
-    // a ramp of slope 1: the flat stretch spans 0.35 and the band is missed by up to 0.8; it is up and straight
+    // a ramp of slope 1: the flat stretch spans 0.35 and the band is missed by 0.8 at its start and 0.5 at its
+    // end, 0.65 on average; it is up and straight
     const ramp = scoreOf(features, x => x, [0.5]);
     const by = (result, text) => result.items.find(item => item.statement.startsWith(text)).penalty;
     assert.ok(Math.abs(by(ramp, 'flat') - (0.35 - FLAT_TOL)) < TOL);
-    assert.ok(Math.abs(by(ramp, 'band') - 0.8) < TOL);
+    assert.ok(Math.abs(by(ramp, 'band') - 0.65) < TOL);
     assert.equal(ramp.items.length, 2);
 
     // a level line does not go up, though it is not falling
@@ -309,12 +310,13 @@ test('flat, straight and band are read in half-widths of the region on their str
     assert.equal(localHalf(wide, 0.7, 1), 4);
 
     const of = (features, f, where) => scoreTarget({ id: 't', reviewed: true, features }, where, fitOf(f));
-    // a fit of slope 8, from 0 at x = 0.85: 1.2 above a band whose top it meets at x = 0.85
+    // a fit of slope 8, from 0 at x = 0.85: 1.2 above a band whose top it meets at x = 0.85, 0.6 on average
     const rise = x => 8 * (x - 0.85);
     const band = [{ kind: 'band', from: 0.85, to: 1, lo: -1, hi: 0 }];
-    assert.ok(Math.abs(of(band, rise, wide).violations[0] - 1.2 / 4) < TOL);
-    assert.ok(Math.abs(of(band, rise, region).violations[0] - 1.2) < TOL);
-    assert.match(of(band, rise, wide).items[0].statement, /0\.30 local half-widths \(4 each\) outside \[-1, 0\]/);
+    assert.ok(Math.abs(of(band, rise, wide).violations[0] - 0.6 / 4) < TOL);
+    assert.ok(Math.abs(of(band, rise, region).violations[0] - 0.6) < TOL);
+    assert.match(of(band, rise, wide).items[0].statement, new RegExp('averages 0\\.15 local half-widths '
+        + '\\(4 each\\) outside \\[-1, 0\\]: outside over 100% of the stretch, by 0\\.30 at most'));
     const flat = [{ kind: 'flat', from: 0.85, to: 1 }];
     assert.ok(Math.abs(of(flat, rise, wide).violations[0] - (1.2 / 4 - FLAT_TOL)) < TOL);
     // a parabola 0.125 off its chord at the middle of [0.85, 0.95]: within what straight allows where the
@@ -335,7 +337,43 @@ test('flat, straight and band are read in half-widths of the region on their str
 
     // a band between two grid points is still judged
     const narrow = of([{ kind: 'band', from: 0.902, to: 0.908, lo: -1, hi: 0 }], rise, wide);
-    assert.ok(Math.abs(narrow.violations[0] - 8 * (0.908 - 0.85) / 4) < TOL);
+    assert.ok(Math.abs(narrow.violations[0] - 8 * (0.905 - 0.85) / 4) < TOL);
+});
+
+test('a band is scored by the average distance of the fit outside it, over x', () => {
+    const of = (features, f, where = region) => scoreTarget({ id: 't', reviewed: true, features }, where, fitOf(f));
+    const band = [{ kind: 'band', from: 0.2, to: 0.8, lo: -1, hi: 1 }];
+    assert.equal(of(band, x => Math.sin(9 * x)).total, 0);
+    // regression: by its largest distance a fit outside all along and one that only ends outside scored the
+    // same (2 here, both counted as 1). The second is level at 0, then climbs through the band's top at x = 0.7
+    // to 3 at x = 0.8: outside over a sixth of the stretch, by 1 on average there
+    const whole = of(band, () => 3);
+    const end = of(band, x => Math.min(Math.max(1 + 20 * (x - 0.7), 0), 3));
+    assert.ok(Math.abs(whole.violations[0] - 2) < TOL);
+    assert.equal(whole.score, 1);
+    assert.ok(Math.abs(end.violations[0] - 1 / 6) < TOL);
+    assert.ok(Math.abs(end.score - 1 / 6) < TOL);
+    assert.match(end.items[0].statement, /averages 0\.17 .* outside over 17% of the stretch, by 2\.00 at most/);
+    // below the band counts as above it does
+    assert.ok(Math.abs(of(band, () => -1.5).violations[0] - 0.5) < TOL);
+
+    // the average is over x, not over the grid's points: with 9 of 11 points in the first tenth of x, where the
+    // fit is 1 outside, a mean of the points would say 9/11 and more
+    const xs = [0, 0.0125, 0.025, 0.0375, 0.05, 0.0625, 0.075, 0.0875, 0.1, 0.1000001, 1];
+    const ys = xs.map(x => (x <= 0.1 ? 2 : 0));
+    assert.ok(Math.abs(outsideOf(xs, ys, -1, 1).mean - 0.1) < 1e-6);
+    assert.ok(Math.abs(outsideOf(xs, ys, -1, 1).share - 0.1) < 1e-6);
+    assert.equal(outsideOf(xs, ys, -1, 1).most, 1);
+
+    // a crossing between two points is a corner of the distance outside: from 4 below to 4 above a band of
+    // [-1, 1] in one piece, the fit is outside over 3/8 of it at each end, by 1.5 on average there. The trapezoid
+    // on the two ends would say 3
+    const cross = outsideOf([0, 1], [-4, 4], -1, 1);
+    assert.ok(Math.abs(cross.mean - 2 * (3 / 8) * 1.5) < 1e-12);
+    assert.ok(Math.abs(cross.share - 0.75) < 1e-12);
+    assert.equal(cross.most, 3);
+    // a level piece on the band's edge, and one inside, are not outside
+    assert.deepEqual(outsideOf([0, 0.5, 1], [1, 1, 0], -1, 1), { mean: 0, most: 0, share: 0 });
 });
 
 test('a bend count costs each bend too many 1 / (most + 1) and each too few 1 / least', () => {

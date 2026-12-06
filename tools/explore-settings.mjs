@@ -32,6 +32,7 @@ import { readFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { KNOB_DEFAULTS, KNOB_VALUES } from './screen-knobs.mjs';
 import { prepareTargets, parseSettings, formatSettings, LOCAL_PREFIX } from './targets.mjs';
 import { RUN_COLUMNS, runCells, writeTables } from './search-settings.mjs';
+import { SCORING } from '../src/core/targets.js';
 
 export const DEFAULT_JOBS = 4; // worker threads
 const LOG_FILE = 'settings.jsonl';
@@ -218,12 +219,13 @@ export function designTable(settings, results) {
 
 /**
  * What a run of the tool depends on besides the settings, as a short hash: the data sets, their seeds, their
- * targets and the sizes of their grids. A log of finished settings is used again only under the same one.
+ * targets, the sizes of their grids, and how the features are scored (SCORING). A log of finished settings is
+ * used again only under the same one.
  */
 export function fingerprint(sets) {
     const what = sets.map(set => [set.id, set.target, set.runs.map(run => [run.label, run.region.grid.length,
         run.height])]);
-    return createHash('sha256').update(JSON.stringify(what)).digest('hex').slice(0, 16);
+    return createHash('sha256').update(JSON.stringify([SCORING, what])).digest('hex').slice(0, 16);
 }
 
 /**
@@ -252,8 +254,8 @@ export function readLog(file, print) {
             continue; // a line cut off when the run was stopped: that setting is scored again
         }
         if (entry.fingerprint !== print) {
-            throw new Error(`${file} holds settings scored on other data sets, seeds or targets: use another `
-                + 'folder, or delete the file');
+            throw new Error(`${file} holds settings scored on other data sets, seeds or targets, or by an `
+                + 'earlier scoring: use another folder, or delete the file');
         }
         done.set(entry.key, entry.result);
     }
