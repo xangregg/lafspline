@@ -142,10 +142,11 @@ const state = {
     bendLength: 0.01, // shaped bends: fraction of the x range (fit.js fitShaped); this short, hardly any rounding
     extremumCost: SHAPE_DEFAULTS.extremum, // shaped bends: extra cost of an extremum, in plain bends
     inflectionCost: 2, // and of an inflection
-    // three prototypes for shaped bends (fit.js fitShaped), off in the app's defaults:
+    // four prototypes for shaped bends (fit.js fitShaped), off in the app's defaults:
     localMoves: false, // a local search over the steps and bends after the usual search (opts.localMoves)
     joinTerraces: false, // short level stretches inside a rise or a fall are joined (shape.terrace, TERRACE_RISE)
     extremeTurns: false, // extremes charged at every turn of the fit, not once per bend (shape.extremesBy 'turns')
+    flatWidth: 0, // the share toward flat by the region's width: above 0 less where wide, below 0 more; 0: off
     logKappa: 3.5, // log₁₀ κ
     epsilon: 0.01, // pull toward the region's center (the core's default too: fit.js DEFAULT_EPSILON)
     anchors: [], // phase 2: [x, y] points the fit passes through exactly, or [x, y, slope] (core/anchors.js)
@@ -418,7 +419,7 @@ function computeBand(st, data) {
 function starKey(st, data) {
     let shape = [st.flat];
     if (st.penalty === 'shaped')
-        shape = [st.bendLength, st.extremumCost, st.inflectionCost, st.extremeTurns, st.flat];
+        shape = [st.bendLength, st.extremumCost, st.inflectionCost, st.extremeTurns, st.flatWidth, st.flat];
     else if (st.penalty === 'power')
         shape = [st.q, st.flat];
     return [regionKey(st, data), st.penalty, ...shape, st.logKappa, st.epsilon, constraintKey(st)].join('|');
@@ -471,7 +472,7 @@ function phase2Options(st) {
     return { flat: st.flat, kappa: 10 ** st.logKappa, epsilon: st.epsilon,
         shape: shaped ? { length: st.bendLength, extremum: st.extremumCost, inflection: st.inflectionCost,
             extremesBy: st.extremeTurns ? 'turns' : 'sides',
-            terrace: st.joinTerraces ? TERRACE_RISE : 0 } : undefined,
+            terrace: st.joinTerraces ? TERRACE_RISE : 0, flatWidth: st.flatWidth } : undefined,
         localMoves: shaped && st.localMoves,
         q: power ? st.q : undefined, anchors: makeAnchors(st.anchors) };
 }
@@ -826,6 +827,25 @@ function addShapeRows(add, fit, st) {
             + 'prototype: Advanced, no short inner steps'
             : 'joining inner steps needs a share toward flat above 0% and below 100%',
         'Level stretches inside a rise or a fall that the region cannot tell from a slope.');
+    }
+    if (st.flatWidth !== 0) {
+        const u = fit.stepWeights;
+        const less = st.flatWidth > 0;
+        const most = u ? (less ? Math.min(...u) : Math.max(...u)) : 1;
+        const changed = u ? u.filter(v => v !== 1).length : 0;
+        add('flat by width', u ? `×${fmtShort(most)} at the widest` : 'not used',
+            u ? `the share toward flat counts ${less ? 'less' : 'more'} where the region is wide: a sloped piece `
+                + 'of the fit costs its usual share times (half-width there ÷ median half-width)^'
+                + `${fmtShort(-st.flatWidth)} where the region is wider than its median, at the widest `
+                + `×${fmtShort(most)}; ${fmtInt(changed)} of ${fmtInt(u.length)} coefficient steps are weighed, `
+                + 'and where the region is no wider than its median nothing changes'
+                + `${st.region === 'An' ? '. On Aₙ the half-width at a place is the median over the boxes for '
+                    + 'interval means centered within a segment of it, of every length; the weights were not '
+                    + 'tried on targets there' : ''}. a* is found with the same weights; the top of the `
+                + 'ambition\'s range is the unweighted one. A prototype: Advanced, flat by region width'
+                : 'the weights need a share toward flat above 0%',
+            'How much less (a power above 0) or more (below 0) a level stretch is favored where the region is '
+            + 'widest.');
     }
 }
 

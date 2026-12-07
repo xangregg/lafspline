@@ -107,6 +107,12 @@ export const SHAPE_DEFAULTS = Object.freeze({
     // costs are the same either way: the region cannot tell such a stretch from a slope, and the search as it is
     // never tries the slope.
     terrace: 0,
+    // a prototype, off at 0: the share toward flat by the region's width. A free first difference costs λ₁·u,
+    // u = (the region's half-width there / its median half-width)^−flatWidth where the region is wider than its
+    // median, and 1 elsewhere. Above 0 a level stretch earns less where the region could not tell it from a
+    // slope; below 0 it earns more where the region is wide, the data there having less to say for a slope
+    // (widthWeights, fitShaped).
+    flatWidth: 0,
 });
 
 /**
@@ -1113,13 +1119,17 @@ export function fitSparse(spec, opts = {}) {
     return adaptiveRidge(spec, opts, orders, countModel(orders));
 }
 
-/** fitSparse's costs: λ_d per free d-th difference, whatever its size or place. */
-function countModel(orders) {
+/**
+ * fitSparse's costs: λ_d per free d-th difference, whatever its size or place. u[i], when given, weighs order i's
+ * differences: difference r costs λ_d·u[i][r] (fitShaped's share toward flat by the region's width).
+ */
+function countModel(orders, u = []) {
+    const unit = (i, r) => (u[i] ? u[i][r] : 1);
     return {
-        weights: (i, t, delta, cap) => t.map(v => Math.min(1 / (v * v + delta * delta), cap)),
+        weights: (i, t, delta, cap) => t.map((v, r) => Math.min(unit(i, r) / (v * v + delta * delta), cap)),
         pins: (i, m, cap) => Float64Array.from(m, v => (v ? 0 : cap)),
         cost: (scaled, support) => orders.reduce((sum, [, lambda], i) => sum + lambda
-            * support[i].reduce((a, v) => a + v, 0), 0),
+            * support[i].reduce((a, v, r) => a + v * unit(i, r), 0), 0),
     };
 }
 
@@ -1341,14 +1351,28 @@ function signViolations(scaled, signs, active, nseg) {
  * the pass looks: a longer level stretch can be cheaper joined as well and still be what the data show (GISTEMP's
  * of 1952 to 1970, reading 2.2, which a pass without a threshold joins). A local optimum still.
  *
+ * The share toward flat by the region's width (shape.flatWidth ≠ 0, a prototype). A level piece is credited λ₁
+ * for each first difference it pins, wherever it lies. With flatWidth = p a free first difference r costs
+ * λ₁·u_r, u_r = (h_r/s)^−p where h_r > s and 1 elsewhere, h_r the region's half-width where the difference acts
+ * and s its median (widthWeights). The two signs are two views of a wide region. p > 0 (u ≤ 1): a level piece
+ * fits there as well as a slope does, so it should earn less; dog ages' step inside the rise lies where the
+ * region is nearly twice its median width, and goes at 0.4 to 0.8. p < 0 (u ≥ 1): the data there have less to say
+ * for a slope, so level should earn more; the step stays, and the ends of the range, where bands flare, are
+ * held level more. On the reviewed targets both score a little better than 0 (0.7 to 0.8, and −0.5), by less
+ * than neighboring settings differ. The weights are part of the penalty: the reweighting, the start from the
+ * plain count, the pinned refits and the objective (l0) all use them, so an objective at one p does not compare
+ * with one at another. Where the region is no wider than its median nothing changes. The top of the ambition's
+ * range (shapedMaxAmbition) is the unweighted one.
+ *
  * @param {Phase2Spec & {shape?: {toFlat?: number, extremum?: number, inflection?: number, length?: number,
- *     terrace?: number}}} spec
+ *     terrace?: number, flatWidth?: number}}} spec
  *     lambda2 ≥ 0: cost of one free second difference of a plain bend; lambda1 ≥ 0: cost of one free first
  *     difference (a step), not both 0 (shapedLambdas); w1, w2 ignored;
  *     shape: the costs (SHAPE_DEFAULTS), toFlat in (0, 1], extremum and inflection ≥ 0, length ≥ 0, roundingLimit
  *     > 0 (Infinity: not limited), extremesBy 'sides' or 'turns' (how extremes are charged, SHAPE_DEFAULTS),
  *     terrace ≥ 0 local half-widths (0: terraces are not looked at; the half-width is the median's where the
- *     region has rows and no grid)
+ *     region has rows and no grid), flatWidth of either sign (0: every free first difference costs λ₁;
+ *     without a grid too. Aₙ's boxes have one: each interval's mean x, widthWeights)
  * @param {{maxReweights?: number, prunePasses?: number, shapePasses?: number, screenCache?: Map,
  *     startSupport?: Uint8Array[], localMoves?: boolean, terracePasses?: number}} [opts]
  *     shapePasses: accepted removals at most (MAX_SHAPE_PASSES; 0 skips the shape search); screenCache: the
@@ -1361,11 +1385,12 @@ function signViolations(scaled, signs, active, nseg) {
  *     terrace accepted at most (MAX_TERRACE_PASSES; 0: none, so a given support's fit is the result)
  * @returns {ReturnType<typeof fitSparse> & {bends: Bend[], extremes: number, inflections: number, l0: number,
  *     shapeTried: number, shapeAccepted: number, countStart: boolean, localMoves: number, localTried: number,
- *     terraces: Terrace[], terraceJoins: number, terraceTried: number}}
+ *     terraces: Terrace[], terraceJoins: number, terraceTried: number, stepWeights: Float64Array|null}}
  *     shapeTried: candidates searched (past the screen); shapeAccepted: kept; countStart: the start from the plain
  *     count's support won (a share toward flat); localMoves: local moves accepted; localTried: supports refit for
  *     them; terraces: the result's, read whatever shape.terrace is (short: its reading is under shape.terrace);
- *     terraceJoins: joins accepted; terraceTried: supports refit for them
+ *     terraceJoins: joins accepted; terraceTried: supports refit for them; stepWeights: u, the cost of each
+ *     free first difference in units of λ₁ (null: all 1)
  */
 export function fitShaped(spec, opts = {}) {
     const lambda1 = spec.lambda1 ?? 0;
@@ -1382,6 +1407,7 @@ export function fitShaped(spec, opts = {}) {
     const { s, nb } = prepare(spec);
     const deg = spec.deg ?? 3;
     const step = (spec.xr - spec.xl) / spec.nseg;
+    const stepWeights = lambda1 > 0 ? widthWeights(spec, shape.flatWidth, s) : null;
     // The region's half-width (in median half-widths) where equal coefficients j0..j1 make the curve level, with a
     // segment on each side so that a short stretch still meets the grid; 1 without a grid (a region given by rows)
     const halfOver = (j0, j1) => {
@@ -1438,7 +1464,7 @@ export function fitShaped(spec, opts = {}) {
         return out;
     };
     // Steps (free first differences, the share toward flat) are counted as in fitSparse; the bends are shaped.
-    const count = countModel([[1, lambda1]]);
+    const count = countModel([[1, lambda1]], [stepWeights]);
     const model = {
         weights: (i, t, delta, cap, scaled, reweights, support) => {
             if (i === stepAt)
@@ -1463,7 +1489,8 @@ export function fitShaped(spec, opts = {}) {
             return a.every((v, r) => Math.abs(v - b[r]) <= ROUNDING_TOL * q);
         },
         cost: (scaled, support) => {
-            const steps = stepAt >= 0 ? lambda1 * support[stepAt].reduce((a, v) => a + v, 0) : 0;
+            const steps = stepAt >= 0 ? lambda1 * support[stepAt].reduce((a, v, r) => a + v
+                * (stepWeights ? stepWeights[r] : 1), 0) : 0;
             if (bendAt < 0)
                 return steps;
             const t = differences(scaled, 2);
@@ -1486,7 +1513,7 @@ export function fitShaped(spec, opts = {}) {
         // known, and backward elimination only drops joins, so it settles on wide steps the region fits worse
         // (Step: twice the region terms). The plain count's support is a second start; the lower objective wins.
         const plain = adaptiveRidge({ ...spec, lambda1, lambda2: lambda }, { ...opts, signs: null }, orders,
-            countModel(orders));
+            countModel(orders, orders.map((_, i) => (i === stepAt ? stepWeights : null))));
         const alt = adaptiveRidge({ ...spec, lambda1, lambda2: lambda }, { ...opts, signs: null,
             startSupport: plain.support }, orders, model);
         if (alt.l0 < fit.l0) {
@@ -1631,7 +1658,7 @@ export function fitShaped(spec, opts = {}) {
         x0: spec.xl + tr.from * step, x1: spec.xl + (tr.to - deg + 2) * step })) : [];
     return {
         ...fit, bends, shapeTried: tried, shapeAccepted: accepted, countStart, localMoves, localTried,
-        terraces, terraceJoins, terraceTried,
+        terraces, terraceJoins, terraceTried, stepWeights,
         ms: performance.now() - start,
         extremes: bends.reduce((a, b) => a + b.extrema, 0),
         inflections: bends.reduce((a, b) => a + b.inflections, 0),
@@ -1822,9 +1849,10 @@ function signSegments(sign) {
 function shapeOptions(shape = {}) {
     const o = { ...SHAPE_DEFAULTS, ...shape };
     if (!(o.toFlat > 0 && o.toFlat <= 1) || !(o.extremum >= 0) || !(o.inflection >= 0) || !(o.length >= 0)
-        || !(o.roundingLimit > 0) || !['sides', 'turns'].includes(o.extremesBy) || !(o.terrace >= 0))
+        || !(o.roundingLimit > 0) || !['sides', 'turns'].includes(o.extremesBy) || !(o.terrace >= 0)
+        || !Number.isFinite(o.flatWidth))
         throw new RangeError('fitShaped: toFlat in (0, 1], extremum, inflection, length and terrace ≥ 0, '
-            + 'roundingLimit > 0, extremesBy \'sides\' or \'turns\' required');
+            + 'flatWidth finite, roundingLimit > 0, extremesBy \'sides\' or \'turns\' required');
     return o;
 }
 
@@ -1989,6 +2017,43 @@ function terraceReadings(scaled, steps, deg, halfOver) {
         out.push({ from, to, rise });
     }
     return out;
+}
+
+/**
+ * The cost of each free first difference in units of λ₁, by the region's width (shape.flatWidth = p):
+ * u_r = (h_r/s)^−p where h_r > s, and 1 elsewhere (at most 1 for p > 0, at least 1 for p < 0). First difference
+ * r is β_{r+1} − β_r; with B-splines of degree deg on knots x_l + k·step the two basis functions are centered at
+ * x_l + (r − (deg − 1)/2)·step and one step on, so the difference acts around their middle,
+ * x_l + (r + 1/2 − (deg − 1)/2)·step (kept inside [x_l, x_r]: the outer differences belong to the ends). h_r is
+ * the median of the half-widths at the grid points within a step of there.
+ *
+ * @param {Phase2Spec} spec  grid and h: a band's check grid and half-widths; for Aₙ's boxes each interval's mean
+ *     x and half-width, so that h_r is the median over the boxes centered within a step, of every length
+ * @param {number} p  of either sign
+ * @param {number} s  the median half-width (y units)
+ * @returns {Float64Array|null}  nseg + deg − 1 weights above 0; null when p = 0 or there is no grid: all 1
+ */
+function widthWeights(spec, p, s) {
+    if (p === 0 || !spec.grid)
+        return null;
+    const deg = spec.deg ?? 3;
+    const step = (spec.xr - spec.xl) / spec.nseg;
+    const u = new Float64Array(spec.nseg + deg - 1).fill(1);
+    for (let r = 0; r < u.length; r++) {
+        const at = Math.min(spec.xr, Math.max(spec.xl, spec.xl + (r + 0.5 - (deg - 1) / 2) * step));
+        const near = [];
+        for (let j = 0; j < spec.grid.length; j++) {
+            if (Math.abs(spec.grid[j] - at) <= step)
+                near.push(spec.h[j]);
+        }
+        if (near.length === 0)
+            continue;
+        near.sort((a, b) => a - b);
+        const wide = near[near.length >> 1] / s;
+        if (wide > 1)
+            u[r] = wide ** -p;
+    }
+    return u;
 }
 
 /** Each bend's cost spread evenly over its differences (1 outside the bends), for the reweighting. */

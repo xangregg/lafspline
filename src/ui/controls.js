@@ -10,7 +10,7 @@ import { lambdaSourceName, MIN_POINTS_PER_PERIOD } from '../core/thumb.js';
 import { makeAnchors, anchorTuples } from '../core/anchors.js';
 import {
     MAX_N, MAX_SEGMENTS, LOG_KAPPA_RANGE, EPSILON_RANGE, AN_MAX_SEGMENTS, TAU_RANGE,
-    BEND_LENGTH_RANGE, SHAPE_COST_RANGE, POWER_RANGE, FEATURE_SCALE_START, BOOT_REGIONS,
+    BEND_LENGTH_RANGE, FLAT_WIDTH_RANGE, SHAPE_COST_RANGE, POWER_RANGE, FEATURE_SCALE_START, BOOT_REGIONS,
 } from './urlstate.js';
 import { fmtExp } from './format.js';
 import { infoIcon, setInfo } from './info.js';
@@ -250,6 +250,15 @@ const TIPS = {
         + '(the slopes beside it times its length), is refit with the slopes joined, and the join is kept when the '
         + 'whole cost falls. A stretch the region holds level stays. Needs a share toward flat above 0% and below '
         + '100%. a* still comes from the usual search.',
+    flatWidth: 'A prototype. A level stretch is favored the same wherever it lies. With a power p other than 0 '
+        + 'here, a sloped piece costs its usual share toward flat times (the region\'s half-width there ÷ its '
+        + 'median half-width)^−p where the region is wider than its median, and the same as now elsewhere. Above '
+        + '0, level stretches earn less where the region is wide: a level stretch fits there as well as a slope '
+        + 'does, so the fit can show a step the data do not. Below 0 they earn more there: where the region is '
+        + 'wide, as at the ends of the data, there is less support for anything but level. On the reviewed '
+        + 'targets 0.4 to 0.8 took the step out of the rise of the dog ages and kept the level stretches the '
+        + 'targets ask for; 0.7 to 0.8 and −0.5 each scored a little better than 0, and 0.25, 1 and −1 worse '
+        + '(with the bootstrap band; not tried on Aₙ). Needs a share toward flat above 0%.',
     extremeTurns: 'A prototype. Usually an extremum is charged once per bend whose two sides slope in opposite '
         + 'directions, so a turn inside one wide bend (a narrow spike, or a wave fitted as a single bend) is free. '
         + 'With this on, every turn of the fit is charged, wherever its bends end.',
@@ -768,6 +777,8 @@ export function createControls(container, state, onChange, examples = [], local 
     const localMoves = prototype('localMoves', 'local search (prototype)');
     const extremeTurns = prototype('extremeTurns', 'extremes by turns (prototype)');
     const joinTerraces = prototype('joinTerraces', 'no short inner steps (prototype)');
+    const flatWidth = numberInput('flatWidth', { min: FLAT_WIDTH_RANGE[0], max: FLAT_WIDTH_RANGE[1], step: 0.25 });
+    const flatWidthField = field('flat by region width (prototype)', flatWidth, TIPS.flatWidth);
     const logKappa = numberInput('logKappa', { min: LOG_KAPPA_RANGE[0], max: LOG_KAPPA_RANGE[1], step: 0.5 });
     const epsilon = epsilonInput(state.epsilon, later);
     // anchors: typed as text, applied once the whole list parses; an empty box clears them
@@ -802,6 +813,7 @@ export function createControls(container, state, onChange, examples = [], local 
         extremeTurns.field,
         localMoves.field,
         joinTerraces.field,
+        flatWidthField,
         el('div', { class: 'row' }, [field('log₁₀ κ', logKappa, TIPS.kappa),
             field('ε', epsilon, TIPS.epsilon)]),
     ]);
@@ -959,6 +971,7 @@ export function createControls(container, state, onChange, examples = [], local 
         extremeTurns.field.hidden = st.penalty !== 'shaped';
         joinTerraces.field.hidden = st.penalty !== 'shaped';
         joinTerraces.input.checked = st.joinTerraces;
+        flatWidthField.hidden = st.penalty !== 'shaped';
         localMoves.input.checked = st.localMoves;
         extremeTurns.input.checked = st.extremeTurns;
     }

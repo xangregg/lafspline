@@ -769,3 +769,58 @@ test('a terrace is read on a support made by hand, and a threshold changes no co
     assert.deepEqual([plain.terraceJoins, plain.terraceTried], [0, 0]);
     assert.deepEqual(fitShaped({ ...base, shape: { terrace: 0 } }).beta, plain.beta);
 });
+
+test('the share toward flat by the region\'s width: the weights, and the cost that uses them (a prototype)', () => {
+    const lambda1 = 0.02;
+    const base = makeSpec('line', 0.25, { lambda1, lambda2: 0.08 });
+    const p = 0.75;
+    // a support made by hand, refit as it is: a slope, 5 pinned first differences, a slope
+    const steps = new Uint8Array(22);
+    steps.fill(1, 3, 8);
+    steps.fill(1, 13, 18);
+    const bends = Uint8Array.from({ length: 21 }, (_, k) => (steps[k] !== steps[k + 1] ? 1 : 0));
+    const at = flatWidth => fitShaped({ ...base, shape: { flatWidth } },
+        { startSupport: [steps, bends], prunePasses: 0, shapePasses: 0 });
+    const off = at(0);
+    const on = at(p);
+    assert.equal(off.stepWeights, null);
+    // the weights, made again here: min(1, (half-width where the difference acts ÷ the median)^−p) for p > 0, the
+    // half-width being the median of h at the grid points within a segment of x_l + (r − 1/2)·step (cubic)
+    const sorted = Float64Array.from(base.h).sort();
+    const s = sorted[sorted.length >> 1];
+    const step = (base.xr - base.xl) / base.nseg;
+    const u = Float64Array.from({ length: 22 }, (_, r) => {
+        const x = Math.min(base.xr, Math.max(base.xl, base.xl + (r - 0.5) * step));
+        const near = Array.from(base.h).filter((_, j) => Math.abs(base.grid[j] - x) <= step).sort((a, b) => a - b);
+        return Math.min(1, (near[near.length >> 1] / s) ** -p);
+    });
+    assert.deepEqual(on.stepWeights, u);
+    // the first fit's standard errors flare at the ends: less than 1 there, 1 where the region is narrow
+    assert.ok(u[0] < 0.9 && u[21] < 0.9, `${u[0]} ${u[21]}`);
+    assert.ok(u.filter(v => v === 1).length >= 5 && u.every(v => v > 0 && v <= 1));
+    // a given support's refit pins the same differences whatever the weights, so the fit is the same and the
+    // objective differs by the free differences' discount (to 1e-9: this support's refit leaves the region, and
+    // its objective is about 2e5)
+    assert.deepEqual(on.beta, off.beta);
+    const discount = lambda1 * Array.from(steps).reduce((a, v, r) => a + v * (1 - u[r]), 0);
+    assert.ok(discount > 1e-3, `${discount}`);
+    assert.ok(Math.abs(off.l0 - on.l0 - discount) < 1e-9, `${off.l0 - on.l0} ${discount}`);
+    // the search uses them too: its result's objective is the weighted one of its own support
+    const searched = fitShaped({ ...base, shape: { flatWidth: p } });
+    const again = fitShaped({ ...base, shape: { flatWidth: p } },
+        { startSupport: searched.support, prunePasses: 0, shapePasses: 0 });
+    assert.ok(Math.abs(again.l0 - searched.l0) < 1e-9, `${again.l0} ${searched.l0}`);
+    // without a share toward flat there is nothing to weigh, and off the fit is the one before
+    assert.equal(fitShaped({ ...base, lambda1: 0, shape: { flatWidth: p } }).stepWeights, null);
+    assert.deepEqual(fitShaped({ ...base, shape: { flatWidth: 0 } }).beta, fitShaped(base).beta);
+    // a power below 0 turns the weights over: more than 1 where the region is wider than its median (the ends),
+    // 1 elsewhere, each the inverse of the weight at the opposite power; the objective is dearer by the surcharge
+    const more = at(-p);
+    assert.ok(more.stepWeights.every((v, r) => (u[r] === 1 ? v === 1 : v > 1 && Math.abs(v * u[r] - 1) < 1e-12)));
+    assert.ok(more.stepWeights[0] > 1.1, `${more.stepWeights[0]}`);
+    assert.deepEqual(more.beta, off.beta);
+    const surcharge = lambda1 * Array.from(steps).reduce((a, v, r) => a + v * (more.stepWeights[r] - 1), 0);
+    assert.ok(surcharge > 1e-3 && Math.abs(more.l0 - off.l0 - surcharge) < 1e-9, `${more.l0 - off.l0} ${surcharge}`);
+    assert.throws(() => fitShaped({ ...base, shape: { flatWidth: NaN } }), RangeError);
+    assert.throws(() => fitShaped({ ...base, shape: { flatWidth: Infinity } }), RangeError);
+});

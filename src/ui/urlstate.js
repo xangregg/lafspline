@@ -29,6 +29,9 @@ export const PENALTIES = ['quadratic', 'sparse', 'shaped', 'power']; // ambition
 // count, the count of bends with rounding (fit.js fitShaped), or Σ|second differences|^q (fit.js fitPower)
 export const POWER_RANGE = [0.1, 2]; // q of the power penalty
 export const BEND_LENGTH_RANGE = [0, 0.25]; // shaped bends' length L, fraction of the x range
+// shaped bends' prototype: the power of the region's relative width that the share toward flat is divided by
+// (below 0: multiplied by)
+export const FLAT_WIDTH_RANGE = [-3, 3];
 export const SHAPE_COST_RANGE = [0, 20]; // shaped bends' extremum and inflection costs, in plain bends
 export const FAMILIES = ['blocks', 'quarter', 'every', 'all']; // Aₙ intervals
 export const AN_SHARE_RANGE = [0, 0.5]; // Aₙ's shortest interval, share of the x range (0: every interval)
@@ -146,6 +149,7 @@ const FIELDS = {
     inflectionCost: num(...SHAPE_COST_RANGE),
     localMoves: bool,
     joinTerraces: bool,
+    flatWidth: num(...FLAT_WIDTH_RANGE),
     extremeTurns: bool,
     q: num(...POWER_RANGE),
     logKappa: num(...LOG_KAPPA_RANGE),

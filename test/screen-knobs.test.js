@@ -174,3 +174,27 @@ test('the terrace prototype joins dog ages\' step inside the rise and leaves a l
     assert.ok(kept.terraceTried > 0, `${kept.terraceTried}`);
     assert.deepEqual(kept.g, tried.g);
 });
+
+test('the share toward flat by the region\'s width takes dog ages\' step out of the rise and keeps Colorado\'s', () => {
+    const [dog, colorado] = ['dog-ages', 'colorado-lees-ferry-peaks'].map(id => {
+        const [set] = loadDataSets({ data: new Set([id]), seeds: [1] });
+        return defaultRegion(set.x, set.y);
+    });
+    // regression: dog ages' default fit is level over 1.25 to 1.63 years inside the rise, where the region is
+    // nearly twice its median width. With the weights (power 0.75) the rise has no level stretch and no
+    // inflection: three bends that all turn the same way, and the fit stays inside the region
+    assert.equal(fitAt(dog, KNOB_DEFAULTS).terraces.length, 1);
+    const weighted = fitAt(dog, KNOB_DEFAULTS, { flatWidth: 0.75 });
+    assert.equal(signature(weighted), '3·0·0·1');
+    assert.equal(weighted.terraces.length, 0);
+    assert.equal(weighted.leaves, false);
+    assert.deepEqual(fitAt(dog, KNOB_DEFAULTS, { flatWidth: 0 }).g, fitAt(dog, KNOB_DEFAULTS).g);
+    // Colorado's level stretch after the dam lies where the region is about its median width: the same fit
+    const held = fitAt(colorado, KNOB_DEFAULTS);
+    assert.deepEqual(fitAt(colorado, KNOB_DEFAULTS, { flatWidth: 0.75 }).g, held.g);
+    // the other sign, more level where the region is wide: dog ages' step stays, in another fit inside the region
+    const more = fitAt(dog, KNOB_DEFAULTS, { flatWidth: -0.5 });
+    assert.equal(more.terraces.length, 1);
+    assert.equal(more.leaves, false);
+    assert.notDeepEqual(more.g, fitAt(dog, KNOB_DEFAULTS).g);
+});
