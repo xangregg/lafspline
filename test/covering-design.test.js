@@ -13,17 +13,27 @@ test('the combinations asked for are those whose knobs can act together', () => 
     assert.deepEqual(decidingKnobs(ALL), ['penalty', 'lambdaMode']);
     assert.deepEqual(decidingKnobs(['flat', 'epsilon', 'logKappa']), []);
 
-    // pairs of penalty (4), q (5, under power alone) and epsilon (5): q with penalty only at power, 5; penalty
-    // with epsilon 20; q with epsilon 25
+    // pairs of penalty (5), q (5, under power alone) and epsilon (5): q with penalty only at power, 5; penalty
+    // with epsilon 25; q with epsilon 25
     const pairs = coveringDesign({ knobs: ['penalty', 'q', 'epsilon'], strength: 2 });
-    assert.equal(pairs.combinations, 5 + 20 + 25);
-    assert.deepEqual(uncovered(pairs.settings, pairs.knobs, 2), { missing: [], asked: 50 });
+    assert.equal(pairs.combinations, 5 + 25 + 25);
+    assert.deepEqual(uncovered(pairs.settings, pairs.knobs, 2), { missing: [], asked: 55 });
 
     // triples with logKappa (5) beside them: power × q × epsilon 25, power × q × logKappa 25, penalty × epsilon ×
-    // logKappa 100, q × epsilon × logKappa 125; the last needs 125 rows under power, the others' 75 beside them
+    // logKappa 125, q × epsilon × logKappa 125; the last needs 125 rows under power, the others' 100 beside them
     const triples = coveringDesign({ knobs: ['penalty', 'q', 'epsilon', 'logKappa'], strength: 3 });
-    assert.equal(triples.combinations, 25 + 25 + 100 + 125);
-    assert.deepEqual(uncovered(triples.settings, triples.knobs, 3), { missing: [], asked: 275 });
+    assert.equal(triples.combinations, 25 + 25 + 125 + 125);
+    assert.deepEqual(uncovered(triples.settings, triples.knobs, 3), { missing: [], asked: 300 });
+
+    // tapered differences take their ambition from the fit's feature scale: it acts under them alone and a/ε
+    // under every other penalty, so the two are never paired. logRatio (13) with the 4 other penalties, fitScale
+    // (9) with tapered
+    const scales = coveringDesign({ knobs: ['penalty', 'logRatio', 'fitScale'], strength: 2 });
+    assert.equal(scales.combinations, 4 * 13 + 9);
+    assert.deepEqual(uncovered(scales.settings, scales.knobs, 2), { missing: [], asked: 61 });
+    assert.ok(scales.settings.every(knobs => knobs.penalty === 'tapered'
+        ? knobs.logRatio === KNOB_DEFAULTS.logRatio
+        : knobs.fitScale === KNOB_DEFAULTS.fitScale));
     assert.ok(triples.settings.length >= 200, `${triples.settings.length} rows`);
     assert.equal(triples.settings.filter(knobs => knobs.penalty === 'power').length >= 125, true);
 
@@ -39,10 +49,10 @@ test('a combination counts only in a row where its knobs act', () => {
     for (const epsilon of KNOB_VALUES.epsilon) {
         for (const bendLength of KNOB_VALUES.bendLength)
             settings.push({ ...KNOB_DEFAULTS, bendLength, epsilon });
-        for (const penalty of ['sparse', 'power', 'quadratic'])
+        for (const penalty of ['sparse', 'power', 'quadratic', 'tapered'])
             settings.push({ ...KNOB_DEFAULTS, penalty, epsilon });
     }
-    assert.deepEqual(uncovered(settings, names, 2), { missing: [], asked: 9 + 20 + 45 });
+    assert.deepEqual(uncovered(settings, names, 2), { missing: [], asked: 9 + 25 + 45 });
 
     // regression of the nesting: the one row with bend length 0.15 and epsilon 1, moved to a penalty without
     // bends, still holds the two numbers, and no longer covers them

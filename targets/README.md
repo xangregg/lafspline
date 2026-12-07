@@ -268,16 +268,25 @@ listed.
 
 | knob | default | values | acts |
 |---|---|---|---|
-| `logRatio` | −2 | −4, −3.5, −3, −2.75, −2.5, −2.25, −2, −1.75, −1.5, −1.25, −1, −0.5, 0 | always |
-| `flat` | 0.2 | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5 | always |
+| `logRatio` | −2 | −4, −3.5, −3, −2.75, −2.5, −2.25, −2, −1.75, −1.5, −1.25, −1, −0.5, 0 | every penalty but tapered differences |
+| `flat` | 0.2 | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5 | every penalty but tapered differences |
 | `bendLength` | 0.01 | 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.15 | shaped bends |
 | `extremumCost` | 2 | 0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 6 | shaped bends |
 | `inflectionCost` | 2 | 0, 0.5, 1, 1.5, 2, 3, 4 | shaped bends |
 | `roundingLimit` | 0.2 | 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1 | shaped bends (not a setting of the app) |
 | `epsilon` | 0.01 | 0.01, 0.03, 0.1, 0.3, 1 | always |
 | `logKappa` | 3.5 | 3, 3.5, 4, 5, 6 | always |
-| `penalty` | shaped | shaped, sparse, power, quadratic | always |
+| `penalty` | shaped | shaped, sparse, power, quadratic, tapered | always |
 | `q` | 1 | 0.25, 0.5, 0.75, 1, 1.5 | the power penalty |
+| `fitScale` | 0.25 | 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6 | tapered differences |
+| `dataWeight` | 0.01 | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | tapered differences |
+| `taperReach` | 0.4 | 0, 0.05, 0.1, 0.15, 0.25, 0.4, 0.5 | tapered differences |
+| `taperStraight` | 3 | 1, 2, 3, 10, 30 | tapered differences |
+| `taperFlat` | 0 | 0, 1, 10, 100 | tapered differences |
+| `taperLevel` | 1 | 0, 0.25, 0.5, 1, 2, 4 | tapered differences |
+| `taperInner` | 0.1 | 0, 0.05, 0.1, 0.15, 0.25, 0.5, 1 | tapered differences |
+| `taperSpan` | 0.2 | 0.1, 0.15, 0.2, 0.3, 0.4 | tapered differences |
+| `taperSpanTo` | 0 | 0, 0.25, 0.4, 0.5 | tapered differences |
 | `alpha` | 0.9 | 0.7, 0.8, 0.85, 0.9, 0.95, 0.99 | always |
 | `lambdaMode` | scale | scale, gcv, aic, silverman, rot | always |
 | `featureScale` | 0.08 | 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3 | λ by feature scale |
@@ -285,16 +294,25 @@ listed.
 
 The last four make the region, a bootstrap band throughout: its coverage, and how its P-spline's λ is chosen,
 with the feature scale or the undersmoothing that goes with the choice. `penalty` is the ambition penalty and
-`q` the power penalty's exponent.
+`q` the power penalty's exponent. The nine after `q` are tapered differences' (PLAN §1.4d to §1.4f): `fitScale`
+is their ambition, as the shortest features the fit keeps, in place of `logRatio`; `dataWeight` the weight ω of
+the observations' least squares; the rest the taper at the ends of x and the costs on the rise of spans, from
+the ends (`taperLevel`) and inside (`taperInner`, on spans of length `taperSpan`, or of lengths up to
+`taperSpanTo`).
 
 - **A knob that does not act** at a setting (the last column) changes nothing there. Two settings that differ
   only in such knobs are one setting: the search does not move those knobs, the design tool scores the setting
-  once, and the tables name them in `inert`, where their values say nothing.
+  once, and the tables name them in `inert`, where their values say nothing. Whether a knob acts is read from
+  the penalty or the choice of λ alone. Among tapered differences' knobs some values leave another knob nothing
+  to act on (`taperReach` 0: `taperStraight`, `taperFlat`, `taperLevel`; `taperInner` 0: the two span lengths; a
+  `taperSpanTo` at or below `taperSpan`: the one length); such settings are scored as the separate settings
+  they are written as, and give the same fit.
 - **Knobs moved together.** The ambition a/ε is on another scale under each penalty, so another penalty at the
   same `logRatio` would always lose: the quadratic penalty at shaped bends' default leaves the region on 13 of
   the 33 bundled data sets. The search scores each other penalty at every `logRatio` of the grid and counts it
   by the best, and each other choice of λ by its best feature scale or undersmoothing (`LINKED_KNOBS` in
-  `tools/search-settings.mjs`); a move sets every knob moved along, and the report says `with` what.
+  `tools/search-settings.mjs`); a move sets every knob moved along, and the report says `with` what. Tapered
+  differences are scored at every `fitScale`, which is their ambition.
 - **`q` is moved with `logRatio` too.** Under the power penalty the `logRatio` a `q` likes best rises as `q`
   falls. On the reviewed targets at seeds 1 to 5, with `flat` 0.15 and `featureScale` 0.06 (score + 0.2 ×
   bending, the best of the `logRatio` values tried for each `q`, some of them off the grids):
@@ -313,8 +331,17 @@ with the feature scale or the undersmoothing that goes with the choice. `penalty
   at the default `q` of 1 it read 0.206, and the search still makes no move from the defaults (0.117).
 - **A linked value is flattered a little,** and unevenly. It counts by the best of a grid of scores, and the
   score is jumpy from one setting to the next: the 0.111 above stands on a ridge that reads 0.12 to 0.13 beside
-  it. The power penalty counts by the best of 65 scores, the sparse and the quadratic one by the best of 13, and
-  the penalty the search stands at by its one.
+  it. The power penalty counts by the best of 65 scores, the sparse and the quadratic one by the best of 13,
+  tapered differences by the best of 9 (their `fitScale`s), and the penalty the search stands at by its one.
+  From the defaults tapered differences so read 0.161, with `fitScale` 0.13, against 0.190 at their default
+  scale of 0.25, and that is one data set: Oklahoma's fit is outside its region by more than 1% from a scale of
+  0.16 up (largest ratio 1.013 there, 1.007 at 0.13) and scores 1 there, 0.119 below. Without it the scales
+  from 0.08 to 0.3 read alike (0.161 at 0.08, 0.1 and 0.13; 0.186, 0.188, 0.190 and 0.193 from 0.16 to 0.3,
+  0.023 of each Oklahoma's), then worse (0.227 at 0.4, 0.311 at 0.6).
+- **`dataWeight` and `epsilon` move tapered differences' ambition too.** At a held `fitScale` the ambition is
+  (ε + ω)·(fitScale/2π)⁴, so a `dataWeight` of 0.1 in place of 0.01 is 5.5 times the ambition beside the heavier
+  data term. The search moves each alone, as it moves `epsilon` with a/ε held under the other penalties; no
+  link from `dataWeight` to `fitScale` has been measured to be needed.
 - **A fit is measured with the region at the defaults,** whatever region it was made in. It is made in its
   setting's own region and must stay inside that one (else it scores 1). But a target's limits are in
   half-widths, and over these grids the median half-width runs from some 0.6 to 1.3 times the default's: in its
@@ -328,6 +355,9 @@ with the feature scale or the undersmoothing that goes with the choice. `penalty
 - **Nothing counts what a region claims.** A lower coverage, or a stiffer first fit, gives a narrower region
   for a weaker statement about the data. The targets judge the fits made in it and nothing else does, so a
   setting that wins by a region that says less is the reader's to weigh.
+- **The data term needs the observations.** Tapered differences with a `dataWeight` above 0 fit the data
+  beside the region, so the scoring hands the fit each run's x and y (`fitAt`'s `proto.data`); a study that
+  calls `fitAt` with a region alone is refused there.
 - **Bend counts are judged for shaped bends only,** as in the app. Under another penalty a target's `bends`
   feature is not judged and the score is over its other features: 13 of the 39 reviewed targets have one, about
   a sixth of their weight. A penalty other than shaped bends is so judged on a little less.
@@ -463,11 +493,13 @@ npm run targets:design -- --out localdata/covering/<name>.csv --strength 3 --see
 ```
 
 - The file has a `setting` column and levels: score it with `--levels`, and with `--seeds 1,2,3,4,5` to score
-  it as the search scores (the design tool takes seed 1 alone unless told). The fourteen knobs' array took 30
-  minutes on 8 threads at five seeds, 13 at one.
+  it as the search scores (the design tool takes seed 1 alone unless told). The array of the fourteen knobs
+  there were before tapered differences' nine took 30 minutes on 8 threads at five seeds, 13 at one; the
+  twenty-three knobs' array has not been scored.
 - The knobs are nested (The knobs, above), and the array respects that. A combination counts only in a row where
   all its knobs act: a bend length in a row whose penalty has no bends covers nothing. Combinations that can
-  never act together (a bend length with `q`, a feature scale with an undersmoothing) are not asked for. A knob
+  never act together (a bend length with `q`, a feature scale with an undersmoothing, `logRatio` with
+  `fitScale`) are not asked for. A knob
   that does not act in a row has its default there, so every row is one setting and no two are the same.
 - `--knobs`: the knobs of the design (all unless given). The others stay at their defaults when it is scored, so
   a knob that could never act beside them is refused (`q` without `penalty`).
@@ -475,17 +507,23 @@ npm run targets:design -- --out localdata/covering/<name>.csv --strength 3 --see
   more gives a slightly smaller array, more slowly.
 - The tool checks its result apart from the making (every combination that can act is looked for among the
   rows) and writes nothing if the check fails.
-- The array is built a row at a time, greedily, so it is not the smallest there is. Strength 3 on the fit's eight
-  number knobs: 1,320 rows, where no array has fewer than 1,053 (the three longest grids, 13 × 9 × 9) and the
-  one a statistics package made has 1,554 (it passes the same check). On all
-  fourteen: 2,714 rows over 138 regions (1,686 with shaped bends, 736 with the power penalty, 145 sparse, 147
-  quadratic), where none has fewer than 1,872 (1,053 shaped, 13 × 9 × 5 = 585 for `q` under the power penalty,
-  13 × 9 = 117 under each of the other two). Strength 2 on all fourteen: 223 rows.
-- The defaults need not be among the rows (they are not in the fourteen knobs' array); the design tool adds
-  them either way.
+- The array is built a row at a time, greedily, so it is not the smallest there is. Strength 3 on the eight
+  number knobs of the fit under shaped bends (`logRatio`, `flat`, the four shape costs, `epsilon`, `logKappa`):
+  1,320 rows, where no array has fewer than 1,053 (the three longest grids, 13 × 9 × 9) and the one a
+  statistics package made has 1,554 (it passes the same check). On all twenty-three: 3,716 rows in 65 s (1,673
+  with shaped bends, 743 with the power penalty, 148 sparse, 145 quadratic, 1,007 with tapered differences),
+  where none has fewer than 2,313 (1,053 shaped, 13 × 9 × 5 = 585 for `q` under the power penalty, 13 × 9 = 117
+  under each of the sparse and the quadratic one, 9 × 7 × 7 = 441 tapered). Strength 2 on all twenty-three: 329
+  rows. Before tapered differences' nine knobs, the fourteen gave 2,714 rows over 138 regions, and 223 at
+  strength 2.
+- A design of the knobs as they were is still to be had with `--knobs`, but `penalty` now has five values: its
+  rows with tapered differences have their knobs at the defaults, and a design made before, with four levels of
+  `penalty`, is refused by `--levels` (it does not use every level). The log of a design scored before does not
+  go on either: a setting now has nine knobs more (its fingerprint).
+- The defaults need not be among the rows; the design tool adds them either way.
 
 A design says how the score answers to the knobs over the whole space; it does not find the best setting, and
-the best of some thousand settings on fourteen knobs is not near the optimum unless the score is flat there. Start a
+the best of some thousand settings on twenty-three knobs is not near the optimum unless the score is flat there. Start a
 search from a good row with `--set` to see where it leads.
 
 The drafts give every feature weight 1 except the bend count over the whole range (0.25, at most as many bends as

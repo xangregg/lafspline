@@ -10,7 +10,7 @@ import {
     knobApplies, effectiveKnobs, settingKey, regionKey,
 } from '../tools/screen-knobs.mjs';
 import { FEATURE_SCALE_START, PENALTIES, UNDERSMOOTH_VALUES } from '../src/ui/urlstate.js';
-import { SHAPE_DEFAULTS } from '../src/core/fit.js';
+import { SHAPE_DEFAULTS, TAPER_DEFAULTS } from '../src/core/fit.js';
 
 test('the screen\'s defaults are the app\'s', () => {
     // main.js imports d3, so its state is read as text
@@ -46,9 +46,15 @@ test('the screen\'s defaults are the app\'s', () => {
     assert.equal(KNOB_DEFAULTS.undersmooth, 1 / 4);
     assert.equal(KNOB_DEFAULTS.alpha, REGION_DEFAULTS.alpha);
     assert.equal(KNOB_DEFAULTS.featureScale, FEATURE_SCALE_START);
-    // tapered differences are in the app alone so far: the tools neither fit nor score them (their knobs are not
-    // the screen's), so a design or a search does not count them
-    assert.deepEqual([...KNOB_VALUES.penalty].sort(), PENALTIES.filter(name => name !== 'tapered').sort());
+    assert.deepEqual([...KNOB_VALUES.penalty].sort(), [...PENALTIES].sort());
+    // tapered differences: the feature scale and the data term in main.js, the taper from the fitter's defaults
+    has(`fitScale: ${KNOB_DEFAULTS.fitScale},`);
+    has(`dataWeight: ${KNOB_DEFAULTS.dataWeight},`);
+    for (const [knob, key] of Object.entries({ taperReach: 'reach', taperStraight: 'straight', taperFlat: 'flat',
+        taperLevel: 'level', taperInner: 'inner', taperSpan: 'span', taperSpanTo: 'spanTo' })) {
+        has(`${knob}: TAPER_DEFAULTS.${key},`);
+        assert.equal(KNOB_DEFAULTS[knob], TAPER_DEFAULTS[key], knob);
+    }
     assert.deepEqual([...KNOB_VALUES.undersmooth].sort(), [...UNDERSMOOTH_VALUES].sort());
 });
 
@@ -69,9 +75,19 @@ test('a knob that does not act at a setting does not tell two settings apart', (
     const shaped = { ...KNOB_DEFAULTS };
     const sparse = { ...KNOB_DEFAULTS, penalty: 'sparse' };
     const gcv = { ...KNOB_DEFAULTS, lambdaMode: 'gcv' };
-    assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, shaped)), ['q', 'undersmooth']);
+    const TAPER = ['fitScale', 'dataWeight', 'taperReach', 'taperStraight', 'taperFlat', 'taperLevel', 'taperInner',
+        'taperSpan', 'taperSpanTo'];
+    assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, shaped)),
+        ['q', ...TAPER, 'undersmooth']);
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, sparse)),
-        ['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', 'undersmooth']);
+        ['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...TAPER, 'undersmooth']);
+    // tapered differences read their own knobs, and neither a/ε nor the share toward flat
+    const tapered = { ...KNOB_DEFAULTS, penalty: 'tapered' };
+    assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, tapered)),
+        ['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', 'undersmooth']);
+    assert.equal(settingKey({ ...tapered, logRatio: -3, flat: 0.5 }), settingKey(tapered));
+    assert.notEqual(settingKey({ ...tapered, fitScale: 0.16 }), settingKey(tapered));
+    assert.equal(settingKey({ ...shaped, fitScale: 0.16, taperInner: 1 }), settingKey(shaped));
     assert.ok(knobApplies('q', { ...KNOB_DEFAULTS, penalty: 'power' }));
     assert.ok(knobApplies('undersmooth', gcv) && !knobApplies('featureScale', gcv));
     // the same setting, whatever the knobs that do not act there say, and in whatever order it is written
@@ -117,6 +133,41 @@ test('the Nile under each penalty, and in a region at other knobs, as the app sh
     // a feature scale says nothing under GCV
     assert.deepEqual(regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS, lambdaMode: 'gcv', featureScale: 0.3 }).half,
         gcv.half);
+});
+
+test('tapered differences: the Nile as the app shows it, with the data term\'s observations', () => {
+    const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
+    const region = defaultRegion(nile.x, nile.y);
+    const tapered = { ...KNOB_DEFAULTS, penalty: 'tapered' };
+    const data = { x: nile.x, y: nile.y };
+    // the app's readouts (2026-12-07): the largest |g − c|/h and the effective dimension, at the defaults and at
+    // a setting with every tapered knob but two off its default
+    const other = { ...tapered, fitScale: 0.16, dataWeight: 0.1, taperReach: 0.15, taperStraight: 2, taperFlat: 1,
+        taperSpan: 0.15, taperSpanTo: 0.25 };
+    for (const [knobs, ratio, ed] of [[tapered, 1.0001, 2.578], [other, 1.0000, 3.432]]) {
+        const fit = fitAt(region, knobs, { data });
+        assert.ok(Math.abs(fit.maxRatio - ratio) < 5e-5, `largest ratio ${fit.maxRatio}`);
+        assert.ok(Math.abs(fit.ed - ed) < 5e-4, `ED ${fit.ed}`);
+        assert.equal(fit.leaves, false);
+        assert.equal(fit.settled, true);
+        assert.equal(fit.clamped, false);
+        // a smooth curve: nothing is counted, and it does not say where its bends are
+        assert.equal(signature(fit), 'smooth');
+        assert.equal(fit.bendAt, undefined);
+    }
+    // the knobs that do not act there change nothing, and each tapered knob changes the fit
+    const at = fitAt(region, tapered, { data });
+    assert.deepEqual(fitAt(region, { ...tapered, logRatio: -4, flat: 0.5, bendLength: 0.1, q: 0.5 }, { data }).g, at.g);
+    for (const [knob, value] of Object.entries({ fitScale: 0.16, dataWeight: 0.1, taperReach: 0.15, taperStraight: 10,
+        taperFlat: 10, taperLevel: 2, taperInner: 0.25, taperSpan: 0.3, taperSpanTo: 0.4, epsilon: 0.03,
+        logKappa: 3 }))
+        assert.notDeepEqual(fitAt(region, { ...tapered, [knob]: value }, { data }).g, at.g, knob);
+    // the data term needs the observations: without them a weight above 0 is refused, and none is fitted
+    assert.throws(() => fitAt(region, tapered), /need the observations/);
+    assert.throws(() => fitAt(region, tapered, { data: {} }), /need the observations/);
+    assert.equal(fitAt(region, { ...tapered, dataWeight: 0 }).leaves, false);
+    // a feature scale beyond the top of the range is clamped, as an a/ε is
+    assert.equal(fitAt(region, { ...tapered, fitScale: 100 }, { data }).clamped, true);
 });
 
 test('plateau: the stretch of same signatures around the default', () => {

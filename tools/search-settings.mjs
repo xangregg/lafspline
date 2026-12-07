@@ -18,8 +18,9 @@
 // On a plateau it stays where it is, so a knob the targets do not care about keeps its default.
 //
 // Two kinds of knob need more than that. A knob that does not act at a setting (screen-knobs.mjs knobApplies: the
-// shape costs without shaped bends, q without the power penalty, the feature scale or the undersmoothing without
-// the choice of λ it goes with) is not moved there. And a knob that changes what another one means is moved
+// shape costs without shaped bends, q without the power penalty, tapered differences' knobs without them and a/ε
+// and the share toward flat with them, the feature scale or the undersmoothing without the choice of λ it goes
+// with) is not moved there. And a knob that changes what another one means is moved
 // together with it (LINKED_KNOBS): the ambition a/ε is on another scale under each penalty, so another penalty
 // at the same a/ε would always lose (the quadratic penalty at shaped bends' default leaves the region on 13 of
 // the 33 bundled data sets); each other penalty is scored at every a/ε of the grid and counts by its best, and
@@ -27,7 +28,8 @@
 // a/ε a q likes best rises as q falls (from about -1 at q 0.4 to 0.5 at q 0.1 on the reviewed targets), so that
 // another q at the a/ε of the present one reads far worse than it is. Links chain: another penalty is also
 // scored at every q that acts under it, each q at every a/ε, so the power penalty counts by its best pair of the
-// two and not by the q the search happens to stand at.
+// two and not by the q the search happens to stand at. Tapered differences take their ambition from the fit's
+// feature scale and are scored at each of its values.
 //
 // The region's knobs (its coverage and its choice of λ) are moved like the fit's. A fit is made in its setting's
 // own region, and measured with the region at the defaults (targets.mjs scoreSettings).
@@ -61,14 +63,17 @@ const SCORE_DIGITS = 3; // decimals of a score in the report
 const APP_URL = 'http://localhost:8002/';
 // the knobs a link to the app can carry (src/ui/urlstate.js); the rounding limit is not a setting of the app
 const LINK_KNOBS = Object.freeze(['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'epsilon',
-    'logKappa', 'penalty', 'q', 'alpha', 'lambdaMode', 'featureScale', 'undersmooth']);
+    'logKappa', 'penalty', 'q', 'fitScale', 'dataWeight', 'taperReach', 'taperStraight', 'taperFlat', 'taperLevel',
+    'taperInner', 'taperSpan', 'taperSpanTo', 'alpha', 'lambdaMode', 'featureScale', 'undersmooth']);
 // A knob moved together with another: when the search tries another value of the first, it also tries every
 // value of each of these (one at a time, where it acts), and the value counts by the best of them. The ambition
 // is on another scale under each penalty and under each exponent of the power penalty, and a choice of λ has its
 // own strength. A linked knob's value counts in turn by its own links: another penalty is scored at every
 // logRatio, and at every q with every logRatio, so the power penalty is read at its best q, not at the present one.
-export const LINKED_KNOBS = Object.freeze({ penalty: ['logRatio', 'q'], lambdaMode: ['featureScale', 'undersmooth'],
-    q: ['logRatio'] });
+// Tapered differences take their ambition from the fit's feature scale, which is their logRatio: a move to them is
+// scored at every fitScale (the two never act together, so each penalty is tried with its own).
+export const LINKED_KNOBS = Object.freeze({ penalty: ['logRatio', 'q', 'fitScale'],
+    lambdaMode: ['featureScale', 'undersmooth'], q: ['logRatio'] });
 
 /** A setting as a cache key: the knobs by name, so the order they were written in does not matter. */
 function keyOf(knobs) {

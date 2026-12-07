@@ -453,7 +453,8 @@ export function scoreSettings(sets, knobs, proto = {}) {
                 return failed(label, err);
             }
             try {
-                const fit = fitAt(region, knobs, proto);
+                // the observations, for tapered differences' data term
+                const fit = fitAt(region, knobs, { ...proto, data: { x: run.x, y: run.y } });
                 const result = scoreTarget(target, yardstick, fit, height);
                 const scoreOwn = region === yardstick ? result.score
                     : scoreTarget(target, region, fit, height).score;

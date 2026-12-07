@@ -11,7 +11,8 @@
 // fit's bending the fit keeps), and each setting's mean of it, so that any weight on it can be tried in the table.
 //
 // Some knobs do not act at every setting (screen-knobs.mjs knobApplies: the shape costs without shaped bends, q
-// without the power penalty, the feature scale or the undersmoothing without the choice of λ it goes with). A
+// without the power penalty, tapered differences' knobs without them and a/ε and the share toward flat with them,
+// the feature scale or the undersmoothing without the choice of λ it goes with). A
 // design gives them values all the same; two of its settings that differ only in such knobs are one setting,
 // scored once, and each row of the table names its knobs that do not act (inert).
 //
@@ -463,7 +464,7 @@ async function main() {
     console.log(`${table.rows.length} runs: ${count(row => row.failed === 1)} failed, `
         + `${count(row => row.leaves === 1)} leave the region, ${count(row => row.settled === 0)} did not settle, `
         + `${count(row => row.clamped === 1)} clamped (the ambition asked for was above the top of its range, so `
-        + 'the fit does not depend on logRatio and epsilon there).');
+        + 'the fit does not depend on logRatio and epsilon there, or under tapered differences on fitScale).');
     // ranked as a search would rank them: by the score, with the weighted bending share on top when asked
     const weight = opts.bendingWeight;
     const ranked = result => (weight > 0 ? result.mean + weight * result.bending : result.mean);

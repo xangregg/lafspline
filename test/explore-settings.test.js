@@ -128,9 +128,10 @@ test('settings scored on worker threads score as they do in place, whatever the 
         assert.ok(table.columns.includes(name), name);
     // a name is in its knob's column; the knobs that do not act at a setting are named beside it
     const of = number => table.rows.filter(row => row.setting === number);
+    const taper = 'fitScale dataWeight taperReach taperStraight taperFlat taperLevel taperInner taperSpan taperSpanTo';
     assert.ok(of(2).every(row => row.penalty === 'sparse'
-        && row.inert === 'bendLength extremumCost inflectionCost roundingLimit q undersmooth'));
-    assert.ok(of(1).every(row => row.penalty === 'shaped' && row.inert === 'q undersmooth'));
+        && row.inert === `bendLength extremumCost inflectionCost roundingLimit q ${taper} undersmooth`));
+    assert.ok(of(1).every(row => row.penalty === 'shaped' && row.inert === `q ${taper} undersmooth`));
     // a count of differences counts bends and steps, no extremes; and where its bends are it does not say
     assert.ok(of(2).every(row => typeof row.bends === 'number' && row.extremes === undefined && row.failed === 0));
     // in the region at the defaults the two scores are one; a 95% region is wider, and its own score may differ

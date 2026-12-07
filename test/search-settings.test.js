@@ -171,7 +171,7 @@ test('knobs on a ridge are moved together, links chain, and the penalty is tried
     assert.deepEqual(loop.knobs, { kind: 'sharp', a: 4, c: 30 });
 
     // the tool's own links: the settings a search scores from a start, on an objective that only records them
-    assert.deepEqual([LINKED_KNOBS.q, LINKED_KNOBS.penalty], [['logRatio'], ['logRatio', 'q']]);
+    assert.deepEqual([LINKED_KNOBS.q, LINKED_KNOBS.penalty], [['logRatio'], ['logRatio', 'q', 'fitScale']]);
     const before = { penalty: ['logRatio'], lambdaMode: LINKED_KNOBS.lambdaMode };
     const scored = (from, linked) => {
         const keys = new Set();
@@ -183,18 +183,25 @@ test('knobs on a ridge are moved together, links chain, and the penalty is tried
         return keys;
     };
     // under shaped bends q does not act and is not moved; the power penalty is tried from there at every other q
-    // with every logRatio, and nothing else is new
+    // with every logRatio, tapered differences at every other feature scale of the fit (their ambition: a/ε
+    // does not act under them, so the link to it alone tried them at the one scale), and nothing else is new
     const others = KNOB_VALUES.q.length - 1;
+    const scales = KNOB_VALUES.fitScale.length - 1;
     const fromShaped = [...scored(KNOB_DEFAULTS, LINKED_KNOBS)].filter(key => !scored(KNOB_DEFAULTS, before).has(key));
-    assert.equal(fromShaped.length, others * KNOB_VALUES.logRatio.length);
+    assert.equal(fromShaped.length, others * KNOB_VALUES.logRatio.length + scales);
     const powerOnly = key => !key.includes(`,q=${KNOB_DEFAULTS.q},`) && key.includes('penalty=power');
-    assert.ok(fromShaped.every(powerOnly), fromShaped[0]);
+    const taperedOnly = key => !key.includes(`fitScale=${KNOB_DEFAULTS.fitScale},`) && key.includes('penalty=tapered')
+        && key.includes(`,logRatio=${KNOB_DEFAULTS.logRatio},`);
+    assert.ok(fromShaped.every(key => powerOnly(key) || taperedOnly(key)), fromShaped[0]);
+    assert.equal(fromShaped.filter(taperedOnly).length, scales);
+    assert.equal([...scored(KNOB_DEFAULTS, before)].filter(key => key.includes('penalty=tapered')).length, 1);
     assert.equal([...scored(KNOB_DEFAULTS, before)].every(key => scored(KNOB_DEFAULTS, LINKED_KNOBS).has(key)), true);
-    // under the power penalty every other q is scored at every logRatio beside the present one
+    // under the power penalty every other q is scored at every logRatio beside the present one, and tapered
+    // differences at their other feature scales again
     const power = { ...KNOB_DEFAULTS, penalty: 'power' };
     const more = [...scored(power, LINKED_KNOBS)].filter(key => !scored(power, before).has(key));
-    assert.equal(more.length, others * (KNOB_VALUES.logRatio.length - 1));
-    assert.ok(more.every(powerOnly), more[0]);
+    assert.equal(more.length, others * (KNOB_VALUES.logRatio.length - 1) + scales);
+    assert.ok(more.every(key => powerOnly(key) || taperedOnly(key)), more[0]);
 });
 
 test('settings are written as --set reads them, Infinity included; a link carries what the app takes', async () => {

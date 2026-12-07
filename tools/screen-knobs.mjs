@@ -18,8 +18,9 @@
 //
 // The knobs listed here (KNOB_DEFAULTS, KNOB_VALUES) are also those the targets' tools score and search over
 // (targets.mjs, search-settings.mjs, explore-settings.mjs), and there are more of them than the screen moves: the
-// ambition penalty and the power penalty's q, which change what a signature means, and the region's coverage and
-// its choice of λ, which change the region the screen holds fixed. The screen moves SCREEN_KNOBS only.
+// ambition penalty and the power penalty's q, which change what a signature means, the knobs of tapered
+// differences, which do not act under the default penalty, and the region's coverage and its choice of λ, which
+// change the region the screen holds fixed. The screen moves SCREEN_KNOBS only.
 //
 // Usage: node tools/screen-knobs.mjs [--knobs logRatio,flat] [--data nile-flow,step] [--seeds 1,2,3]
 //            [--out screen.json] [--quiet] [--local] [--turns]
@@ -35,8 +36,9 @@ import { readDataset } from '../src/core/datasets.js';
 import { simulate, SIGNALS } from '../src/core/signals.js';
 import { FLAT_RISE } from '../src/core/targets.js';
 import {
-    regionSpec, fitShaped, fitSparse, fitPower, fitIterated, shapedLambdas, sparseLambdas, powerLambdas,
-    shapedMaxAmbition, sparseMaxAmbition, powerMaxAmbition, maxAmbition, LEAVE_TOL, SHAPE_DEFAULTS,
+    regionSpec, fitShaped, fitSparse, fitPower, fitIterated, fitTapered, shapedLambdas, sparseLambdas, powerLambdas,
+    shapedMaxAmbition, sparseMaxAmbition, powerMaxAmbition, maxAmbition, taperedMaxAmbition, scaleAmbition,
+    LEAVE_TOL, SHAPE_DEFAULTS, TAPER_DEFAULTS,
 } from '../src/core/fit.js';
 
 // The app's defaults (src/ui/main.js `state` and computeBand), repeated here because src/ui needs a browser.
@@ -68,9 +70,20 @@ export const KNOB_DEFAULTS = Object.freeze({
     epsilon: 0.01, // pull toward the region's center, per grid point
     logKappa: 3.5, // log₁₀ κ, the weight outside the region
     // the ambition penalty (main.js penalty): shaped bends, the count of differences (sparse), Σ|differences|^q
-    // (power) or their squares (quadratic)
+    // (power), their squares (quadratic), or tapered differences with a data term (tapered)
     penalty: 'shaped',
     q: 1, // the power penalty's exponent
+    // tapered differences (PLAN §1.4d to §1.4f), under the names of the app's links: the ambition as a feature
+    // scale, the data term, the taper at the ends of x and the unsquared spans from the ends and inside
+    fitScale: 0.25, // share of the x range: a = (ε + ω)·(fitScale/2π)⁴ in place of a/ε
+    dataWeight: 0.01, // ω, the weight of the observations' least squares, in ε's units
+    taperReach: TAPER_DEFAULTS.reach, // share of the x range, from each end
+    taperStraight: TAPER_DEFAULTS.straight, // E: the cost on slope changes at an end, times the middle's
+    taperFlat: TAPER_DEFAULTS.flat, // F: the squared cost on slopes within the reach
+    taperLevel: TAPER_DEFAULTS.level, // L: a rise over the reach, median half-widths (unsquared spans from the ends)
+    taperInner: TAPER_DEFAULTS.inner, // M: median half-widths (unsquared spans inside)
+    taperSpan: TAPER_DEFAULTS.span, // the length of the spans inside, share of the x range
+    taperSpanTo: TAPER_DEFAULTS.spanTo, // above taperSpan: lengths from the span to this; else the one length
     // the region, a bootstrap band throughout: its coverage, and how its P-spline's λ is chosen (main.js
     // lambdaMode: by feature scale, by GCV or AIC, or by a rule of thumb), with the feature scale or the
     // undersmoothing that goes with the choice
@@ -93,9 +106,24 @@ export const KNOB_VALUES = Object.freeze({
     roundingLimit: [0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1],
     epsilon: [0.01, 0.03, 0.1, 0.3, 1],
     logKappa: [3, 3.5, 4, 5, 6],
-    // names, in no order: a design's level k is the k-th of them
-    penalty: ['shaped', 'sparse', 'power', 'quadratic'],
+    // names, in no order: a design's level k is the k-th of them (tapered was added last, so the others keep
+    // their levels)
+    penalty: ['shaped', 'sparse', 'power', 'quadratic', 'tapered'],
     q: [0.25, 0.5, 0.75, 1, 1.5], // 2 is the quadratic penalty
+    // Tapered differences' grids are around the values a study tried on the reviewed targets (PLAN §1.4d to
+    // §1.4f) and inside the ranges a link takes. Some pairs repeat a fit: the reach at 0 leaves taperStraight,
+    // taperFlat and taperLevel nothing to act on, taperInner at 0 leaves the spans' lengths none, and a longest
+    // span at or below the span is the one length.
+    fitScale: [0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6],
+    // moved with fitScale held, so the ambition (ε + ω)·(fitScale/2π)⁴ moves with it, as epsilon's does
+    dataWeight: [0, 0.001, 0.01, 0.03, 0.1, 0.3, 1],
+    taperReach: [0, 0.05, 0.1, 0.15, 0.25, 0.4, 0.5],
+    taperStraight: [1, 2, 3, 10, 30],
+    taperFlat: [0, 1, 10, 100],
+    taperLevel: [0, 0.25, 0.5, 1, 2, 4],
+    taperInner: [0, 0.05, 0.1, 0.15, 0.25, 0.5, 1],
+    taperSpan: [0.1, 0.15, 0.2, 0.3, 0.4],
+    taperSpanTo: [0, 0.25, 0.4, 0.5],
     alpha: [0.7, 0.8, 0.85, 0.9, 0.95, 0.99],
     lambdaMode: ['scale', 'gcv', 'aic', 'silverman', 'rot'], // without 'given': one λ means nothing across data sets
     featureScale: [0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3],
@@ -105,13 +133,21 @@ export const KNOB_VALUES = Object.freeze({
 // The knobs that make the region; the others make the fit inside it.
 export const REGION_KNOBS = Object.freeze(['alpha', 'lambdaMode', 'featureScale', 'undersmooth']);
 const SHAPE_KNOBS = Object.freeze(['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit']);
+const TAPER_KNOBS = Object.freeze(['fitScale', 'dataWeight', 'taperReach', 'taperStraight', 'taperFlat', 'taperLevel',
+    'taperInner', 'taperSpan', 'taperSpanTo']);
+// What tapered differences do not read: their ambition comes from the feature scale, and their costs on slopes are
+// their own.
+const NOT_TAPERED_KNOBS = Object.freeze(['logRatio', 'flat']);
 // The knobs the screen moves: those of the fit that are numbers and act at the defaults.
 export const SCREEN_KNOBS = Object.freeze(['logRatio', 'flat', ...SHAPE_KNOBS, 'epsilon', 'logKappa']);
 
 /**
- * Whether a knob acts at a setting. The shape costs are shaped bends' alone, q the power penalty's, the feature
- * scale goes with λ by feature scale and the undersmoothing with every other choice of λ: elsewhere the knob's
- * value changes nothing.
+ * Whether a knob acts at a setting. The shape costs are shaped bends' alone, q the power penalty's, the taper's
+ * knobs, the fit's feature scale and the data term tapered differences', which in turn read neither a/ε nor the
+ * share toward flat; the feature scale goes with λ by feature scale and the undersmoothing with every other choice
+ * of λ: elsewhere the knob's value changes nothing. Each rule reads one knob (the penalty or the choice of λ),
+ * which covering-design.mjs counts on (decidingKnobs): that the spans' lengths say nothing with taperInner at 0
+ * is not a rule here, and such settings are scored as the separate settings they are written as.
  *
  * @param {string} name
  * @param {typeof KNOB_DEFAULTS} knobs
@@ -122,6 +158,10 @@ export function knobApplies(name, knobs) {
         return knobs.penalty === 'shaped';
     if (name === 'q')
         return knobs.penalty === 'power';
+    if (TAPER_KNOBS.includes(name))
+        return knobs.penalty === 'tapered';
+    if (NOT_TAPERED_KNOBS.includes(name))
+        return knobs.penalty !== 'tapered';
     if (name === 'featureScale')
         return knobs.lambdaMode === 'scale';
     if (name === 'undersmooth')
@@ -281,34 +321,41 @@ export function flatShare(grid, g, s) {
 
 // The top of the ambition's range under each penalty (fit.js leavingAmbition's `top`).
 const TOP_AMBITION = Object.freeze({ shaped: shapedMaxAmbition, sparse: sparseMaxAmbition, power: powerMaxAmbition,
-    quadratic: maxAmbition });
+    quadratic: maxAmbition, tapered: taperedMaxAmbition });
 
 /**
  * The phase-2 fit at the knobs, as the app computes it (main.js computeFit with the a/ε knob, under the penalty
- * the setting names), reduced to what the screen compares.
+ * the setting names; tapered differences at their feature scale's ambition, (ε + ω)·(fitScale/2π)⁴), reduced to
+ * what the screen compares.
  *
  * What a fit counts depends on its penalty. Shaped bends count bends, extremes, inflections and steps. The count
  * of differences and the power penalty leave runs of nonzero differences, which are counted as bends (second
- * differences) and steps (first), without extremes or inflections; the quadratic penalty leaves a smooth curve
- * and counts nothing. Only shaped bends give bendAt, as in the app, so a target's bends feature is judged for
- * them alone (core/targets.js scoreTarget).
+ * differences) and steps (first), without extremes or inflections; the quadratic penalty and tapered differences
+ * leave a smooth curve and count nothing. Only shaped bends give bendAt, as in the app, so a target's bends
+ * feature is judged for them alone (core/targets.js scoreTarget).
+ *
+ * Tapered differences' data term reads the observations, which a region does not hold: they are given in
+ * proto.data, and a data weight above 0 without them throws (a fit without the term would pass for the setting's).
  *
  * @param {object} region  a band (bootstrapBand)
  * @param {typeof KNOB_DEFAULTS} knobs  its region knobs are not read: the region is given
- * @param {{local?: boolean, turns?: boolean, flatWidth?: number}} [proto]  fitShaped's prototypes: local moves,
- *     extremes by turns, and the share toward flat by the region's width (shape.flatWidth, of either sign; 0 or
- *     absent: off)
+ * @param {{local?: boolean, turns?: boolean, flatWidth?: number, data?: {x: Float64Array, y: Float64Array}}}
+ *     [proto]  fitShaped's prototypes: local moves, extremes by turns, and the share toward flat by the region's
+ *     width (shape.flatWidth, of either sign; 0 or absent: off); data: the observations the region was made
+ *     from, for tapered differences
  * @returns {{g: Float64Array, bends?: number, extremes?: number, inflections?: number, steps?: number,
  *     bendAt?: number[], terraces?: object[], flatShare: number, ed: number, maxRatio: number, leaves: boolean,
  *     clamped: boolean, settled: boolean, ms: number}}  bendAt: the middle of each bend (x); terraces: shaped
  *     bends' level stretches inside a rise or a fall (fit.js Terrace); clamped: the ambition asked for was above
  *     the top of the range; settled: the search's support stopped changing (the quadratic penalty's iteration
- *     converged)
+ *     converged; tapered differences' reweighting stopped lowering the objective and its last iteration converged)
  */
 export function fitAt(region, knobs, proto = {}) {
     const { penalty } = knobs;
     if (!TOP_AMBITION[penalty])
         throw new Error(`penalty ${penalty}: one of ${Object.keys(TOP_AMBITION).join(', ')}`);
+    if (penalty === 'tapered')
+        return taperedAt(region, knobs, proto.data);
     const shape = penalty === 'shaped' ? { length: knobs.bendLength, extremum: knobs.extremumCost,
         inflection: knobs.inflectionCost, roundingLimit: knobs.roundingLimit,
         extremesBy: proto.turns ? 'turns' : 'sides', flatWidth: proto.flatWidth ?? 0 } : undefined;
@@ -339,6 +386,29 @@ export function fitAt(region, knobs, proto = {}) {
         bendAt: fit.bends?.map(b => b.x), terraces: fit.terraces,
         flatShare: flatShare(region.grid, fit.g, median(region.half)), ed: fit.ed, maxRatio: fit.maxRatio,
         leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: wanted > top, settled: fit.settled ?? fit.converged, ms,
+    };
+}
+
+/** fitAt for tapered differences (main.js computeFit's tapered branch). */
+function taperedAt(region, knobs, data) {
+    if (knobs.dataWeight > 0 && !(data?.x && data?.y))
+        throw new Error('tapered differences with a data weight need the observations (fitAt\'s proto.data)');
+    const spec = {
+        ...regionSpec(region, { ambition: 0, kappa: 10 ** knobs.logKappa, epsilon: knobs.epsilon,
+            data: knobs.dataWeight > 0 ? { x: data.x, y: data.y, weight: knobs.dataWeight } : undefined }),
+        taper: { reach: knobs.taperReach, straight: knobs.taperStraight, flat: knobs.taperFlat,
+            level: knobs.taperLevel, inner: knobs.taperInner, span: knobs.taperSpan, spanTo: knobs.taperSpanTo },
+    };
+    const top = taperedMaxAmbition(spec);
+    const wanted = scaleAmbition(knobs.fitScale, knobs.epsilon + knobs.dataWeight);
+    const start = performance.now();
+    const fit = fitTapered(spec, { ambition: Math.min(wanted, top) });
+    const ms = performance.now() - start;
+    return {
+        g: fit.g, bends: undefined, extremes: undefined, inflections: undefined, steps: undefined,
+        bendAt: undefined, terraces: undefined,
+        flatShare: flatShare(region.grid, fit.g, median(region.half)), ed: fit.ed, maxRatio: fit.maxRatio,
+        leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: wanted > top, settled: fit.settled && fit.converged, ms,
     };
 }
 

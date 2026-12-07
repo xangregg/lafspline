@@ -591,8 +591,9 @@ exactly, with no counting, no reweighting and no search (`fit.js` `taperedLambda
   count of bends uses 0.01. a* is found as for the other penalties and stays a readout.
 - **In the app:** penalty "tapered differences, with the data", with the fit's feature scale (default 25%), ω
   (0.01), the reach and the two costs at the ends (15%, E = 10, F = 1 when the table below was measured; 40%,
-  E = 3, F = 0 since §1.4e, with its level knob); a/ε, decades from a* and the share toward flat are hidden. Not
-  in the tools' knobs yet: `targets:score`, the search and the designs do not fit it.
+  E = 3, F = 0 since §1.4e, with its level knob); a/ε, decades from a* and the share toward flat are hidden. In
+  the tools' knobs since 2026-12-07 (targets/README.md, The knobs): `targets:score`, the search and the designs
+  fit it, and give the scores of these tables' script to the digits shown.
 
 Measured on the 39 reviewed targets (the six local ones among them) at seeds 1 to 5, as they stood on 2026-12-07
 (score + 0.2 × bending; shaped bends at the app's defaults 0.0579 + 0.2 × 0.2557 = 0.1091), one knob moved at a
@@ -629,7 +630,7 @@ region), by a script of the study's, not the tools:
   share at the ends: the band, widest there, allows both. E alone works against it where the data level off:
   straighter ends carry the slope of the fall out to the end (fuel economy 1.19 to 1.74, and 2.07 at E = 100).
 - Open: the weights by the region's width instead of by position (wide where the data say little, also at gaps
-  in the middle); the tools' knobs; whether a data term is wanted under the other penalties (their support
+  in the middle); whether a data term is wanted under the other penalties (their support
   comparisons would need its terms). Unsquared span norms: §1.4e.
 
 ### 1.4e Unsquared spans: level ends for tapered differences (trying)
@@ -726,7 +727,7 @@ knob moved at a time from T 0.25, ω 0.01, reach 0.4, E 3, F 0, L 1 (0.1515 + 0.
   targets still ask for, and what a count of bends gives); the rise against the region's local half-width
   instead of its median; span weights that fall with the span's length, so that long spans squeeze a real rise
   less; a reach for the level term apart from the taper's, or no taper (E = 1) and one knob fewer, and dropping
-  F; the tools' knobs.
+  F.
 
 ### 1.4f Unsquared spans inside the range
 
@@ -793,9 +794,16 @@ Measured as §1.4e's table, from its defaults (L 1, reach 0.4, E 3, F 0, T 0.25)
   before it the fit is level over 7% of x only. Dog ages: the small wiggle after its rise goes (1.03 to 1.00),
   its score 0.128 to 0.137. The ramp's level left end shortens (30% of x, 28% at M = 0.1, 11% at 0.5).
 - Several lengths (20% to 40%) score no better than one, and longer or shorter spans no better than 20%.
+- The feature scale with M in, by the tools' search (2026-12-07, `--set penalty=tapered --knobs fitScale`): 0.08,
+  0.1 and 0.13: 0.161 (0.117 + 0.2 × 0.217 at 0.13) · 0.16: 0.186 · 0.2: 0.188 · **0.25: 0.190** · 0.3: 0.193 ·
+  0.4: 0.227 · 0.6: 0.311. The step between 0.13 and 0.16 is one data set: Oklahoma's fit is outside its region
+  by more than 1% from 0.16 up (largest ratio 1.007 at 0.13, 1.013 at 0.16, 1.032 at 0.25) and scores 1 there,
+  0.119 below, which is 0.023 of the mean. Apart from it the scale hardly matters below 0.3: with the unsquared
+  terms in, the fits of Nile and dog ages move by at most 0.04 half-widths in all from a scale of 0.25 to 0.04
+  (the sine's by up to 0.5). The default of 25% was set before M and has not been moved.
 - Open: the same windows on second differences (straight stretches, which do not telescope into a pull on the
   ends); a window norm that does not favor an even rise (the sum of |slope| is total variation: no smearing, but
-  short steps come back); the tools' knobs.
+  short steps come back).
 
 ### 1.5 Reporting (display honesty)
 
@@ -1043,8 +1051,14 @@ the default fit, toward straight, is a line.
       the cost by hand on a line (one length and several), a slow trend leveled whole and a steep one's ends
       moved in by M, a wave leveled, the stretch between two rises tilted and the rises wider, the minimum
       with both terms, mirrored data, at most 8 window lengths. Default on at M = 0.1 (decided 2026-12-07).
-- [ ] Tapered differences in the tools (`screen-knobs.mjs` knobs and `fitAt`), so that targets, searches and
-      designs score them.
+- [x] Tapered differences in the tools (`screen-knobs.mjs` knobs and `fitAt`), so that targets, searches and
+      designs score them: `penalty` takes `tapered`, with nine knobs under the app's link names (`fitScale`,
+      `dataWeight`, `taperReach`, `taperStraight`, `taperFlat`, `taperLevel`, `taperInner`, `taperSpan`,
+      `taperSpanTo`), which act under that penalty alone, as `logRatio` and `flat` act under every other. The
+      scoring hands the fit each run's observations for the data term. The search links `fitScale` to the
+      penalty, as `logRatio` is. Checked against the app (Nile's largest ratio and ED at the defaults and at
+      another setting) and against the study's script (0.151 + 0.2 × 0.197 = 0.190 at the defaults). Grids and
+      what changes for designs made before: targets/README.md (The knobs, Making a covering array).
 
 ### Phase 3 — Sparse ambition and the ladder report
 - [x] Adaptive-ridge option for D₁ and D₂; count the resulting flat and straight pieces and bends (§1.4).
