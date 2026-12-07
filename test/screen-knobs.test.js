@@ -162,6 +162,22 @@ test('tapered differences: the Nile as the app shows it, with the data term\'s o
         taperFlat: 10, taperLevel: 2, taperInner: 0.25, taperSpan: 0.3, taperSpanTo: 0.4, epsilon: 0.03,
         logKappa: 3 }))
         assert.notDeepEqual(fitAt(region, { ...tapered, [knob]: value }, { data }).g, at.g, knob);
+    // the two prototypes (PLAN §1.4g) are no knobs: a study passes them as proto.taper. Off, the fit is as it
+    // was; the app's readouts at the study's setting (2026-12-07): largest ratio 1.0001, ED 1.957, 2 of the
+    // second differences charged linearly, level before the drop and after it
+    assert.deepEqual(fitAt(region, tapered, { data, taper: { bend: 0, travel: 0 } }).g, at.g);
+    assert.equal(at.linearBends, null);
+    const study = { ...tapered, fitScale: 0.4, dataWeight: 0.1, taperReach: 0.15, taperStraight: 2, taperFlat: 1,
+        taperInner: 0 };
+    const proto = fitAt(region, study, { data, taper: { bend: 0.12, travel: 0.25 } });
+    assert.ok(Math.abs(proto.maxRatio - 1.0001) < 5e-5, `largest ratio ${proto.maxRatio}`);
+    assert.ok(Math.abs(proto.ed - 1.957) < 5e-4, `ED ${proto.ed}`);
+    assert.equal(proto.linearBends, 2);
+    assert.equal(proto.settled, true);
+    assert.equal(proto.levelStretches.length, 2);
+    assert.ok(proto.levelStretches[0][0] === 0 && proto.levelStretches[1][1] === 1);
+    for (const taper of [{ bend: 0.12 }, { travel: 0.25 }])
+        assert.notDeepEqual(fitAt(region, study, { data, taper }).g, fitAt(region, study, { data }).g);
     // the data term needs the observations: without them a weight above 0 is refused, and none is fitted
     assert.throws(() => fitAt(region, tapered), /need the observations/);
     assert.throws(() => fitAt(region, tapered, { data: {} }), /need the observations/);

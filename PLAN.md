@@ -805,6 +805,76 @@ Measured as §1.4e's table, from its defaults (L 1, reach 0.4, E 3, F 0, T 0.25)
   ends); a window norm that does not favor an even rise (the sum of |slope| is total variation: no smearing, but
   short steps come back).
 
+### 1.4g Steps and tight bends under tapered differences (two prototypes)
+
+Tapered differences round a step that shaped bends keep sharp (Nile's drop, the step, the box). A study of
+2026-12-07, with the settings of a link that reads well by eye as the base (T 0.16, ω 0.1, reach 0.15, E 2, F 1,
+spans of 15% to 25%; 0.184 on the 39 reviewed targets at seeds 1 to 5, score + 0.2 × bending, where the defaults
+give 0.190 and shaped bends 0.109), found three terms that each hold a step wide:
+
+- the windows of §1.4f, which charge a window its root-mean-square slope, so a rise of a given height costs more
+  the narrower it is. With the bend charge next to nothing (T 0.02) Nile's drop is still 0.106 of x wide, 10%
+  to 90% (shaped bends: 0.047); even M = 0.05 on windows of 25% to 40% keeps it there;
+- the spans from the ends (§1.4e) where the reach covers the step: with a reach of 40% Nile stays at 0.36
+  whatever else changes;
+- the squared second differences: a smaller feature scale lowers them everywhere and kinks come in everywhere
+  (bending share 0.55 against 0.26 with the windows off at T 0.08).
+
+So a discount on sharp bends alone does not sharpen a step, and shorter windows with a smaller scale trade the
+step against noise, the line and a kink where a target limits the bend. Two terms were built as prototypes in
+`fitTapered`, both convex and both off by default:
+
+- **Travel** (`taper.travel` = M_t, in the app "inside: level by travel, by", `taperTravel` in a link): every
+  window of the span's length is charged ∫|g'| over it, the distance the fit travels up and down, at
+  ν_t = 2·(ε + ω)·M_t·(1 − span) as §1.4f's ν. Summed it is a total-variation cost on g that fades within a span
+  of each end. A rise costs its height whatever its width; where the slope keeps its sign the windows telescope
+  exactly, so M_t reads as M does (a trend rising less than 0.38·M_t over a span of 20% leveled whole, a steep
+  one's ends moved in by 1.08·M_t; just above the threshold the ends are exactly level over a third of the range
+  each). It makes exactly level stretches inside the range, which §1.4f's windows did on no measured fit: the
+  stretch between two rises, flat tops and bottoms (5 of the 39 reviewed targets at the setting below; none
+  inside the ramp's rise or on the line at five seeds).
+- **Bend** (`taper.bend` = A, "bends: linear above", `taperBend`): Huber's function on the second differences,
+  a·∫ρ(g''), squared up to |g''| = c and 2·c·|g''| − c² beyond, with c = A·√((ε + ω)/a) = A·(2π/T)², the
+  curvature at the crest of a wave of amplitude A (median half-widths) whose period is the feature scale. A bend
+  past the threshold costs 2·A·√((ε + ω)·a) per unit of slope it turns, however sharp. The study gave the
+  threshold as a curvature; at T = 0.4 its 30 is A = 0.12.
+
+Measured, same targets and seeds (in brackets without Oklahoma, whose fit leaves its region at the base and
+scores 1):
+
+| Setting | Mean | Nile | step | box | heavisine | noise | line |
+|---|---|---|---|---|---|---|---|
+| shaped bends | 0.109 (0.108) | 0.04 | 0.13 | 0.22 | 0.14 | 0.00 | 0.04 |
+| the base | 0.184 (0.157) | 0.26 | 0.31 | 0.47 | 0.37 | 0.03 | 0.12 |
+| base, A = 0.19 | 0.159 (0.155) | 0.26 | 0.28 | 0.40 | 0.35 | 0.03 | 0.12 |
+| base, T 0.4, M = 0, M_t = 0.25 on spans of 20%, A = 0.12 | 0.147 (0.143) | 0.07 | 0.21 | 0.39 | 0.36 | 0.00 | 0.16 |
+
+- The bend alone keeps Oklahoma inside its region and leaves Nile as it was. The two together need each other
+  and a feature scale of 0.25 to 0.4: without the bend 20 of the 195 fits leave their regions at 0.4, and at
+  0.6 with it 10 do.
+- The evidence is Nile, not the mean: of 0.184 to 0.147, 0.027 is Oklahoma, and without it the gain of 0.014
+  is about what neighboring settings differ by (0.143 to 0.149 for T 0.25, 0.3 and 0.4 and A 0.08, 0.12 and 0.2,
+  Nile from 0.05 to 0.07 but 0.22 at A = 0.2; in the study's scratch version 0.135 to 0.155 for M_t 0.125 to 0.5
+  and spans of 30%), all picked on these targets. Nile at seed 1: the drop 0.111 of x wide at the base, 0.067
+  here, 0.047 under shaped bends; its two bends turn 24° and −39°, 57° and −62°, 72° and −73° (65° wanted).
+- Not better: the step's own width (0.068 to 0.056), the box and heavisine; worse: the line (its ends are bent
+  level), the sine (0.00 to 0.08), dog ages (0.04 to 0.07), and one local data set where a bend the target
+  limits to 21° sharpens with the one it wants sharp (33° to 39°; windows of 30% gave 0.04 there, one setting).
+- With a linear charge a bend can sit at one knot, so the fit at its sharp bends follows the number of segments:
+  the ramp's moves by 0.12 to 0.14 half-widths from 20 to 80 segments with A = 0.12 and by 0.16 to 0.19 with
+  M_t as well (0.02 to 0.03 without either; M_t alone 0.02).
+- The reweighting is slow with either term (82 steps a fit, 6 of 195 at the cap of 500), so with them every
+  third step is a squared extrapolation (SQUAREM) kept only where it lowers S: 21 steps, none at the cap, the
+  same scores, about 10 ms a fit against 5. a* takes 0.7 s a data set against 0.12, 3.3 s at worst.
+- Tried and left out: windows charged only their net rise |g(u + s) − g(u)| (a step as sharp as with no windows,
+  but a narrow wiggle is charged by its area and stays); windows charged their travel less their net rise, free
+  when monotone (not convex, a linear term in the solver, and no better: 0.152 against 0.147, the same on Nile);
+  a discount for a pair of opposite bends at neighboring knots (in today's fit of the step the second
+  differences are a run of about four one way and four the other, so the pair is not there to find).
+- Open: whether either stays and at what default; the spans from the ends in the travel's form (they hold a
+  step within the reach); the tools' knobs (the two are passed to `fitAt` as `proto.taper` for studies, and
+  none of the tools scores them); a* faster.
+
 ### 1.5 Reporting (display honesty)
 
 - Every phase-2 fit is re-checked against the region on the check grid and at the data x: largest ratio
@@ -1059,6 +1129,16 @@ the default fit, toward straight, is a line.
       penalty, as `logRatio` is. Checked against the app (Nile's largest ratio and ED at the defaults and at
       another setting) and against the study's script (0.151 + 0.2 × 0.197 = 0.190 at the defaults). Grids and
       what changes for designs made before: targets/README.md (The knobs, Making a covering array).
+- [x] Prototypes for steps and tight bends (§1.4g), both off by default: the travel charged to every span
+      inside and a linear charge on bends beyond a curvature, in `fitTapered`'s reweighting, which takes a
+      squared extrapolation every third step when either is on; two knobs in the app and in links, a "sharp
+      bends" row, and `fitAt`'s `proto.taper` for studies. Tests: the travel's cost by hand on a line and a
+      zigzag, the bend's on a parabola below and above the threshold, an amplitude nothing reaches as the plain
+      fit, the minimum with each and both, plain steps and a tenth of the smoothing giving the same fit, a slow
+      trend leveled whole and a steep one's ends moved in by M_t, a rise kept narrow and the stretch between two
+      rises level, mirrored data, the segments, units, a*; a UI check of the two knobs by a link.
+- [ ] Decide §1.4g's prototypes: whether either stays and its default, the ends' spans in the travel's form,
+      and their knobs in the tools.
 
 ### Phase 3 — Sparse ambition and the ladder report
 - [x] Adaptive-ridge option for D₁ and D₂; count the resulting flat and straight pieces and bends (§1.4).

@@ -146,6 +146,11 @@ const state = {
     taperInner: TAPER_DEFAULTS.inner,
     taperSpan: TAPER_DEFAULTS.span,
     taperSpanTo: TAPER_DEFAULTS.spanTo,
+    // prototypes for steps and tight bends (fit.js fitTapered, PLAN §1.4g), both off at 0 and in median
+    // half-widths: the travel charged to every span inside, whatever the steepness, and the amplitude of the wave
+    // of the feature scale's period beyond whose curvature a bend is charged linearly
+    taperTravel: TAPER_DEFAULTS.travel,
+    taperBend: TAPER_DEFAULTS.bend,
     ambitionFrom: 'ratio', // the ambition knob: 'ratio' (a/ε, logRatio) | 'star' (decades from a*, ambition)
     logRatio: -2, // log₁₀ a/ε: the ambition against the pull toward the region's center
     ambition: -3.4, // decades from a*, the largest ambition before the fit leaves the region
@@ -438,7 +443,7 @@ function starKey(st, data) {
         shape = [st.q, st.flat];
     else if (st.penalty === 'tapered')
         shape = [st.taperReach, st.taperStraight, st.taperFlat, st.taperLevel, st.taperInner, st.taperSpan,
-            st.taperSpanTo, st.dataWeight];
+            st.taperSpanTo, st.taperTravel, st.taperBend, st.dataWeight];
     return [regionKey(st, data), st.penalty, ...shape, st.logKappa, st.epsilon, constraintKey(st)].join('|');
 }
 
@@ -489,7 +494,8 @@ function phase2Options(st, data) {
     const tapered = st.penalty === 'tapered';
     return { flat: st.flat, kappa: 10 ** st.logKappa, epsilon: st.epsilon,
         taper: tapered ? { reach: st.taperReach, straight: st.taperStraight, flat: st.taperFlat,
-            level: st.taperLevel, inner: st.taperInner, span: st.taperSpan, spanTo: st.taperSpanTo } : undefined,
+            level: st.taperLevel, inner: st.taperInner, span: st.taperSpan, spanTo: st.taperSpanTo,
+            travel: st.taperTravel, bend: st.taperBend } : undefined,
         // the data term is tapered differences' alone: the counting penalties do not take one (fit.js)
         data: tapered && st.dataWeight > 0 ? { x: data.x, y: data.y, weight: st.dataWeight } : undefined,
         shape: shaped ? { length: st.bendLength, extremum: st.extremumCost, inflection: st.inflectionCost,
@@ -539,7 +545,7 @@ function computeFit(st, region, star, data) {
         // The unsquared spans' costs do not shrink with the ambition, so they can hold the fit outside the region
         // at every ambition by themselves: then the basis is not to blame, and the warning must not say it is.
         if (star.unreachable && fit.spans > 0) {
-            const plain = fitTapered({ ...spec, taper: { ...opts.taper, level: 0, inner: 0 } },
+            const plain = fitTapered({ ...spec, taper: { ...opts.taper, level: 0, inner: 0, travel: 0 } },
                 { ambition: star.ambition });
             spansHold = plain.maxRatio <= 1 + LEAVE_TOL;
         }
@@ -620,6 +626,12 @@ function addTaperRows(add, st, an, fit) {
                 : `${fmt(100 * st.taperSpan)}%`} of x long: a steady trend's two ends are moved toward each other by `
                 + `about ${fmt(st.taperInner)} half-widths, and a level stretch is no shorter than a span`);
         }
+        if (st.taperTravel > 0) {
+            terms.push(`inside, ${fmt(100 * st.taperSpan)}% of x long and charged the distance the fit travels `
+                + `within them, up and down (a prototype): a steady trend's two ends are moved toward each other by `
+                + `about ${fmt(st.taperTravel)} half-widths, a rise costs its height however narrow it is, and a `
+                + 'stretch can be level between two rises or at a top');
+        }
         add('level stretches', parts.length ? parts.join(', ') : 'none', `unsquared spans ${terms.join('; ')}. `
             + 'Level means a span that rises by less than 0.001 of the region\'s median half-width: the spans\' cost '
             + 'is smoothed below 0.0001, so no rise is exactly zero',
@@ -631,6 +643,21 @@ function addTaperRows(add, st, an, fit) {
             + 'they level wiggles and slow drifts, widen a rise that is narrower than a span, and do not make a '
             + 'short step inside a rise. The costs are in units of the pull toward the center and the data, so '
             + 'the knobs mean the same at every feature scale.');
+    }
+    if (fit.linearBends !== null && fit.linearBends !== undefined) {
+        // the threshold as fit.js bendTerm has it: the crest's curvature of a wave of the feature scale's period
+        const curvature = st.taperBend * Math.sqrt((st.epsilon + st.dataWeight) / fit.a);
+        const differences = fit.beta.length - 2;
+        add('sharp bends', `${fmtInt(fit.linearBends)} of ${fmtInt(differences)} second differences charged linearly`,
+            `a prototype: a slope change is charged squared up to |g″| = ${fmt(curvature)} half-widths per x range `
+                + `squared, the curvature at the crest of a wave ${fmt(st.taperBend)} half-widths high whose period `
+                + 'is the feature scale, and linearly beyond it. A bend past that costs its turn, not its '
+                + 'sharpness, and the fit can put it at a single knot: there the fit depends on the number of '
+                + 'segments',
+            'Huber\'s function on the second differences in place of the square: ρ(v) = v² up to the threshold c '
+                + 'and 2·c·|v| − c² beyond. Convex. Gentle curvature is charged as before; what changes is that a '
+                + 'sharp bend is no longer priced out, so a step the region asks for can stay narrow at a large '
+                + 'feature scale. It does not by itself sharpen a step that the spans\' costs hold wide.');
     }
     add('data term ω', fmt(st.dataWeight), st.dataWeight > 0
         ? `least squares of the observations, per ${an ? 'interval' : 'check-grid point'} and in median half-widths: `
@@ -692,8 +719,11 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
     const shownAt = fit.tapered ? 'The fit shown is at the feature scale\'s ambition.'
         : 'The fit shown is at the smallest ambition searched.';
     if (star.unreachable && fit.spansHold) {
-        sel.append('p').attr('class', 'warning').text(`The costs on spans (ends: level a rise of ${fmt(st.taperLevel)}`
-            + `; inside: level spans, by ${fmt(st.taperInner)}) hold the fit outside ${an ? 'Aₙ' : 'the region'} at `
+        const costs = [`ends: level a rise of ${fmt(st.taperLevel)}`, `inside: level spans, by ${fmt(st.taperInner)}`];
+        if (st.taperTravel > 0)
+            costs.push(`inside: level by travel, by ${fmt(st.taperTravel)}`);
+        sel.append('p').attr('class', 'warning').text(`The costs on spans (${costs.join('; ')}) hold the fit `
+            + `outside ${an ? 'Aₙ' : 'the region'} at `
             + `every ambition: the largest ${ratio} is ${fmt(star.fit.maxRatio)} at the smallest ambition searched, `
             + 'and without them the fit there is inside. They do not shrink with the feature scale; smaller values '
             + `bring the fit back. ${shownAt}`);
@@ -812,6 +842,10 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
             ? ', and level stretches come from the unsquared spans alone. Convex; by majorize-minimize (iteratively reweighted squared '
                 + 'differences) for the unsquared spans, which approaches the minimizer'
             : ' or level. Convex, so the fit is the exact minimizer once the iteration settles');
+        if (fit.linearBends !== null && fit.linearBends !== undefined) {
+            penaltyNote += '. A prototype charges sharp bends linearly beyond a curvature (the row sharp bends): '
+                + 'still convex, and by majorize-minimize, which approaches the minimizer';
+        }
     }
     add('penalty', penaltyName, penaltyNote);
     if (fit.tapered)
@@ -835,7 +869,9 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
         : `the center`}${fit.opts.data ? ' and the observations' : ''} as data${an ? ''
         : ` (band: ${fmt(region.params.ed)})`}${fit.sparse
         ? '; about the polynomial\'s coefficients plus one per free difference' : ''}${fit.levelStretches
-        ? '; of the last reweighted system, approximate for the unsquared spans' : ''}`);
+        ? '; of the last reweighted system, approximate for the unsquared spans' : ''}${!fit.levelStretches
+            && fit.tapered && fit.reweights > 0 ? '; of the last reweighted system, approximate for the bends charged '
+            + 'linearly' : ''}`);
     add('κ', fmtExp(fit.opts.kappa), 'weight on the squared distance outside the region');
     let pullNote = 'weight on the squared distance from the center';
     if (an)
@@ -866,7 +902,7 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
             + 'slope together (a slope there is that line\'s): the straight bridge is the least ambitious way to '
             + 'reach it.');
     }
-    if (fit.power || fit.levelStretches) {
+    if (fit.power || fit.levelStretches || (fit.tapered && fit.reweights > 0)) {
         add('solver', `${fit.iterations} solves`, `majorize-minimize: ${fit.reweights} reweighting`
             + `${fit.reweights === 1 ? '' : 's'}; ${fit.settled ? 'the objective settled' : 'not settled'}`);
     }

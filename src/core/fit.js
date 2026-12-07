@@ -95,6 +95,7 @@ const SPAN_STEPS = 4; // unsquared spans (fitTapered): span lengths per segment 
 // scored no better than one on the targets (PLAN §1.4f), so a finer mean over the lengths buys nothing.
 const SPAN_SIZES_MAX = 8;
 const SPAN_DELTA = 1e-4; // and a span's rise is smoothed below this (units of median h)
+const TRAVEL_DELTA = 1e-4; // a window's travel (fitTapered) is smoothed below this slope (median h per x range)
 const SPAN_LEVEL = 1e-3; // a span that rises less than this (median h) is reported level
 const SPAN_TOL = 1e-10; // reweighting stops when the smoothed S falls by less than this, relative
 const MAX_SPAN_REWEIGHTS = 500;
@@ -126,6 +127,12 @@ export const TAPER_DEFAULTS = Object.freeze({
     inner: 0.1,
     span: 0.2, // the length of those spans, a share of the x range (at most half): no level stretch inside is shorter
     spanTo: 0, // with a value above span: spans of every length from span to this, the mean over the lengths
+    // PROTOTYPE (PLAN §1.4g), off at 0: slope changes are charged linearly, not squared, beyond the curvature of a
+    // wave of the feature scale's period and this amplitude (median half-widths), so a sharp bend costs its turn
+    bend: 0,
+    // PROTOTYPE (PLAN §1.4g), off at 0: every span inside (of length span) is charged the distance the fit
+    // travels within it, up and down, whatever the steepness; in median half-widths, read as inner is
+    travel: 0,
 });
 // Shaped bends (fitShaped): defaults of the costs, in units of one plain bend's cost λ per free second difference.
 // toFlat is neutral: it acts only through the reweighting, where it never changed a fit (PLAN §1.4b). Extremes and
@@ -1023,12 +1030,15 @@ export function ambitionLambdas({ ambition, flat = 0, G, nseg }) {
  *
  * @param {{ambition: number, G: number, nseg: number, deg?: number, taper?: {reach?: number, straight?: number,
  *     flat?: number}}} opts  ambition a ≥ 0; taper: reach ∈ [0, 0.5] (share of the x range; 0: no taper),
- *     straight E > 0 (the cost of a slope change at an end, in the middle's), flat F ≥ 0 (TAPER_DEFAULTS)
+ *     straight E > 0 (the cost of a slope change at an end, in the middle's), flat F ≥ 0 (TAPER_DEFAULTS); the
+ *     taper's other fields (fitTapered's) are checked here too
  * @returns {{lambda1: number, lambda2: number, w1: Float64Array|undefined, w2: Float64Array}}  for a Phase2Spec;
  *     w1 and w2 are ρ̄ and 1 + (E − 1)·ρ̄ at the differences
  */
 export function taperedLambdas({ ambition, G, nseg, deg = 3, taper = {} }) {
-    const { reach, straight, flat, level, inner, span, spanTo } = { ...TAPER_DEFAULTS, ...taper };
+    const { reach, straight, flat, level, inner, span, spanTo, bend, travel } = { ...TAPER_DEFAULTS, ...taper };
+    if (!(bend >= 0 && Number.isFinite(bend) && travel >= 0 && Number.isFinite(travel)))
+        throw new RangeError('tapered differences: bend ≥ 0 and travel ≥ 0 required');
     if (!(reach >= 0 && reach <= 0.5 && straight > 0 && Number.isFinite(straight) && flat >= 0
         && Number.isFinite(flat) && level >= 0 && Number.isFinite(level)))
         throw new RangeError('tapered differences: reach in [0, 0.5], straight > 0, flat ≥ 0 and level ≥ 0 required');
@@ -1148,9 +1158,9 @@ function spanGroup(a, b, below, above, nseg, each) {
  * ν·G/(sizes·(n + 1)), the mean over the positions and the lengths.
  */
 function spanTerm(spec) {
-    const { level, reach, inner, span, spanTo } = { ...TAPER_DEFAULTS, ...spec.taper };
+    const { level, reach, inner, span, spanTo, travel } = { ...TAPER_DEFAULTS, ...spec.taper };
     const fromEnds = level > 0 && reach > 0;
-    if (!fromEnds && !(inner > 0))
+    if (!fromEnds && !(inner > 0) && !(travel > 0))
         return null;
     const deg = spec.deg ?? 3;
     const { nseg } = spec;
@@ -1172,8 +1182,16 @@ function spanTerm(spec) {
             }
         }
     }
+    const paths = []; // [a, b, cost]: the windows charged their travel
+    if (travel > 0) {
+        const n = Math.ceil((1 - span) * nseg * SPAN_STEPS);
+        for (let i = 0; i <= n; i++) {
+            const a = n > 0 ? (1 - span) * i / n : 0;
+            paths.push([a, a + span, 2 * pull * travel * (1 - span) * G / (n + 1)]);
+        }
+    }
     const lengths = Array.from({ length: ends }, (_, k) => reach * (k + 1) / ends);
-    const cuts = [...new Set([0, ...lengths, ...windows.flatMap(([a, b]) => [a, Math.min(b, 1)])])]
+    const cuts = [...new Set([0, ...lengths, ...[...windows, ...paths].flatMap(([a, b]) => [a, Math.min(b, 1)])])]
         .sort((u, v) => u - v);
     const shares = new Map(sharesBelow(nseg, deg, cuts).map((omega, k) => [cuts[k], omega]));
     const none = shares.get(0);
@@ -1193,7 +1211,49 @@ function spanTerm(spec) {
             return Math.sqrt(q);
         });
     };
-    return { groups, ends, rises, cap: SPAN_WEIGHT_RATIO * pull * G / nb };
+    // a window's travel is ∫|g'| over it, lumped as the rises are: Σ_r (ω_r(b) − ω_r(a))·|(Δβ')_r|, a spanGroup's
+    // weights without its (b − a)·nseg. The windows' costs add up to one cost per unit of each |Δβ'|.
+    const tracks = paths.map(([a, b, cost]) => {
+        const { first, weights } = spanGroup(a, b, shares.get(a), shares.get(Math.min(b, 1)), nseg, cost);
+        return { a, b, first, each: cost, shares: weights.map(v => v / ((b - a) * nseg)) };
+    });
+    const perDifference = new Float64Array(none.length);
+    for (const { first, shares: inside, each } of tracks) {
+        for (let r = 0; r < inside.length; r++)
+            perDifference[first + r] += each * inside[r];
+    }
+    const travels = beta => {
+        const d = differences(Float64Array.from(beta, v => v / s), 1);
+        return tracks.map(({ first, shares: inside }) => inside.reduce((a, v, r) => a + v * Math.abs(d[first + r]), 0));
+    };
+    return { groups, ends, rises, cap: SPAN_WEIGHT_RATIO * pull * G / nb, tracks, perDifference, travels, scale: s };
+}
+
+/**
+ * fitTapered's linear charge on sharp bends for a spec at an ambition, or null without one (taper.bend = 0, or no
+ * ambition): the threshold on a scaled second difference, c/nseg² with c = A·√((ε + ω)/a) the curvature |g''|
+ * (median half-widths per x range squared) of a wave of amplitude A = taper.bend whose period is the feature scale
+ * of the ambition (scaleAmbition), and the scale s of the coefficients.
+ */
+function bendTerm(spec, ambition) {
+    const { bend } = { ...TAPER_DEFAULTS, ...spec.taper };
+    if (!(bend > 0 && ambition > 0))
+        return null;
+    const pull = spec.epsilon + (spec.data?.weight ?? 0);
+    return { threshold: bend * Math.sqrt(pull / ambition) / spec.nseg ** 2, scale: prepare(spec).s };
+}
+
+/**
+ * The cost of second differences charged squared up to a threshold and linearly beyond it (Huber's function):
+ * λ₂·Σ_r w2_r·ρ(d_r), ρ(d) = d² for |d| ≤ h and 2·h·|d| − h² beyond.
+ */
+function bendCost(base, d2, threshold) {
+    let sum = 0;
+    for (let r = 0; r < d2.length; r++) {
+        const m = Math.abs(d2[r]);
+        sum += base.w2[r] * (m <= threshold ? m * m : 2 * threshold * m - threshold * threshold);
+    }
+    return base.lambda2 * sum;
 }
 
 /**
@@ -1252,35 +1312,95 @@ function spanTerm(spec) {
  * SPAN_STEPS·nseg²·(reach² + span·(1 − span)·sizes), sizes being the window lengths in use (one, or SPAN_STEPS a
  * segment from span to spanTo, at most SPAN_SIZES_MAX).
  *
+ * Two prototypes for steps and tight bends (PLAN §1.4g), both off by default and both convex. What rounds a step
+ * is the windows above, which charge a rise of a given height more the narrower it is (their root-mean-square
+ * slope), the spans from the ends where the reach covers the step, and the squared second differences.
+ *
+ * With taper.travel = M_t > 0 every window of length span inside the range is charged the distance the fit
+ * travels within it, up and down:
+ *
+ *     S/G gains  ν_t·mean_u ∫ᵤ^(u+s) |g'|  over the windows [u, u + s] in [0, 1],    ν_t = 2·(ε + ω)·M_t·(1 − span).
+ *
+ * Summed over the windows this is one unsquared cost on each first difference, a total-variation penalty on g
+ * that is the same everywhere but within a span of each end, where it fades (the spans from the ends act there).
+ * A rise costs its height whatever its width, so the term does not widen a narrow rise as the windows above do,
+ * and a turn costs its height. On a trend that keeps its sign the windows telescope exactly, so M_t reads as M
+ * does. Measured on a line with no region, spans of 0.2, M_t = 1: a trend that rises 0.3 over a span is leveled
+ * whole (the windows above: the same); one of 0.5 keeps 0.45 over a span in its middle and is exactly level
+ * over a third of the range at each end; one of 2 or 4 keeps its slope and its ends move in by 1.08. Two rises of
+ * 5 half-widths (10% to 90% over 0.098 of x at a feature scale of 10%) with a wave of ±0.25 between them: at
+ * M_t = 0.25 the rise is 0.111 wide (0.169 with M = 0.25) and the stretch between them is exactly level (with M
+ * it tilts). It makes level stretches strictly inside the range, which the windows above did on no measured fit:
+ * flat tops and bottoms and the level between two rises (5 of the 39 reviewed targets at the study's setting);
+ * none inside the ramp's rise or on the line at five seeds.
+ *
+ * With taper.bend = A > 0 the second differences are charged by Huber's function, squared up to a curvature and
+ * linearly beyond it:
+ *
+ *     a·∫ρ(g'') in place of a·∫g''²,   ρ(v) = v² for |v| ≤ c, 2·c·|v| − c² beyond,   c = A·√((ε + ω)/a),
+ *
+ * with the taper's weights as they are. c is the curvature at the crest of a wave of amplitude A (median
+ * half-widths) whose period is the feature scale T of the ambition, A·(2π/T)², so A is a height and the
+ * threshold follows the ambition. A bend that turns the slope by Δ beyond the threshold costs 2·a·c·Δ =
+ * 2·A·√((ε + ω)·a)·Δ however sharp it is: its turn, not its sharpness. Gentle curvature is charged as before.
+ * The fit can then put a bend at a single knot, so at its sharp bends it depends on the number of segments, as
+ * the power penalty's does: the ramp's fit moves by 0.12 to 0.14 half-widths from 20 to 80 segments at A = 0.12
+ * (0.02 to 0.03 without), 0.16 to 0.19 with M_t = 0.25 as well. Each step's weight on a second difference beyond
+ * the threshold is w2·h/|d₀|, Huber's majorizer, which needs no smoothing.
+ *
+ * With either prototype the steps are slow (travel: 82 reweightings a fit on the reviewed targets and 6 of 195
+ * fits at the cap of 500), so every third step is a squared extrapolation of the two before it (SQUAREM), kept
+ * only where it lowers S: 21 a fit, none at the cap, the same scores. The spans alone are fitted as they were.
+ *
  * @param {Phase2Spec & {taper?: object}} spec  taper as taperedLambdas' with level; its λ₁, λ₂, w1 and w2 are
  *     ignored. A data term is allowed
- * @param {{ambition: number, maxReweights?: number, delta?: number}} opts  ambition a ≥ 0; delta: the smoothing
- *     (SPAN_DELTA), for checking that it does not matter
+ * @param {{ambition: number, maxReweights?: number, delta?: number, travelDelta?: number, accelerate?: boolean}}
+ *     opts  ambition a ≥ 0; delta: the smoothing of a span's rise (SPAN_DELTA) and travelDelta that of a
+ *     difference's travel, as a slope (TRAVEL_DELTA), for checking that they do not matter; accelerate: false
+ *     takes plain steps with the prototypes too
  * @returns {Phase2Fit & {ed: number, iterations: number, converged: boolean, side: Int8Array, reweights: number,
  *     settled: boolean, spans: number, spanPenalty: number,
- *     levelEnds: {left: number, right: number, rise: number}|null, levelStretches: number[][]|null}}
- *     spans: how many unsquared spans there are, from the ends and inside;
+ *     levelEnds: {left: number, right: number, rise: number}|null, levelStretches: number[][]|null,
+ *     linearBends: number|null}}
+ *     spans: how many unsquared spans there are, from the ends and inside, the travel's windows among them;
+ *     spanPenalty: their cost, the travel's too; linearBends (null without taper.bend or with no ambition): how
+ *     many second differences are beyond the threshold, charged linearly;
  *     objective: S with the spans' cost unsmoothed (spanPenalty); ed: of the last reweighted system (approximate
  *     with a level); settled: the smoothed S stopped falling (SPAN_TOL) before maxReweights; levelEnds (null
  *     without a level at the ends): the longest span from each end that rises less than SPAN_LEVEL, as a share
  *     of the x range (0: none), and the larger of the two's rises (median h); levelStretches (null without
- *     either term): the union of every span, from an end or inside, that rises less than SPAN_LEVEL, as
- *     [from, to] shares of the x range in order
+ *     an unsquared term): the union of every span, from an end or inside, that rises less than SPAN_LEVEL and of
+ *     every window of the travel's in which the fit travels less than that, as [from, to] shares of the x range
+ *     in order
  */
 export function fitTapered(spec, opts) {
     const start = performance.now();
     const base = taperedBase(spec, opts.ambition);
     let fit = fitIterated(base);
     const term = spanTerm(spec);
-    if (!term)
+    const bends = bendTerm(spec, opts.ambition);
+    if (!term && !bends)
         return { ...fit, reweights: 0, settled: true, spans: 0, spanPenalty: 0, levelEnds: null,
-            levelStretches: null };
+            levelStretches: null, linearBends: null };
     const maxReweights = opts.maxReweights ?? MAX_SPAN_REWEIGHTS;
     const delta = opts.delta ?? SPAN_DELTA;
-    const { groups, ends, cap } = term;
+    const { groups, ends, cap, tracks, perDifference } = term ?? { groups: [], ends: 0, tracks: [] };
     const nd = base.nseg + (base.deg ?? 3) - 1;
-    const cost = (beta, size) => term.rises(beta).reduce((a, v, k) => a + groups[k].each * size(v), 0);
-    const smoothed = beta => phase2Objective(base, beta) + cost(beta, v => Math.hypot(v, delta));
+    const scale = (term ?? bends).scale;
+    const scaled = (beta, d) => differences(Float64Array.from(beta, v => v / scale), d);
+    // a difference's travel is smoothed as a slope: the same curve at every number of segments
+    const tiny = (opts.travelDelta ?? TRAVEL_DELTA) / base.nseg;
+    const cost = (beta, size, step) => {
+        let sum = term ? term.rises(beta).reduce((a, v, k) => a + groups[k].each * size(v), 0) : 0;
+        if (tracks.length > 0)
+            sum += scaled(beta, 1).reduce((a, d, r) => a + perDifference[r] * step(d), 0);
+        return sum;
+    };
+    // with a linear charge on bends the squared second differences are not S's: Huber's function is
+    const squared = bends ? { ...base, lambda2: 0 } : base;
+    const rest = beta => phase2Objective(squared, beta)
+        + (bends ? bendCost(base, scaled(beta, 2), bends.threshold) : 0);
+    const smoothed = beta => rest(beta) + cost(beta, v => Math.hypot(v, delta), d => Math.hypot(d, tiny));
     const own = new Float64Array(nd);
     if (base.lambda1 > 0)
         own.set(base.w1.map(v => base.lambda1 * v));
@@ -1288,19 +1408,71 @@ export function fitTapered(spec, opts) {
     let reweights = 0;
     let settled = false;
     let previous = smoothed(fit.beta);
-    while (reweights < maxReweights) {
+    // one majorize-minimize step from coefficients β (units of y): the weights at β, then their fit
+    const reweigh = (beta, side) => {
         reweights++;
-        const rise = term.rises(fit.beta);
-        const added = new Float64Array(nd);
-        groups.forEach(({ first, weights, each }, k) => {
-            const scale = each / (2 * Math.hypot(rise[k], delta));
-            for (let r = 0; r < weights.length; r++)
-                added[first + r] += scale * weights[r];
-        });
-        const w1 = own.map((v, r) => v + Math.min(added[r], cap));
-        fit = fitIterated({ ...base, lambda1: 1, w1 }, { side: fit.side });
-        iterations += fit.iterations;
-        const current = smoothed(fit.beta);
+        const next = { ...base };
+        if (term) {
+            const rise = term.rises(beta);
+            const added = new Float64Array(nd);
+            groups.forEach(({ first, weights, each }, k) => {
+                const share = each / (2 * Math.hypot(rise[k], delta));
+                for (let r = 0; r < weights.length; r++)
+                    added[first + r] += share * weights[r];
+            });
+            if (tracks.length > 0) {
+                const d1 = scaled(beta, 1);
+                for (let r = 0; r < nd; r++)
+                    added[r] += perDifference[r] / (2 * Math.hypot(d1[r], tiny));
+            }
+            next.lambda1 = 1;
+            next.w1 = own.map((v, r) => v + Math.min(added[r], cap));
+        }
+        if (bends) {
+            const d2 = scaled(beta, 2);
+            next.w2 = base.w2.map((v, r) => (Math.abs(d2[r]) > bends.threshold
+                ? v * bends.threshold / Math.abs(d2[r]) : v));
+        }
+        const stepped = fitIterated(next, { side });
+        iterations += stepped.iterations;
+        return stepped;
+    };
+    // only with the prototype terms, whose steps are slow (PLAN §1.4g): the spans alone are fitted as they were
+    const leaps = (opts.accelerate ?? true) && (tracks.length > 0 || bends !== null);
+    while (reweights < maxReweights) {
+        let next = reweigh(fit.beta, fit.side);
+        let current = smoothed(next.beta);
+        if (leaps && previous - current > SPAN_TOL * Math.abs(current)) {
+            // Squared extrapolation (Varadhan & Roland 2008, SQUAREM, their step length S3): from β₀ and two steps
+            // β₁, β₂, with r = β₁ − β₀ and v = (β₂ − β₁) − r, leap to β₀ − 2α·r + α²·v, α = −‖r‖/‖v‖ (at most −1,
+            // which is β₂), and take one step from there. Kept only if S is lower than at β₂, so S never rises.
+            const first = next;
+            const second = reweigh(first.beta, first.side);
+            next = second;
+            current = smoothed(second.beta);
+            let rr = 0;
+            let vv = 0;
+            for (let k = 0; k < fit.beta.length; k++) {
+                const r = first.beta[k] - fit.beta[k];
+                const v = second.beta[k] - first.beta[k] - r;
+                rr += r * r;
+                vv += v * v;
+            }
+            if (vv > 0) {
+                const alpha = Math.min(-1, -Math.sqrt(rr / vv));
+                const leap = Float64Array.from(fit.beta, (b0, k) => {
+                    const r = first.beta[k] - b0;
+                    return b0 - 2 * alpha * r + alpha * alpha * (second.beta[k] - first.beta[k] - r);
+                });
+                const third = reweigh(leap, second.side);
+                const value = smoothed(third.beta);
+                if (value < current) {
+                    next = third;
+                    current = value;
+                }
+            }
+        }
+        fit = next;
         const fell = previous - current;
         previous = current;
         if (fell <= SPAN_TOL * Math.abs(current)) {
@@ -1308,7 +1480,7 @@ export function fitTapered(spec, opts) {
             break;
         }
     }
-    const rise = term.rises(fit.beta);
+    const rise = term ? term.rises(fit.beta) : [];
     // from an end the spans are nested, so the level ones are the shortest: the longest of them
     const level = from => {
         let last = -1;
@@ -1319,7 +1491,9 @@ export function fitTapered(spec, opts) {
     const left = level(0);
     const right = level(ends);
     const stretches = [];
-    groups.map(({ a, b }, k) => [a, b, rise[k]]).filter(([, , v]) => v < SPAN_LEVEL).sort((u, v) => u[0] - v[0])
+    const travel = term ? term.travels(fit.beta) : [];
+    [...groups.map(({ a, b }, k) => [a, b, rise[k]]), ...tracks.map(({ a, b }, k) => [a, b, travel[k]])]
+        .filter(([, , v]) => v < SPAN_LEVEL).sort((u, v) => u[0] - v[0])
         .forEach(([a, b]) => {
             const open = stretches[stretches.length - 1];
             if (open && a <= open[1])
@@ -1327,12 +1501,13 @@ export function fitTapered(spec, opts) {
             else
                 stretches.push([a, b]);
         });
-    const spanPenalty = cost(fit.beta, v => v);
+    const spanPenalty = cost(fit.beta, v => v, Math.abs);
     return {
-        ...fit, objective: phase2Objective(base, fit.beta) + spanPenalty, iterations, reweights, settled,
-        spans: groups.length, spanPenalty,
+        ...fit, objective: rest(fit.beta) + spanPenalty, iterations, reweights, settled,
+        spans: groups.length + tracks.length, spanPenalty,
         levelEnds: ends ? { left: left.share, right: right.share, rise: Math.max(left.rise, right.rise) } : null,
-        levelStretches: stretches,
+        levelStretches: term ? stretches : null,
+        linearBends: bends ? scaled(fit.beta, 2).filter(d => Math.abs(d) > bends.threshold).length : null,
         ms: performance.now() - start,
     };
 }
@@ -1353,9 +1528,17 @@ function taperedBase(spec, ambition) {
  * @returns {number}  unitless
  */
 export function taperedObjective(spec, beta, opts) {
+    const base = taperedBase(spec, opts.ambition);
     const term = spanTerm(spec);
-    return phase2Objective(taperedBase(spec, opts.ambition), beta)
-        + (term ? term.rises(beta).reduce((a, v, k) => a + term.groups[k].each * v, 0) : 0);
+    const bends = bendTerm(spec, opts.ambition);
+    const scaled = (scale, d) => differences(Float64Array.from(beta, v => v / scale), d);
+    let sum = bends ? phase2Objective({ ...base, lambda2: 0 }, beta) + bendCost(base, scaled(bends.scale, 2),
+        bends.threshold) : phase2Objective(base, beta);
+    if (term) {
+        sum += term.rises(beta).reduce((a, v, k) => a + term.groups[k].each * v, 0);
+        sum += scaled(term.scale, 1).reduce((a, d, r) => a + term.perDifference[r] * Math.abs(d), 0);
+    }
+    return sum;
 }
 
 /**
