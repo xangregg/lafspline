@@ -11,6 +11,6 @@
         { "kind": "bow", "from": 0.722, "to": 0.912, "lo": 0.05, "hi": 0.3, "weight": 1 },
         { "kind": "band", "from": 0.404, "to": 0.448, "lo": 5.74, "hi": 6.15, "weight": 1 },
         { "kind": "band", "from": 0.575, "to": 0.607, "lo": 3.67, "hi": 4.15, "weight": 1 },
-        { "kind": "sharpest", "from": 0.635, "to": 0.706, "lo": 60, "weight": 1 }
+        { "kind": "sharpest", "from": 0.635, "to": 0.706, "lo": 45, "weight": 1 }
     ]
 }

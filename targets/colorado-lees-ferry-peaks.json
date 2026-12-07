@@ -5,13 +5,13 @@
     "view": "http://localhost:8002/#source=example%3Acolorado-lees-ferry-peaks",
     "draftedFrom": "the fit at the app's defaults: 4·0·3·2 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "flat", "from": 1932, "to": 1950, "weight": 1 },
+        { "kind": "flat", "from": 1932, "to": 1948, "weight": 1 },
         { "kind": "down", "from": 1950, "to": 1971, "weight": 1 },
         { "kind": "flat", "from": 1969, "to": 1978, "weight": 1 },
         { "kind": "sharpest", "from": 1980, "to": 1989, "hi": 120, "weight": 1 },
         { "kind": "flat", "from": 1994, "to": 2023, "weight": 1 },
         { "kind": "not-rising", "from": 1921, "to": 1932, "weight": 1 },
-        { "kind": "band", "from": 1968, "to": 1978, "lo": 18600, "hi": 35500, "weight": 1 },
-        { "kind": "sharpest", "from": 1951, "to": 1960, "lo": 45, "hi": 180, "weight": 1 }
+        { "kind": "band", "from": 1968, "to": 1978, "lo": 18600, "hi": 38700, "weight": 1 },
+        { "kind": "sharpest", "from": 1949, "to": 1960, "lo": 40, "hi": 180, "weight": 1 }
     ]
 }

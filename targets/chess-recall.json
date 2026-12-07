@@ -10,6 +10,6 @@
         { "kind": "flat", "from": 29.1, "to": 39.6, "weight": 1 },
         { "kind": "down", "from": 39.6, "to": 80, "weight": 0.3 },
         { "kind": "bends", "from": 8, "to": 80, "count": [0, 3], "weight": 1 },
-        { "kind": "flat", "from": 69, "to": 80, "weight": 1 }
+        { "kind": "flat", "from": 69, "to": 80, "weight": 0.5 }
     ]
 }

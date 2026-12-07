@@ -6,8 +6,9 @@
     "draftedFrom": "the fit at the app's defaults: 2·0·0·1 (bends·extremes·inflections·steps)",
     "features": [
         { "kind": "down", "from": 46, "to": 165, "weight": 1 },
-        { "kind": "flat", "from": 177, "to": 230, "weight": 0.5 },
+        { "kind": "flat", "from": 185, "to": 230, "weight": 0.5 },
         { "kind": "flat", "from": 46, "to": 60, "weight": 0.5 },
-        { "kind": "bending", "from": 46, "to": 230, "lo": 2, "hi": 10, "weight": 1 }
+        { "kind": "bending", "from": 46, "to": 230, "lo": 2, "hi": 10, "weight": 1 },
+        { "kind": "not-falling", "from": 190, "to": 230, "weight": 0.5 }
     ]
 }

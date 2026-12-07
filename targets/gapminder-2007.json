@@ -6,8 +6,8 @@
     "draftedFrom": "the fit at the app's defaults: 1·0·0·1 (bends·extremes·inflections·steps)",
     "features": [
         { "kind": "up", "from": 2.4433, "to": 4.5, "weight": 1 },
-        { "kind": "flat", "from": 4.5, "to": 4.6934, "weight": 1 },
-        { "kind": "band", "from": 3.8, "to": 4.05, "lo": 68.9, "hi": 78.2, "weight": 1 },
+        { "kind": "flat", "from": 4.5, "to": 4.6934, "weight": 2 },
+        { "kind": "band", "from": 3.8, "to": 4.05, "lo": 68.9, "hi": 78.2, "weight": 2 },
         { "kind": "band", "from": 4.49, "to": 4.6934, "lo": 78.2, "hi": 81.1, "weight": 1 },
         { "kind": "band", "from": 2.4433, "to": 2.71, "lo": 43.8, "hi": 50.2, "weight": 1 }
     ]
