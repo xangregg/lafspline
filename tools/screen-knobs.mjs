@@ -295,15 +295,15 @@ const TOP_AMBITION = Object.freeze({ shaped: shapedMaxAmbition, sparse: sparseMa
  *
  * @param {object} region  a band (bootstrapBand)
  * @param {typeof KNOB_DEFAULTS} knobs  its region knobs are not read: the region is given
- * @param {{local?: boolean, turns?: boolean, terrace?: number, flatWidth?: number}} [proto]  fitShaped's
- *     prototypes: local moves, extremes by turns, terraces (the threshold in local half-widths, 0 or absent:
- *     off) and the share toward flat by the region's width (shape.flatWidth, of either sign; 0 or absent: off)
+ * @param {{local?: boolean, turns?: boolean, flatWidth?: number}} [proto]  fitShaped's prototypes: local moves,
+ *     extremes by turns, and the share toward flat by the region's width (shape.flatWidth, of either sign; 0 or
+ *     absent: off)
  * @returns {{g: Float64Array, bends?: number, extremes?: number, inflections?: number, steps?: number,
- *     bendAt?: number[], terraces?: object[], terraceTried?: number, flatShare: number, ed: number,
- *     maxRatio: number, leaves: boolean, clamped: boolean, settled: boolean, ms: number}}  bendAt: the middle of
- *     each bend (x); terraces: shaped bends' level stretches inside a rise or a fall (fit.js Terrace);
- *     terraceTried: the supports refit to join them; clamped: the ambition asked for was above the top of the
- *     range; settled: the search's support stopped changing (the quadratic penalty's iteration converged)
+ *     bendAt?: number[], terraces?: object[], flatShare: number, ed: number, maxRatio: number, leaves: boolean,
+ *     clamped: boolean, settled: boolean, ms: number}}  bendAt: the middle of each bend (x); terraces: shaped
+ *     bends' level stretches inside a rise or a fall (fit.js Terrace); clamped: the ambition asked for was above
+ *     the top of the range; settled: the search's support stopped changing (the quadratic penalty's iteration
+ *     converged)
  */
 export function fitAt(region, knobs, proto = {}) {
     const { penalty } = knobs;
@@ -311,8 +311,7 @@ export function fitAt(region, knobs, proto = {}) {
         throw new Error(`penalty ${penalty}: one of ${Object.keys(TOP_AMBITION).join(', ')}`);
     const shape = penalty === 'shaped' ? { length: knobs.bendLength, extremum: knobs.extremumCost,
         inflection: knobs.inflectionCost, roundingLimit: knobs.roundingLimit,
-        extremesBy: proto.turns ? 'turns' : 'sides', terrace: proto.terrace ?? 0,
-        flatWidth: proto.flatWidth ?? 0 } : undefined;
+        extremesBy: proto.turns ? 'turns' : 'sides', flatWidth: proto.flatWidth ?? 0 } : undefined;
     const q = penalty === 'power' ? knobs.q : undefined;
     const base = { flat: knobs.flat, kappa: 10 ** knobs.logKappa, epsilon: knobs.epsilon };
     const top = TOP_AMBITION[penalty]({ ...regionSpec(region, { ...base, ambition: 0 }), shape, q });
@@ -337,7 +336,7 @@ export function fitAt(region, knobs, proto = {}) {
     return {
         g: fit.g, bends: fit.bends ? fit.bends.length : joins(2), extremes: fit.extremes,
         inflections: fit.inflections, steps: fit.pieces ? joins(1) ?? 0 : undefined,
-        bendAt: fit.bends?.map(b => b.x), terraces: fit.terraces, terraceTried: fit.terraceTried,
+        bendAt: fit.bends?.map(b => b.x), terraces: fit.terraces,
         flatShare: flatShare(region.grid, fit.g, median(region.half)), ed: fit.ed, maxRatio: fit.maxRatio,
         leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: wanted > top, settled: fit.settled ?? fit.converged, ms,
     };

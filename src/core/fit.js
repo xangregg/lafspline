@@ -66,7 +66,6 @@ const MAX_SHAPE_PASSES = 6; // shape search: accepted removals of extremes or in
 const SHAPE_GAIN = 1e-9; // shape search: a candidate must lower the objective by this much, relative
 const MAX_LOCAL_PASSES = 30; // local moves (fitShaped's localMoves): accepted moves, at most
 const LOCAL_GAIN = 1e-9; // local moves: a move must lower the objective by this much, relative
-const MAX_TERRACE_PASSES = 10; // terraces (shape.terrace): joins accepted, at most
 const SPARSE_TOP_FACTOR = 10; // sparse ambition: top of the range, relative to where the polynomial is optimal
 const SPARSE_MIN_TOP = 1e-12; // sparse ambition: top when the polynomial matches the center (S_poly = 0)
 const SPARSE_DELTA = 1e-4; // adaptive ridge: a step smaller than this (units of median h) counts as zero
@@ -102,11 +101,6 @@ export const SHAPE_DEFAULTS = Object.freeze({
     // bend with four extremes), which a search that reaches lower objectives uses more and more. 'turns' is a
     // prototype, not the app's setting.
     extremesBy: 'sides',
-    // a prototype, off at 0: where a level stretch inside a rise or a fall (a terrace) stands in for less rise than
-    // this many local half-widths, the search also tries the fit without it and keeps the cheaper (fitShaped). The
-    // costs are the same either way: the region cannot tell such a stretch from a slope, and the search as it is
-    // never tries the slope.
-    terrace: 0,
     // a prototype, off at 0: the share toward flat by the region's width. A free first difference costs λ₁·u,
     // u = (the region's half-width there / its median half-width)^−flatWidth where the region is wider than its
     // median, and 1 elsewhere. Above 0 a level stretch earns less where the region could not tell it from a
@@ -1336,20 +1330,14 @@ function signViolations(scaled, signs, active, nseg) {
  * terms are already no lower than the objective, the rerun cannot win and is skipped. Greedy, first improvement:
  * a local optimum, like the rest.
  *
- * Terraces (shape.terrace > 0, a prototype; only with steps and bends both). A share toward flat makes a level
- * piece cheap wherever the region allows one, also inside a rise or a fall: a slope, a level stretch, a slope the
- * same way. Where the stretch is short or the region wide the region cannot tell it from the slope carried on,
- * and the fit claims a step nothing shows. A terrace's reading is the rise it stands in for: the mean of the two
- * slopes beside it (each over its whole run of free first differences) times the length the curve is level on, in
- * the region's half-widths there (terraceReadings). The fit with the two slopes joined can be the cheaper one at
- * the costs as they are (dog ages at the app's settings: 0.294 against 0.370 with its step at 1.25 to 1.63 years),
- * and the search does not find it, since backward elimination only drops joins and removing a terrace frees
- * differences. So a pass after the shape search takes each terrace reading less than shape.terrace, tries its
- * supports with the two slopes joined (supportMoves' three ways), each refit and its shapes searched, takes the
- * lowest objective if it is lower than the fit's, and repeats (opts.terracePasses), then prunes and searches the
- * shapes again from there. The cost supports are compared by (l0) is not changed. The threshold only says where
- * the pass looks: a longer level stretch can be cheaper joined as well and still be what the data show (GISTEMP's
- * of 1952 to 1970, reading 2.2, which a pass without a threshold joins). A local optimum still.
+ * Terraces (read, not acted on). A share toward flat makes a level piece cheap wherever the region allows one,
+ * also inside a rise or a fall: a slope, a level stretch, a slope the same way. Where the stretch is short or the
+ * region wide the region cannot tell it from the slope carried on, and the fit claims a step nothing shows. The
+ * result lists them with a reading, the rise each stands in for: the mean of the two slopes beside it (each over
+ * its whole run of free first differences) times the length the curve is level on, in the region's half-widths
+ * there (terraceReadings). The fit with the two slopes joined can be the cheaper one at the costs as they are (dog
+ * ages at the app's settings: 0.294 against 0.370 with its step at 1.25 to 1.63 years), and the search does not
+ * find it, since backward elimination only drops joins and removing a terrace frees differences.
  *
  * The share toward flat by the region's width (shape.flatWidth ≠ 0, a prototype). A level piece is credited λ₁
  * for each first difference it pins, wherever it lies. With flatWidth = p a free first difference r costs
@@ -1365,31 +1353,29 @@ function signViolations(scaled, signs, active, nseg) {
  * range (shapedMaxAmbition) is the unweighted one.
  *
  * @param {Phase2Spec & {shape?: {toFlat?: number, extremum?: number, inflection?: number, length?: number,
- *     terrace?: number, flatWidth?: number}}} spec
+ *     flatWidth?: number}}} spec
  *     lambda2 ≥ 0: cost of one free second difference of a plain bend; lambda1 ≥ 0: cost of one free first
  *     difference (a step), not both 0 (shapedLambdas); w1, w2 ignored;
  *     shape: the costs (SHAPE_DEFAULTS), toFlat in (0, 1], extremum and inflection ≥ 0, length ≥ 0, roundingLimit
  *     > 0 (Infinity: not limited), extremesBy 'sides' or 'turns' (how extremes are charged, SHAPE_DEFAULTS),
- *     terrace ≥ 0 local half-widths (0: terraces are not looked at; the half-width is the median's where the
- *     region has rows and no grid), flatWidth of either sign (0: every free first difference costs λ₁;
- *     without a grid too. Aₙ's boxes have one: each interval's mean x, widthWeights)
+ *     flatWidth of either sign (0: every free first difference costs λ₁; without a grid too. Aₙ's boxes have
+ *     one: each interval's mean x, widthWeights)
  * @param {{maxReweights?: number, prunePasses?: number, shapePasses?: number, screenCache?: Map,
- *     startSupport?: Uint8Array[], localMoves?: boolean, terracePasses?: number}} [opts]
+ *     startSupport?: Uint8Array[], localMoves?: boolean}} [opts]
  *     shapePasses: accepted removals at most (MAX_SHAPE_PASSES; 0 skips the shape search); screenCache: the
  *     screen's results by candidate, to share between fits of the same spec at other ambitions; startSupport: the
  *     free differences by penalized order (a result's support) to refit in place of the reweighting, so that with
  *     prunePasses and shapePasses 0 the result is that support's fit and objective (for tests and search studies);
  *     localMoves (default false, a prototype): after the search, a local search over supports one move away
  *     (supportMoves) by exact refits, O(runs) refits per accepted move, about 4 times the time at the median
- *     and more for large n; only with steps and bends both (0 < θ < 1); terracePasses: joins of a short
- *     terrace accepted at most (MAX_TERRACE_PASSES; 0: none, so a given support's fit is the result)
+ *     and more for large n; only with steps and bends both (0 < θ < 1)
  * @returns {ReturnType<typeof fitSparse> & {bends: Bend[], extremes: number, inflections: number, l0: number,
  *     shapeTried: number, shapeAccepted: number, countStart: boolean, localMoves: number, localTried: number,
- *     terraces: Terrace[], terraceJoins: number, terraceTried: number, stepWeights: Float64Array|null}}
+ *     terraces: Terrace[], stepWeights: Float64Array|null}}
  *     shapeTried: candidates searched (past the screen); shapeAccepted: kept; countStart: the start from the plain
  *     count's support won (a share toward flat); localMoves: local moves accepted; localTried: supports refit for
- *     them; terraces: the result's, read whatever shape.terrace is (short: its reading is under shape.terrace);
- *     terraceJoins: joins accepted; terraceTried: supports refit for them; stepWeights: u, the cost of each
+ *     them; terraces: the result's level stretches inside a rise or a fall, with the rise each stands in for
+ *     (the half-width is the median's where the region has rows and no grid); stepWeights: u, the cost of each
  *     free first difference in units of λ₁ (null: all 1)
  */
 export function fitShaped(spec, opts = {}) {
@@ -1425,8 +1411,6 @@ export function fitShaped(spec, opts = {}) {
         near.sort((a, b) => a - b);
         return near[near.length >> 1] / s;
     };
-    const terracesOf = (scaled, stepMask) => terraceReadings(scaled, stepMask, deg, halfOver)
-        .map(tr => ({ ...tr, short: shape.terrace > 0 && tr.rise < shape.terrace }));
     // The limit is given in units of the center's range: R is in median half-widths s, which shrink as n grows (the
     // same rounded turn costs about n times as much), so a limit in plain bends would mean something else at every
     // n and for every band width. (range/s)² converts it.
@@ -1563,54 +1547,6 @@ export function fitShaped(spec, opts = {}) {
                 break;
         }
     }
-    let terraceJoins = 0;
-    let terraceTried = 0;
-    if (shape.terrace > 0 && stepAt >= 0 && bendAt >= 0 && (opts.terracePasses ?? MAX_TERRACE_PASSES) > 0) {
-        // Terraces: for each one under the threshold, the supports with its two slopes joined, each refit and
-        // put through the shape search (a refit alone sets the signs from the region, and a joined slope whose
-        // middle piece dips by a hair pays for two extremes the shape search removes); the lowest objective is
-        // taken, and again from there. Then pruning and the shape search run from where the joins end.
-        const screenCache = opts.screenCache ?? new Map();
-        const refitAt = support => fitShaped(spec, { ...opts, screenCache, localMoves: false, terracePasses: 0,
-            prunePasses: 0, startSupport: support });
-        let best = fit;
-        for (let pass = 0; pass < (opts.terracePasses ?? MAX_TERRACE_PASSES); pass++) {
-            const steps = best.support[stepAt];
-            const moves = supportMoves(steps, best.support[bendAt]);
-            let top = null;
-            for (const tr of terracesOf(best.beta.map(v => v / s), steps)) {
-                if (!tr.short)
-                    continue;
-                // supportMoves' joins of these two runs: the steps as they are but free over the terrace
-                const joined = (st, r) => st[r] === (r >= tr.from && r <= tr.to ? 1 : steps[r]);
-                for (const move of moves) {
-                    if (!move.steps.every((v, r) => joined(move.steps, r)))
-                        continue;
-                    const support = [];
-                    support[stepAt] = move.steps;
-                    support[bendAt] = move.bends;
-                    terraceTried++;
-                    const f = refitAt(support);
-                    if (f.l0 < (top ?? best).l0 - LOCAL_GAIN * Math.abs(best.l0))
-                        top = f;
-                }
-            }
-            if (!top)
-                break;
-            best = top;
-            terraceJoins++;
-        }
-        if (terraceJoins > 0) {
-            const after = fitShaped(spec, { ...opts, localMoves: false, terracePasses: 0,
-                startSupport: best.support });
-            tried += after.shapeTried;
-            accepted += after.shapeAccepted;
-            if (after.l0 < best.l0)
-                best = after;
-            // the reweighting's record stays the first search's
-            fit = { ...best, reweights: fit.reweights, settled: fit.settled };
-        }
-    }
     let localMoves = 0;
     let localTried = 0;
     if (opts.localMoves && stepAt >= 0 && bendAt >= 0) {
@@ -1654,11 +1590,11 @@ export function fitShaped(spec, opts = {}) {
     for (const b of bends)
         b.x = spec.xl + ((b.from + b.to + 2) / 2 - (deg - 1) / 2) * step;
     // equal coefficients from..to + 1 make the curve level from knot `from` to knot `to − deg + 2`
-    const terraces = stepAt >= 0 && bendAt >= 0 ? terracesOf(scaled, fit.support[stepAt]).map(tr => ({ ...tr,
-        x0: spec.xl + tr.from * step, x1: spec.xl + (tr.to - deg + 2) * step })) : [];
+    const terraces = stepAt >= 0 && bendAt >= 0 ? terraceReadings(scaled, fit.support[stepAt], deg, halfOver)
+        .map(tr => ({ ...tr, x0: spec.xl + tr.from * step, x1: spec.xl + (tr.to - deg + 2) * step })) : [];
     return {
         ...fit, bends, shapeTried: tried, shapeAccepted: accepted, countStart, localMoves, localTried,
-        terraces, terraceJoins, terraceTried, stepWeights,
+        terraces, stepWeights,
         ms: performance.now() - start,
         extremes: bends.reduce((a, b) => a + b.extrema, 0),
         inflections: bends.reduce((a, b) => a + b.inflections, 0),
@@ -1849,9 +1785,8 @@ function signSegments(sign) {
 function shapeOptions(shape = {}) {
     const o = { ...SHAPE_DEFAULTS, ...shape };
     if (!(o.toFlat > 0 && o.toFlat <= 1) || !(o.extremum >= 0) || !(o.inflection >= 0) || !(o.length >= 0)
-        || !(o.roundingLimit > 0) || !['sides', 'turns'].includes(o.extremesBy) || !(o.terrace >= 0)
-        || !Number.isFinite(o.flatWidth))
-        throw new RangeError('fitShaped: toFlat in (0, 1], extremum, inflection, length and terrace ≥ 0, '
+        || !(o.roundingLimit > 0) || !['sides', 'turns'].includes(o.extremesBy) || !Number.isFinite(o.flatWidth))
+        throw new RangeError('fitShaped: toFlat in (0, 1], extremum, inflection and length ≥ 0, '
             + 'flatWidth finite, roundingLimit > 0, extremesBy \'sides\' or \'turns\' required');
     return o;
 }
@@ -1979,7 +1914,6 @@ export function coefficientTurns(scaled) {
  * @property {number} to     its last
  * @property {number} rise   the rise it stands in for, in the region's half-widths there: the mean of the two
  *     slopes' sizes times the length the curve is level on
- * @property {boolean} [short]  its reading is under shape.terrace (fitShaped)
  * @property {number} [x0]   where the curve is level, from (fitShaped's result)
  * @property {number} [x1]   to
  */
