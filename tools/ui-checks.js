@@ -17,6 +17,9 @@
 // 6. A link to a data set that is not here, put in the address of the open page, shows the default data set and
 //    says so. (Regression: only a link the page was opened with was checked; on a change of the hash the name went
 //    to the simulator as a signal's, which threw, and the page kept the chart of the data set before.)
+// 7. Tapered differences, chosen by a link: the fit's own knobs take the place of a/ε and the share toward flat,
+//    the readouts name the penalty and give its ends and its data term, the fit is inside the region, and the link
+//    before brings the other knobs back.
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -218,6 +221,44 @@
         if (!said || !drawn || !cleared)
             console.error(`missing source: note shown ${said}, chart drawn ${drawn}, note gone after ${cleared}`);
         results.push({ key: 'missing source', ok: said && drawn && cleared });
+    }
+
+    {
+        const before = location.hash;
+        const fieldOf = label => [...document.querySelectorAll('#controls .field-label')]
+            .find(node => node.textContent.startsWith(label))?.closest('label, .field');
+        const shown = label => {
+            const node = fieldOf(label);
+            return Boolean(node) && node.offsetParent !== null;
+        };
+        const readouts = () => document.getElementById('readouts').innerText;
+        location.hash = '#penalty=tapered&taperFlat=3&taperLevel=2';
+        await wait(2500);
+        const knobs = shown('feature scale of the fit') && shown('data term') && shown('ends: reach')
+            && shown('ends: level a rise of') && shown('inside: level spans, by') && shown('inside: span')
+            && !shown('ambition (a/ε)') && !shown('toward flat');
+        const text = readouts();
+        const rows = /tapered differences/.test(text) && /slopes at 3/.test(text) && /data term ω/.test(text)
+            && /level stretches\s*i?\s*(x ≤|x ≥|all of x|[\d.]+ to|none)/.test(text);
+        const inside = /fit ∈ region|fit within the region/.test(text);
+        // Regression: the level stretches were placed by the region's grid, which for Aₙ is one x per interval in
+        // no order of x: the logistic ramp read "x ≤ 0.167 and x ≥ 0.458", a level right end that began before
+        // the rise. They are shares of the spline's range: with a reach of 40% of [0, 1], below 0.4 and above 0.6.
+        location.hash = '#penalty=tapered&region=An&taperReach=0.4&taperLevel=1&taperInner=0';
+        await wait(4000);
+        const level = readouts().match(/level stretches\s*i?\s*x ≤ ([\d.]+), x ≥ ([\d.]+)/);
+        const placed = Boolean(level) && Number(level[1]) > 0 && Number(level[1]) <= 0.4 && Number(level[2]) >= 0.6
+            && Number(level[2]) < 1;
+        location.hash = before;
+        await wait(2500);
+        const back = shown('ambition (a/ε)') && shown('toward flat') && !shown('feature scale of the fit')
+            && !/tapered differences/.test(readouts());
+        if (!knobs || !rows || !inside || !placed || !back) {
+            console.error(`tapered differences: knobs ${knobs}, readout rows ${rows}, fit inside ${inside}, level `
+                + `ends placed under Aₙ ${placed} (${level ? level.slice(1).join(', ') : 'no row'}), the other knobs `
+                + `back ${back}`);
+        }
+        results.push({ key: 'tapered differences', ok: knobs && rows && inside && placed && back });
     }
 
     return results;

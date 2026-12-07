@@ -11,6 +11,8 @@ import { makeAnchors, anchorTuples } from '../core/anchors.js';
 import {
     MAX_N, MAX_SEGMENTS, LOG_KAPPA_RANGE, EPSILON_RANGE, AN_MAX_SEGMENTS, TAU_RANGE,
     BEND_LENGTH_RANGE, FLAT_WIDTH_RANGE, SHAPE_COST_RANGE, POWER_RANGE, FEATURE_SCALE_START, BOOT_REGIONS,
+    DATA_WEIGHT_RANGE, TAPER_REACH_RANGE, TAPER_COST_RANGE, TAPER_STRAIGHT_MIN, TAPER_LEVEL_RANGE,
+    TAPER_INNER_RANGE, TAPER_SPAN_RANGE, TAPER_SPAN_TO_RANGE,
 } from './urlstate.js';
 import { fmtExp } from './format.js';
 import { infoIcon, setInfo } from './info.js';
@@ -30,6 +32,11 @@ const AMBITION_STEP = 0.1; // decades
 const FLAT_STEP = 0.05;
 const BEND_LENGTH_STEP = 0.005; // fraction of the x range
 const POWER_STEP = 0.05; // the power penalty's q
+// tapered differences: the fit's feature scale on its slider (a link may hold more: urlstate.js FIT_SCALE_RANGE),
+// and the taper's reach
+const FIT_SCALE_SLIDER = [0.05, 1]; // share of the x range
+const FIT_SCALE_STEP = 0.01;
+const TAPER_REACH_STEP = 0.01; // share of the x range
 const LOG_LAMBDA_STEP = 0.1; // natural log units on the given-λ slider
 const FEATURE_SCALE_STEP = 0.01; // share of the x range on the feature-scale slider
 const AN_SHARE_STEP = 0.01; // share of the x range on Aₙ's shortest-interval slider
@@ -100,6 +107,7 @@ const PENALTY_OPTIONS = [
     ['sparse', 'number of bends or steps'],
     ['shaped', 'shaped bends'],
     ['power', '|second differences|^q'],
+    ['tapered', 'tapered differences, with the data'],
 ];
 
 const TIPS = {
@@ -209,7 +217,8 @@ const TIPS = {
         + 'number of distinct x, at most 40.',
     nsegAn: ` For Aₙ at most ${AN_MAX_SEGMENTS}: its long intervals make each solve dense.`,
     fitHead: 'Phase 2: a second P-spline, penalized severely for leaving the region, slightly for distance from its '
-        + 'center, and for ambition: pressure toward straight (or flat) lines.',
+        + 'center, and for ambition: pressure toward straight (or flat) lines. Tapered differences add the '
+        + 'least squares of the observations themselves.',
     penalty: 'What ambition penalizes:\n'
         + '- **Squared differences**: the fit gets straighter (or flatter) everywhere, smoothly.\n'
         + '- **Number of bends or steps**: every bend (or step) costs the same, whatever its size or direction, so '
@@ -221,7 +230,52 @@ const TIPS = {
         + 'each change of bending direction (per inflection), so the fit rises and levels off where the region lets '
         + 'it. With all three at 0 it is the number of bends.\n'
         + '- **|Second differences|^q**: their sizes to a power q between 0 and 2, toward straight (and toward flat '
-        + 'with the first differences\' share).',
+        + 'with the first differences\' share).\n'
+        + '- **Tapered differences, with the data**: closest to an ordinary P-spline. Squared second differences '
+        + 'again, but weighted by where they are, more toward the two ends of x, with costs on slopes near the '
+        + 'ends, and with a least-squares term on the observations beside the pull to the region\'s center. One '
+        + 'convex problem; the fit is smooth, with no exactly straight pieces, and level only where a cost on the '
+        + 'rise of spans takes a small rise out whole: of spans from an end (ends: level a rise of) and of spans '
+        + 'anywhere (inside: level spans, by).',
+    fitScale: 'The ambition of tapered differences, as the shortest features the fit keeps: a share of the x '
+        + 'range, like the band\'s feature scale. The ambition is a = (ε + ω)·(T/2π)⁴, at which a sine of period T '
+        + 'would be halved inside the region where its half-width is the median; shorter waves are smoothed away '
+        + 'more, longer ones kept. The region still holds the fit, so a feature the region insists on stays '
+        + 'whatever the scale, and past a* the fit leaves the region.',
+    dataWeight: 'ω, the weight of the least squares of the observations, in the units of ε: ω = ε pulls the fit '
+        + 'toward the observations as hard as ε pulls it toward the region\'s center where the half-width is the '
+        + 'median. 0: no data term, and the data enter through the region alone. With a data term, little ambition '
+        + 'takes the fit toward the observations\' own B-spline regression, held by the region, not toward the '
+        + 'center.',
+    taperReach: 'How far in from each end of x the ends\' costs reach, as a share of the x range: the heavier '
+        + 'weights fall linearly from the end to the middle\'s at the reach, and the spans that can be made level '
+        + 'are no longer than it. 0: the same weights everywhere, and no level ends.',
+    taperStraight: 'The cost of a slope change at an end of x, in units of its cost in the middle (1: no more '
+        + 'than the middle). Bands are widest at the ends and a spline is freest there.',
+    taperFlat: 'The squared cost of a slope near an end of x (0: none), scaled so that it compares with the cost '
+        + 'of slope changes whatever the reach. It is what one squared penalty for every span that starts at an '
+        + 'end adds up to: a slope near the end lies in every span. It shrinks the slope toward the end; it does '
+        + 'not make the end exactly level, and it bends a real slope at an end too, as far as the region allows.',
+    taperInner: 'Level stretches inside the range (0: none). The fit pays for the rise of every span of the '
+        + 'length below, wherever it lies: for the rise itself, not its square.\n'
+        + 'The number is a distance in half-widths of the region (its median). Where the fit keeps rising or keeps '
+        + 'falling the spans\' costs add up to a pull on the two ends of the trend, which move toward each other by '
+        + 'about this much; at 1 they are at the region\'s edge. A trend that rises less than 0.38 of it over a '
+        + 'span of 20% is leveled whole. Within a span an evenly spread rise is cheapest: wiggles and slow drifts '
+        + 'are leveled and no short step is made inside a rise, but a rise narrower than a span is widened where '
+        + 'the region leaves room, and a level stretch between two rises tilts.\n'
+        + 'This cost does not shrink with the feature scale: a large number holds the fit outside the region '
+        + 'whatever the scale, and the panel then says so.',
+    taperSpan: 'The length of the spans inside, as a share of the x range. A level stretch inside is made of whole '
+        + 'spans, so it is no shorter than this.',
+    taperSpanTo: 'With a value above the span: spans of lengths from the span to this one, evenly spaced (at '
+        + 'most 8 of them), each length counted alike. At or below the span: the one length.',
+    taperLevel: 'Level ends (0: none). The fit pays for the rise of every span that starts at an end of x and is no '
+        + 'longer than the reach: for the rise itself, not its square. A small rise is then cheaper to take out '
+        + 'whole than to keep, so an end can be level, over at most the reach.\n'
+        + 'The number is a rise over the reach, in half-widths of the region (its median): a straight rise of that '
+        + 'size is about halved, one of a tenth of it is leveled, and a rise of several times it is kept, less '
+        + 'at most about the number. It cannot tell a real small rise from noise: it levels both.',
     q: 'The power on the size of each second difference:\n'
         + '- **2**: the squared differences.\n'
         + '- **1**: ℓ₁ trend filtering, straight pieces joined by kinks.\n'
@@ -758,6 +812,34 @@ export function createControls(container, state, onChange, examples = [], local 
     const bendLengthField = field('bend length', bendLength.row, TIPS.bendLength);
     const power = slider('q', POWER_RANGE[0], POWER_RANGE[1], POWER_STEP, v => v.toFixed(2));
     const powerField = field('power q', power.row, TIPS.q);
+    const fitScale = slider('fitScale', FIT_SCALE_SLIDER[0], FIT_SCALE_SLIDER[1], FIT_SCALE_STEP,
+        v => `${Math.round(100 * v)}%`);
+    const fitScaleDecades = el('span', { class: 'field-hint' });
+    const fitScaleField = field('feature scale of the fit', el('div', {}, [fitScale.row, ends(), fitScaleDecades]),
+        TIPS.fitScale);
+    const taperReach = slider('taperReach', TAPER_REACH_RANGE[0], TAPER_REACH_RANGE[1], TAPER_REACH_STEP,
+        v => `${Math.round(100 * v)}%`);
+    const taperSpan = slider('taperSpan', TAPER_SPAN_RANGE[0], TAPER_SPAN_RANGE[1], TAPER_REACH_STEP,
+        v => `${Math.round(100 * v)}%`);
+    const taperSpanTo = slider('taperSpanTo', TAPER_SPAN_TO_RANGE[0], TAPER_SPAN_TO_RANGE[1], TAPER_REACH_STEP,
+        v => `${Math.round(100 * v)}%`);
+    const taperBox = el('div', {}, [
+        field('data term ω', numberInput('dataWeight', { min: DATA_WEIGHT_RANGE[0], max: DATA_WEIGHT_RANGE[1],
+            step: 'any' }), TIPS.dataWeight),
+        field('ends: reach', taperReach.row, TIPS.taperReach),
+        el('div', { class: 'row' }, [
+            field('ends: slope changes ×', numberInput('taperStraight', { min: TAPER_STRAIGHT_MIN,
+                max: TAPER_COST_RANGE[1], step: 'any' }), TIPS.taperStraight),
+            field('ends: slopes', numberInput('taperFlat', { min: TAPER_COST_RANGE[0], max: TAPER_COST_RANGE[1],
+                step: 'any' }), TIPS.taperFlat),
+        ]),
+        field('ends: level a rise of', numberInput('taperLevel', { min: TAPER_LEVEL_RANGE[0],
+            max: TAPER_LEVEL_RANGE[1], step: 'any' }), TIPS.taperLevel),
+        field('inside: level spans, by', numberInput('taperInner', { min: TAPER_INNER_RANGE[0],
+            max: TAPER_INNER_RANGE[1], step: 'any' }), TIPS.taperInner),
+        field('inside: span', taperSpan.row, TIPS.taperSpan),
+        field('inside: longest span', taperSpanTo.row, TIPS.taperSpanTo),
+    ]);
     const costAttrs = { min: SHAPE_COST_RANGE[0], max: SHAPE_COST_RANGE[1], step: 0.5 };
     const shapeCosts = el('div', { class: 'row' }, [
         field('per extremum', numberInput('extremumCost', costAttrs), TIPS.extremumCost),
@@ -797,10 +879,11 @@ export function createControls(container, state, onChange, examples = [], local 
     };
     const boundsField = field('bounds (lower, upper)', el('div', { class: 'row' },
         [boundInput('lower'), boundInput('upper')]), TIPS.bounds);
+    const ambitionFromField = field('ambition measured as', ambitionFrom, TIPS.ambitionFrom);
     // Shaped bends' knobs are rarely changed from their defaults, so they sit here rather than beside the penalty.
     const advanced = el('details', {}, [
         el('summary', { text: 'Advanced' }),
-        field('ambition measured as', ambitionFrom, TIPS.ambitionFrom),
+        ambitionFromField,
         bendLengthField,
         shapeCosts,
         extremeTurns.field,
@@ -839,6 +922,8 @@ export function createControls(container, state, onChange, examples = [], local 
         ambitionField,
         flatField,
         powerField,
+        fitScaleField,
+        taperBox,
         field('anchors', anchorsInput, TIPS.anchors),
         boundsField,
         advanced,
@@ -927,12 +1012,27 @@ export function createControls(container, state, onChange, examples = [], local 
                 + (amb.clamped ? (amb.sparse ? ' (the top of the range).' : ' (the largest computed reliably).') : '.');
         }
         setInfo(ambitionInfo, TIPS.ambition + now);
+        // tapered differences have their own ambition knob, a feature scale, and no share toward flat
+        const tapered = st.penalty === 'tapered';
         const byRatio = st.ambitionFrom === 'ratio';
-        ratioField.hidden = !byRatio;
-        ambitionField.hidden = byRatio;
+        ratioField.hidden = tapered || !byRatio;
+        ambitionField.hidden = tapered || byRatio;
+        ambitionFromField.hidden = tapered;
+        flatField.hidden = tapered;
+        fitScaleField.hidden = !tapered;
+        taperBox.hidden = !tapered;
+        if (document.activeElement !== fitScale.input)
+            fitScale.set(st.fitScale);
+        if (document.activeElement !== taperReach.input)
+            taperReach.set(st.taperReach);
+        if (document.activeElement !== taperSpan.input)
+            taperSpan.set(st.taperSpan);
+        if (document.activeElement !== taperSpanTo.input)
+            taperSpanTo.set(st.taperSpanTo);
         setInfo(ratioInfo, TIPS.ratio + (amb && !amb.capped && !amb.unreachable
             ? ` Here a* = ${fmtExp(amb.star)}, so a/ε = ${fmtExp(amb.star / st.epsilon)} at a*.` : ''));
         ratioDecades.hidden = !amb || amb.unreachable;
+        fitScaleDecades.hidden = !amb || amb.unreachable;
         if (amb && !amb.unreachable) {
             const d = Math.log10(amb.a / amb.star);
             const r = Math.abs(d) < DECADES_SAME ? '0' : Math.abs(d).toFixed(1);
@@ -943,6 +1043,7 @@ export function createControls(container, state, onChange, examples = [], local 
             else if (amb.capped)
                 text += ', where the fit still stays inside';
             ratioDecades.textContent = text;
+            fitScaleDecades.textContent = `a = ${fmtExp(amb.a)}, ${text}`;
             ratioDecades.title = `a = ${fmtExp(amb.a)}; a* = ${fmtExp(amb.star)}, the largest ambition before the `
                 + 'fit leaves the region';
         }

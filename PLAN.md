@@ -558,6 +558,245 @@ rounded bends approximate by hand.
   fits and a*.
 - Open: no extremum or inflection costs; whether it replaces the rounded bends.
 
+### 1.4d Tapered differences, with a data term (a fifth ambition penalty, trying)
+
+Closest to an ordinary P-spline: squared differences throughout, so one convex problem that `fitIterated` solves
+exactly, with no counting, no reweighting and no search (`fit.js` `taperedLambdas`, `taperedMaxAmbition`,
+`scaleAmbition`, and the data term in the solver). With x on [0, 1], g in median half-widths and
+ρ(x) = (1 − e(x)/reach)₊, e the distance to the nearer end of x, S/G is
+
+    κ∫dist²/h² + ε∫((g − c)/h)²                 the region, as before
+      + ω·mean_i (y_i − g(x_i))²                 the data's least squares
+      + a·∫(1 + (E − 1)·ρ)·g''²                  slope changes: a in the middle, E·a at an end
+      + a·F/reach²·∫ρ·g'²                        slopes, within reach of an end only
+
+- **Data term** (`spec.data`, open question 3). ω·(G/n)·Σ((y_i − g(x_i))/s)², per grid point and in median
+  half-widths, so ω compares with ε: ω = ε pulls toward the observations as hard as ε pulls toward the center
+  where the half-width is the median. It adds a constant matrix to the Newton system, a linear term to the line
+  search's derivative and the same to the QP, which stays an oracle. Far inside a wide region with ε negligible
+  the fit is `fitPSpline` at λ = λ₂·n/(G·ω), to 1e-8 (test). With little ambition the fit now goes toward the
+  observations' own B-spline regression, held by the region, not toward the region's center. The counting
+  penalties and the power penalty compare supports by the region's terms alone and refuse a data term.
+- **Ends.** A penalty for each span that starts at an end, Σ_m φ·‖D₁β over the first m coefficients‖², charges a
+  first difference once per span that holds it; with equal φ the weights fall linearly from the end, which is ρ.
+  So the spans are one weighted first-difference penalty. Squared, they shrink the slope toward an end and make
+  no end exactly level. F is divided by reach² so that it compares with E whatever the reach.
+- **Weights at the outermost differences** are ρ averaged over the difference's B-spline within the x range
+  (degree 2 for first differences, hats for second; midpoint rule). ρ at each difference's middle charged the
+  outermost ones in full though they act mostly beyond the ends: a line's fit moved 0.22 h from 20 to 80 segments
+  and a sine's 0.16 h; now 0.025 h and 0.067 h (test).
+- **Knob: a feature scale** T, a share of the x range, in place of a/ε: a = (ε + ω)·(T/2π)⁴, at which a sine of
+  period T is halved inside a wide region (measured 0.43–0.53 for T = 0.125 to 0.5; test), as the band's λ by
+  feature scale. The a/ε slider did not reach the useful range: this penalty's best a/ε is near 3e-6, where a
+  count of bends uses 0.01. a* is found as for the other penalties and stays a readout.
+- **In the app:** penalty "tapered differences, with the data", with the fit's feature scale (default 25%), ω
+  (0.01), the reach and the two costs at the ends (15%, E = 10, F = 1 when the table below was measured; 40%,
+  E = 3, F = 0 since §1.4e, with its level knob); a/ε, decades from a* and the share toward flat are hidden. Not
+  in the tools' knobs yet: `targets:score`, the search and the designs do not fit it.
+
+Measured on the 39 reviewed targets (the six local ones among them) at seeds 1 to 5, as they stood on 2026-12-07
+(score + 0.2 × bending; shaped bends at the app's defaults 0.0579 + 0.2 × 0.2557 = 0.1091), one knob moved at a
+time from T 0.25, ω 0.01, reach 0.15, E 10, F 1 (0.2081 + 0.2 × 0.2871 = 0.2655, one run of 195 leaving its
+region), by a script of the study's, not the tools:
+
+| knob | values: score + 0.2 × bending |
+|---|---|
+| T | 0.1: 0.475 · 0.15: 0.337 · 0.2: 0.296 · **0.25: 0.266** · 0.3: 0.256 · 0.4: 0.289 · 0.6: 0.366 |
+| ω | 0: 0.260 · 0.001: 0.260 · **0.01: 0.266** · 0.1: 0.300 · 1: 0.385 |
+| reach | 0: 0.277 · 0.05: 0.272 · 0.1: 0.269 · **0.15: 0.266** · 0.25: 0.259 · 0.4: 0.256 |
+| E | 1: 0.275 · 3: 0.269 · **10: 0.266** · 30: 0.266 · 100: 0.297 |
+| F | 0: 0.267 · 0.1: 0.267 · **1: 0.266** · 10: 0.257 · 100: 0.283 |
+
+- More than twice shaped bends' score, as the plain squared differences were in the targets' search (0.294 at
+  their best a/ε, on the targets as they stood then): the targets ask for level and straight stretches to 0.05
+  of a half-width, which no squared penalty gives. The taper gains 0.01 over none (0.277 to 0.266), less than
+  neighboring settings differ by.
+- The data term changes little: the center is already a P-spline of the same observations. At the same T, ω = ε
+  moves the fit by at most 0.09 h (fuel economy, GISTEMP, Gapminder, bike sharing, the ramp), ω = 1 by up to
+  0.35 h (Gapminder), and no weight scores better than none.
+- The cases of §1.4b's "Flat ends", slope over the outer 10% of x relative to the overall slope, at T = 0.25:
+
+  | | no taper | E 10, F 0 | E 10, F 1 | E 10, F 10 | E 10, F 100 |
+  |---|---|---|---|---|---|
+  | fuel economy, left (levels off) | 1.19 | 1.74 | 1.69 | 1.38 | 0.52 |
+  | bike sharing, left (a real rise) | 0.69 | 0.84 | 0.79 | 0.50 | 0.10 |
+  | GISTEMP, right (a real rise) | 3.21 | 2.96 | 2.91 | 2.52 | 1.81 |
+  | ramp, left (level in truth) | 0.54 | 0.53 | 0.51 | 0.43 | 0.17 |
+
+  F shrinks an end's slope steadily, and by F = 100 has moved the fit 0.4 to 0.7 h on the three examples and
+  0.19 h on the ramp (inside the region still). It
+  does not tell fuel economy's leveling from bike sharing's or GISTEMP's rise, as §1.4b found for a larger flat
+  share at the ends: the band, widest there, allows both. E alone works against it where the data level off:
+  straighter ends carry the slope of the fall out to the end (fuel economy 1.19 to 1.74, and 2.07 at E = 100).
+- Open: the weights by the region's width instead of by position (wide where the data say little, also at gaps
+  in the middle); the tools' knobs; whether a data term is wanted under the other penalties (their support
+  comparisons would need its terms). Unsquared span norms: §1.4e.
+
+### 1.4e Unsquared spans: level ends for tapered differences (trying)
+
+§1.4d's spans with the square taken off each (`fit.js` `fitTapered`, `taperedObjective`; the taper's `level`).
+With x from an end as a share of the range and g in median half-widths, S/G gains from each end
+
+    μ·(1/reach)·∫₀^reach √(t·∫₀ᵗ g'²) dt,        μ = (ε + ω)·L·reach/3
+
+- **What it is.** A cost on the rise of every span that starts at an end and is no longer than the reach, the
+  rise being the span's root-mean-square slope times its length (|g(t) − g(0)| where the slope is constant). It
+  is a group lasso with nested groups (Yuan & Lin 2006; Zhao, Rocha & Yu 2009): convex, and at its minimum
+  spans can rise by exactly zero. A level span makes every shorter one level, so what it gives is a level
+  stretch from the end inward, of at most the reach, and beyond it shrunk slopes within the reach. Squared, the
+  spans shrink every end slope by a share and level none; unsquared, a small rise is taken out whole and a
+  large one kept with a bias.
+- **The knob L is a rise**, in median half-widths over the reach, and μ is in units of the pull ε + ω, not of
+  the ambition, so L means the same at every feature scale. Measured on a line in a region of constant width
+  (L = 1, reach 0.15; rise of the center over the reach: level share of x, the fit's rise): 0.1: 0.12, 0.00 ·
+  0.25: 0.07, 0.03 · 0.5: 0.02, 0.14 · 1: none, 0.49 · 6: none, 5.24. So a rise of L is about halved, one of
+  L/10 is level over four fifths of the reach, and one of several L loses less than L. A first constant, from
+  leveling a rise at its mean, read twice too large (a fit cannot step to the mean); 3 is the measured one.
+- **Each span's weights** are, as §1.4d's, the share of every first difference's B-spline inside the span
+  (lumped ∫₀ᵗ g'²), four span lengths per segment of the reach. A line's cost is exact and a parabola's within
+  0.5% at 20 segments and 0.03% at 80 (test); the ramp's fit moves 0.045 h from 20 to 80 segments at L = 2
+  (0.026 h without the term).
+- **Solver: majorize-minimize**, as the power penalty's: √Q ≤ Q/(2√Q₀) + √Q₀/2, so each step is one
+  `fitIterated` with weights on the first differences, and the data term stays allowed. Each rise is smoothed to
+  √(Q + δ²), δ = 1e-4 half-widths: the steps descend to the minimum of that convex S, so a level span rises by
+  about δ and not by zero, and the readout says level for a rise under 1e-3. A tenth of δ moves the fit by at
+  most 0.0002 h (test). 10 to 90 reweightings, 4 to 35 ms a fit on the examples; a*, 17 to 19 such fits, takes
+  0.06 to 0.16 s (0.005 to 0.02 s without the term), again at every change of the knob. No QP
+  states the term, so the tests check the minimum by steps from the fit, none of which lowers S by more than
+  the smoothing accounts for.
+- **In the app:** "ends: level a rise of" (default 1; 0 is §1.4d's fit, exact), `taperLevel` in a link. The Fit
+  panel has a row "level ends" with the x each end is level to, and says that level is to within 0.001
+  half-widths; the ED is that of the last reweighted system. The defaults of the taper moved with it: reach 40%
+  (15%), E 3 (10), F 0 (1).
+
+Measured as §1.4d's table (39 reviewed targets, seeds 1 to 5, score + 0.2 × bending; shaped bends 0.1091), one
+knob moved at a time from T 0.25, ω 0.01, reach 0.4, E 3, F 0, L 1 (0.1515 + 0.2 × 0.2330 = 0.1981, one run of
+195 leaving its region):
+
+| knob | values: score + 0.2 × bending |
+|---|---|
+| L | 0: 0.261 · 0.25: 0.212 · 0.5: 0.200 · **1: 0.198** · 2: 0.209 · 4: 0.228 |
+| reach | 0.15: 0.231 · 0.25: 0.218 · **0.4: 0.198** · 0.5: 0.197 |
+| E | 1: 0.198 · **3: 0.198** · 10: 0.202 · 30: 0.227 |
+| F | **0: 0.198** · 1: 0.198 · 10: 0.198 |
+| T | 0.2: 0.204 · **0.25: 0.198** · 0.3: 0.198 |
+| ω | 0: 0.202 · **0.01: 0.198** · 0.1: 0.218 |
+
+- The level term takes tapered differences from 0.261 to 0.198, six times what the taper gained, and most of it
+  by L = 0.5. At §1.4d's reach of 0.15 it is 0.266 to 0.231 (L 0.25: 0.247, 0.5: 0.237, 1: 0.231, 2: 0.231,
+  4: 0.233, 8: 0.235), where 29 of the 39 data sets score better and 6 worse, none by more than 0.015: the xkcd
+  curve 0.163 to 0.031, Chicago deaths 0.120 to 0.014, the ramp 0.391 to 0.294, fuel economy 0.171 to 0.075,
+  dog ages 0.200 to 0.105, exam pass rates 0.154 to 0.072; Colorado 0.093 to 0.108 and the Cleveland curve
+  0.182 to 0.196. Still nearly twice shaped bends' 0.109: straight and level stretches in the middle of the
+  range are beyond it.
+- A longer reach gains as much again in the mean (0.1737 + 0.2 × 0.2839 = 0.231 at 0.15, 0.198 at 0.4, a third
+  of it the bending share), and it is a trade, not a gain throughout: 22 data sets score better, 13 worse.
+  Better where a long level stretch is asked for: ozone and wind 0.190 to 0.048, noise 0.200 to 0.062, the ramp
+  0.298 to 0.176, exam pass rates 0.076 to 0.016, fuel economy 0.055 to 0.009. Worse where a slope runs to an
+  end: the line 0.130 to 0.237, Nile 0.296 to 0.400, methane 0.000 to 0.077, GISTEMP 0.102 to 0.156, Gapminder
+  0.010 to 0.056. With the reach at 0.4 "the ends" are most of the range. Decided (2026-12-07): the default
+  stays at 0.4, for the better mean.
+- Spans that take in a real rise squeeze it. A span from the left end costs less the later the rise starts, one
+  from the right the earlier it ends, so a larger L or a longer reach makes the rise shorter and steeper: the
+  ramp's steepest slope is 5.1 without the term and at a reach of 0.15 for every L, 5.4 at the defaults, 5.8
+  and 6.2 at L = 4 and 8, and 7.6 at a reach of 0.5 with L = 8, where the fit is at the region's edge. That is
+  where the scores turn up again past L = 1.
+- With the level term in, the squared cost on slopes (F) changes nothing to 10, and the heavier cost on slope
+  changes at the ends (E) gains nothing: 1 and 3 score alike, 10 slightly worse, 30 clearly. The bend where a
+  level end meets the rise lies within the reach, where E charges it.
+- The cases of §1.4b's "Flat ends" (slope over the outer 10% of x relative to the overall slope; T 0.25,
+  reach 0.15, E 10, F 0; in brackets the level share of x where there is one):
+
+  | | L 0 | L 0.5 | L 1 | L 2 | L 4 | L 8 |
+  |---|---|---|---|---|---|---|
+  | fuel economy, left (levels off) | 1.74 | 1.36 | 1.04 | 0.56 | 0.21 | 0.05 (4%) |
+  | fuel economy, right | −0.56 | −0.11 | 0.00 (8%) | 0.00 (13%) | 0.00 (13%) | 0.00 (15%) |
+  | bike sharing, left (a real rise) | 0.84 | 0.05 (3%) | 0.01 (6%) | 0.00 (8%) | 0.00 (10%) | 0.00 (11%) |
+  | GISTEMP, right (a real rise) | 2.96 | 2.72 | 2.49 | 2.12 | 1.86 | 1.77 |
+  | GISTEMP, left | −0.43 | −0.21 | −0.08 | −0.02 (3%) | 0.00 (8%) | 0.00 (10%) |
+  | ramp, left (level in truth) | 0.53 | 0.22 | 0.07 (1%) | 0.01 (5%) | 0.00 (10%) | 0.00 (13%) |
+
+  A threshold does tell GISTEMP's rise, of many half-widths, from the rest: it is never leveled, and loses a
+  sixth of its slope at L = 1. It does not tell bike sharing's rise at the left end, small against a region
+  that is wide there, from the ramp's level end: at L = 1 bike sharing's is level over 6% of x and the ramp's
+  over 1%, with 0.07 of the overall slope left. Fuel economy's left end, which levels
+  off in the data but under a fall that E carries out to the end, needs L = 4 (1.04 at L = 1 with E = 10, 0.53
+  with E = 1).
+- Open: the same spans in the middle of the range (level and straight stretches anywhere, which is what the
+  targets still ask for, and what a count of bends gives); the rise against the region's local half-width
+  instead of its median; span weights that fall with the span's length, so that long spans squeeze a real rise
+  less; a reach for the level term apart from the taper's, or no taper (E = 1) and one knob fewer, and dropping
+  F; the tools' knobs.
+
+### 1.4f Unsquared spans inside the range
+
+§1.4e's cost on a span's rise, for every window of a given length wherever it lies (`fitTapered`, the taper's
+`inner`, `span`, `spanTo`), in the same reweighting loop. With x a share of the range, S/G gains
+
+    ν·mean_u √(s·∫ᵤ^(u+s) g'²)  over the windows [u, u + s] in [0, 1],        ν = 2·(ε + ω)·M·(1 − span)
+
+and with `spanTo` above the span, the mean over the lengths from the span to it as well. The span is a share
+of x (default 20%), not a number of knots, and each window counts a difference by the share of its B-spline
+inside it, so the fit does not depend on the segments. Squared, the windows would add up to one constant weight
+on first differences, the share toward flat.
+
+- **What the windows charge.** The groups overlap and are not nested: a level stretch is made of whole windows,
+  so none is shorter than a span, which keeps short steps out. But the cost of a rise is not what was hoped for.
+  Where the slope keeps its sign the costs telescope: ν·mean_u (g(u + s) − g(u)) is ν·s/(1 − s) times the mean
+  of g over the last span less its mean over the first. A steady trend is therefore charged at its two ends and
+  not along its way: it keeps its slope in the middle, and its ends move toward each other until the pull to
+  the center balances. Inside, the term acts on a slope that changes sign (each turn costs its height) and on
+  a rise that is uneven within a window, since a window's root-mean-square slope is least when the rise is
+  spread evenly.
+- **So it levels wiggles and slow drifts, and it smears.** A wave of ±0.25 h on a level center is leveled whole.
+  Between two sharp rises the wave goes too (range of the fit over the stretch 0.42, 0.010 at M = 0.05), but
+  the stretch tilts, more with a larger M (0.021 at 0.1, 0.091 at 0.25), and the rises are widened where the
+  region leaves room (10% to 90% of a rise of 5 h over 0.100 of x without the term, 0.115, 0.128 and 0.167 at
+  M = 0.05, 0.1 and 0.25, the last with the fit at the region's edge; a rise the region holds to 0.053 keeps
+  that at every M): a level stretch between two rises is what the term works against. No terrace in a steady
+  rise, no level stretch made inside one.
+- **The knob M is a distance**, in median half-widths: how far a steady trend's two ends move toward each other
+  (measured on a line with no region to stop it: 1.1 to 1.2·M at the very ends), so at M = 1 they are at the
+  region's edge. A trend that rises less than 12·span²·(1 − span)·M over a span (0.38·M at 20%) is leveled
+  whole. A first unit, a rise over the span, put every useful value below 0.1 and pressed most fits to the
+  region's edge at 1.
+- **In the app:** "inside: level spans, by" (default 0.1), "inside: span" (20%) and "inside: longest span" (at
+  or below the span: one length); `taperInner`, `taperSpan`, `taperSpanTo` in a link. The Fit panel's row is now
+  "level stretches", one list for the ends and the inside. A fit takes 4 to 13 ms and a* 0.06 to 0.17 s on the
+  examples. The lengths from span to longest span are at most 8, evenly spaced (`SPAN_SIZES_MAX`): four a
+  segment, as first built, took 0.2 s a fit and 3 s for a* at 80 segments with lengths from 2% to 50%, the
+  sliders' widest; with 8 it is 26 ms and 0.3 s, and the scores with lengths from 20% to 40% are the same to
+  three digits. These costs do not shrink with the feature scale, so a large M or L holds the fit outside the
+  region at every ambition; the panel's warning then names them (the fit without them at the smallest ambition
+  searched is inside) and not the basis.
+
+Measured as §1.4e's table, from its defaults (L 1, reach 0.4, E 3, F 0, T 0.25) with spans of 20%:
+
+| | values: score + 0.2 × bending |
+|---|---|
+| M | 0: 0.1515 + 0.2 × 0.2330 = 0.198 · 0.05: 0.1474 + 0.2 × 0.2101 = 0.189 · **0.1: 0.1506 + 0.2 × 0.1966 = 0.190** · 0.15: 0.191 · 0.25: 0.198 · 0.5: 0.206 · 1: 0.207 |
+| M with L = 0 | 0: 0.261 · 0.1: 0.200 · 0.25: 0.196 · 0.5: 0.211 |
+| span, M 0.15 | 10%: 0.189 · 20%: 0.191 · 30%: 0.197 |
+| lengths 20% to 40% | M 0.1: 0.192 (0.190 with one length) · M 0.25: 0.210 (0.198) |
+
+- The gain is small and is the bending share: 0.198 to 0.190 for M from 0.05 to 0.15, with the targets' own
+  score where it was (0.151, 0.147 to 0.153). At M = 0.1, 11 data sets score better, 15 worse and 13 the same.
+  Better: noise 0.062 to 0.019, ozone and wind 0.048 to 0.026, Central England 0.035 to 0.014, Nile 0.400 to
+  0.379. Worse, where a trend's ends are moved or a rise is widened: Tukey's coal 0.044 to 0.101, chess recall
+  0.093 to 0.143, Montana's death rate 0.070 to 0.115, exam pass rates 0.016 to 0.042. Decided (2026-12-07):
+  the default stays on, at M = 0.1 with spans of 20%, for the bending share.
+- Alone (L = 0) the windows do about what the spans from the ends do alone (0.196 to 0.200 against 0.198):
+  moving a trend's ends in is the same work.
+- Nile, the case it was for: the overshoot after the drop goes (total variation over net change 1.30 without,
+  1.02 at M = 0.05, 1.00 from 0.1) and the fit is level from 54% of x on (1924) where it was from 68% (1938).
+  The drop itself is no sharper (10% to 90% of it over 0.14 of x without, 0.16 at M = 0.1, 0.19 at 0.5), and
+  before it the fit is level over 7% of x only. Dog ages: the small wiggle after its rise goes (1.03 to 1.00),
+  its score 0.128 to 0.137. The ramp's level left end shortens (30% of x, 28% at M = 0.1, 11% at 0.5).
+- Several lengths (20% to 40%) score no better than one, and longer or shorter spans no better than 20%.
+- Open: the same windows on second differences (straight stretches, which do not telescope into a pull on the
+  ends); a window norm that does not favor an even rise (the sum of |slope| is total variation: no smearing, but
+  short steps come back); the tools' knobs.
+
 ### 1.5 Reporting (display honesty)
 
 - Every phase-2 fit is re-checked against the region on the check grid and at the data x: largest ratio
@@ -617,6 +856,9 @@ the default fit, toward straight, is a line.
    at κ = 1e7, with the same ED of 16.5.
 3. **A data term in phase 2?** As specified, the data enter only through the region. Revisit if fits drift from
    the data in ways the center pull does not prevent.
+   *Tried (2026-12-07, §1.4d):* the solver takes one (`spec.data`), offered with tapered differences. At a weight
+   of ε it moves the fit by at most 0.09 h on the examples tried and does not change the reviewed targets' mean
+   score; larger weights score worse. The center is already a P-spline of the same observations.
 4. **Band type and coverage:** decided in phase 1 (§1.2): Bayesian covariance, λ undersmoothed by 1/16. Open:
    whether to offer the sandwich band at all (it covers E f̂, a weaker claim), and a local λ for jumps.
 5. **Check-grid density** (default 4 per segment) and whether to include the data x always (yes for now).
@@ -786,6 +1028,23 @@ the default fit, toward straight, is a line.
 - [x] Knobs in the UI (ambition slider, flat/straight balance, advanced κ and ε); URL state.
 - [ ] Diagnostics on the examples, side by side with the earlier project's fits. (lafspline's side is done: every
       example fits in milliseconds and stays within 1% of h at a*. The earlier project's side is still to do.)
+
+- [x] Tapered differences with a data term (§1.4d): the data's least squares in the solver and the QP, weights
+      toward the ends of x, a feature scale as the knob; in the app with its own knobs and links. Tests: the
+      ordinary P-spline as a limit, the minimum and the QP with points outside, units, the weights by hand, the
+      segments (regression), a*, the end slopes, the half-amplitude scale.
+- [x] Unsquared spans (§1.4e): level ends for tapered differences by a nested group lasso, solved by
+      majorize-minimize (`fitTapered`); the level knob in the app and in links, and the taper's defaults moved to
+      the best measured. Tests: the cost by hand on a line and a parabola, no level as before, the threshold
+      (leveled, halved, kept), the minimum by steps from the fit with points outside and a data term, descent,
+      δ, the segments, units, a*; a UI check of where level ends are placed under Aₙ (regression).
+- [x] Unsquared spans inside the range (§1.4f): windows of a given length, or of every length between two,
+      in `fitTapered`'s reweighting; three knobs in the app and in links, and one "level stretches" row. Tests:
+      the cost by hand on a line (one length and several), a slow trend leveled whole and a steep one's ends
+      moved in by M, a wave leveled, the stretch between two rises tilted and the rises wider, the minimum
+      with both terms, mirrored data, at most 8 window lengths. Default on at M = 0.1 (decided 2026-12-07).
+- [ ] Tapered differences in the tools (`screen-knobs.mjs` knobs and `fitAt`), so that targets, searches and
+      designs score them.
 
 ### Phase 3 — Sparse ambition and the ladder report
 - [x] Adaptive-ridge option for D₁ and D₂; count the resulting flat and straight pieces and bends (§1.4).

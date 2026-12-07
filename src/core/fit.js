@@ -27,6 +27,11 @@
 // whose support grows with I; the Newton system is then banded only as far as the widest row reaches (dense for
 // I = everything), still nb × nb. Specs carry such rows in `rows`; without them the rows are the basis at `grid`.
 //
+// A data term (spec.data, PLAN §1.4d) adds ω·(G/n)·Σ_i ((y_i − g(x_i))/s)², the least squares of an ordinary
+// P-spline: per grid point and in median half-widths, so that ω compares with ε (ω = ε pulls the fit toward the
+// observations as hard as ε pulls it toward the center where the half-width is the median). It is quadratic in β, so
+// S stays convex and C¹ and both solvers take it unchanged: it adds a constant matrix to the Newton system.
+//
 // Anchors (anchors.js, PLAN §1.3b) are points the fit must pass through: k linear equalities Cβ = d, C the basis
 // at the anchors' x, and below it the derivative's rows for the anchors that also set the slope. Every phase-2
 // solve goes through one banded system Aβ = r (fitIterated's Newton steps, which the adaptive-ridge fits repeat),
@@ -83,6 +88,45 @@ const POWER_BEND = 1e-3;
 // majorize-minimize gives each of the bend's differences the weight q·e^(−R/C).
 const ROUNDING_PASSES = 20; // a support's pinned refit with rounding limited: majorize-minimize passes, at most
 const ROUNDING_TOL = 1e-6; // and they stop when no difference's weight moves by more than this times q
+const TAPER_QUADRATURE = 32; // tapered differences: midpoint-rule points per segment for the weights' averages
+const SPAN_STEPS = 4; // unsquared spans (fitTapered): span lengths per segment of the reach, from each end
+// Window lengths from taper.span to taper.spanTo, at most: without a limit they are SPAN_STEPS a segment, and at 80
+// segments with lengths from 2% to 50% the fit took 0.2 s and a* 3 s (26 ms and 0.3 s with 8). Several lengths
+// scored no better than one on the targets (PLAN §1.4f), so a finer mean over the lengths buys nothing.
+const SPAN_SIZES_MAX = 8;
+const SPAN_DELTA = 1e-4; // and a span's rise is smoothed below this (units of median h)
+const SPAN_LEVEL = 1e-3; // a span that rises less than this (median h) is reported level
+const SPAN_TOL = 1e-10; // reweighting stops when the smoothed S falls by less than this, relative
+const MAX_SPAN_REWEIGHTS = 500;
+// A span's weight on a first difference is at most this many times the pull per coefficient toward the center.
+// Lower than MAX_PENALTY_RATIO: the solver's ridge on second differences is PENALTY_FLOOR times its strongest
+// weight (addAmbition), and at 1e10 that ridge reached λ₂ of a feature scale of 5% of the range.
+const SPAN_WEIGHT_RATIO = 1e8;
+// The level knob's unit, μ = pull·L·reach/SPAN_RISE_FACTOR: a straight rise of Δ (median h) over the reach, leveled
+// at its mean, moves from the center by pull·Δ²·reach/12 per unit of G, and left alone its spans cost μ·Δ/2, which
+// meet at Δ = 6·μ/(pull·reach). A fit cannot step to the mean, and measured on a line in a region of constant
+// width a rise of 3·μ/(pull·reach) over the reach keeps 0.48 to 0.49 of itself at a feature scale of 25% and 0.42
+// to 0.43 at 10% (L from 0.5 to 2), so 3 makes L the rise that is about halved.
+const SPAN_RISE_FACTOR = 3;
+// Tapered differences (taperedLambdas): defaults of the taper.
+export const TAPER_DEFAULTS = Object.freeze({
+    // share of the x range from each end over which the weights fall to the middle's, and the longest span from an
+    // end that the unsquared term counts
+    reach: 0.4,
+    straight: 3, // the cost of a slope change at an end, in units of its cost in the middle
+    // the squared cost of a slope at an end, in units that compare with straight's whatever the reach; off: the
+    // unsquared spans do its work and it gained nothing beside them (PLAN §1.4e)
+    flat: 0,
+    // unsquared spans (fitTapered), off at 0: the rise over the reach, in median half-widths, that is about
+    // halved; a tenth of it is leveled
+    level: 1,
+    // unsquared spans inside the range, off at 0: how far, in median half-widths, they move the two ends of a
+    // steady trend toward each other; a trend that rises less than 0.38 of it over a span of 0.2 is leveled.
+    // 0.05 to 0.15 score alike on the reviewed targets and better than none by the bending share (PLAN §1.4f)
+    inner: 0.1,
+    span: 0.2, // the length of those spans, a share of the x range (at most half): no level stretch inside is shorter
+    spanTo: 0, // with a value above span: spans of every length from span to this, the mean over the lengths
+});
 // Shaped bends (fitShaped): defaults of the costs, in units of one plain bend's cost λ per free second difference.
 // toFlat is neutral: it acts only through the reweighting, where it never changed a fit (PLAN §1.4b). Extremes and
 // inflections act through the shape search.
@@ -137,6 +181,10 @@ export const SHAPE_DEFAULTS = Object.freeze({
  * @property {number} lambda2       weight on ‖D₂β‖²/s² (toward straight)
  * @property {Float64Array} [w1]    weights on the squared first differences (adaptive ridge; 1 without)
  * @property {Float64Array} [w2]    weights on the squared second differences
+ * @property {{x: ArrayLike<number>, y: ArrayLike<number>, weight: number}} [data]  the observations (x within
+ *     [xl, xr], in any order) and ω ≥ 0, the weight of the least-squares term ω·(G/n)·Σ((y_i − g(x_i))/s)²;
+ *     without it, or with ω = 0, the data enter through the region alone. For fitIterated and the QP: the
+ *     counting penalties and the power penalty compare supports by the region's terms alone and refuse it
  * @property {import('./anchors.js').Anchors} [anchors]  points the fit passes through exactly; beyond [xl, xr] the
  *     fit is the tangent line at the nearer end (pointRows)
  */
@@ -193,7 +241,38 @@ function prepare(spec) {
         anchorTargets = Float64Array.from([...y, ...Array.from(slope).filter(v => !Number.isNaN(v))], v => v / s);
         anchorValues = x.length;
     }
-    return { spec, s, cs, hs, ts, rows, W, nb, anchorRows, anchorTargets, anchorValues };
+    return { spec, s, cs, hs, ts, rows, W, nb, anchorRows, anchorTargets, anchorValues,
+        data: prepareData(spec, s, rows.n, nb, W) };
+}
+
+/**
+ * The data term in units of s: the basis at the observations, y' = y/s, the weight per observation ω·G/n, and its
+ * constant share of the Newton system, w·XᵀX and w·Xᵀy' (null without a data term).
+ */
+function prepareData(spec, s, G, nb, W) {
+    if (!spec.data || spec.data.weight === 0)
+        return null;
+    const { x, y, weight } = spec.data;
+    if (!(weight > 0 && Number.isFinite(weight)))
+        throw new RangeError('phase 2: the data term\'s weight must be finite and ≥ 0');
+    if (x.length === 0 || x.length !== y.length)
+        throw new RangeError('phase 2: the data term needs as many x as y, and at least one');
+    const rows = basisRows(bsplineBasis(x, spec.xl, spec.xr, spec.nseg, spec.deg ?? 3));
+    const ys = Float64Array.from(y, v => v / s);
+    const w = weight * G / x.length;
+    const { A, rhs } = rowCrossProducts(rows, new Float64Array(x.length).fill(w), ys, nb, W);
+    return { rows, y: ys, w, A, rhs };
+}
+
+/** The data term at scaled coefficients: w·Σ(g'(x_i) − y'_i)², 0 without one. */
+function dataObjective(p, beta) {
+    if (!p.data)
+        return 0;
+    const g = rowValues(p.data.rows, beta);
+    let sum = 0;
+    for (let i = 0; i < g.length; i++)
+        sum += (g[i] - p.data.y[i]) ** 2;
+    return p.data.w * sum;
 }
 
 /** Rows a, then rows b. */
@@ -444,11 +523,15 @@ function addAmbition(A, p) {
         addWeightedDifferences(A, p.nb, p.W, 2, lambda2, w2);
 }
 
-/** The largest weight on any squared difference, λ_d·max w, or the center pull per coefficient ε·G/nb if larger. */
+/**
+ * The largest weight on any squared difference, λ_d·max w, or the pull per coefficient toward the center (and the
+ * data, with a data term), (ε + ω)·G/nb, if larger.
+ */
 function strongestPenalty(p) {
     const { lambda1, lambda2, w1, w2, epsilon } = p.spec;
     const top = (lambda, w) => (lambda > 0 ? lambda * (w ? w.reduce((a, v) => Math.max(a, v), 0) : 1) : 0);
-    return Math.max(epsilon * p.rows.n / p.nb, top(lambda1, w1), top(lambda2, w2));
+    const pull = epsilon + (p.data ? p.spec.data.weight : 0);
+    return Math.max(pull * p.rows.n / p.nb, top(lambda1, w1), top(lambda2, w2));
 }
 
 /** λ·DᵀΩD into A, Ω = diag(w) (one weight per difference), or λ·DᵀD without w. */
@@ -489,7 +572,7 @@ function objective(p, beta, g) {
     }
     const P = new Float64Array(p.nb * p.W);
     addAmbition(P, p);
-    return sum + bandedQuadratic(P, p.nb, p.W, beta);
+    return sum + dataObjective(p, beta) + bandedQuadratic(P, p.nb, p.W, beta);
 }
 
 function finish(p, betaScaled, start) {
@@ -618,6 +701,7 @@ export function fitIterated(spec, opts = {}) {
 /**
  * The Newton system for fixed sides: (BᵀVB + P)β' = BᵀVt, with weight v_j = (ε + κ_j)/h'_j² and target
  * t_j = (ε c'_j + κ_j e_j)/(ε + κ_j), where κ_j = κ and e_j the violated edge for a point outside, κ_j = 0 inside.
+ * A data term adds w·XᵀX and w·Xᵀy', whatever the sides.
  */
 function newtonSystem(p, side) {
     const { kappa, epsilon } = p.spec;
@@ -632,6 +716,12 @@ function newtonSystem(p, side) {
         target[j] = (epsilon * p.ts[j] + k * edge) / (epsilon + k);
     }
     const { A, rhs } = rowCrossProducts(p.rows, weight, target, p.nb, p.W);
+    if (p.data) {
+        for (let i = 0; i < A.length; i++)
+            A[i] += p.data.A[i];
+        for (let k = 0; k < p.nb; k++)
+            rhs[k] += p.data.rhs[k];
+    }
     addAmbition(A, p);
     return { A, rhs };
 }
@@ -704,7 +794,7 @@ function bandedBilinear(M, N, W, u, v) {
 /**
  * The t ∈ [0, 1] minimizing φ(t) = S(β + t·d), d = βN − β. φ is convex and piecewise quadratic, so its derivative
  * φ'(t) = Σ_j 2[κ·r_j(t) + ε(g_j(t) − c_j)]·gd_j/h_j² + 2(βᵀPd + t·dᵀPd), with r_j the signed distance outside,
- * is nondecreasing and bisection finds its zero.
+ * is nondecreasing and bisection finds its zero. A data term adds 2w·Σ_i (g(x_i) − y_i + t·gd_i)·gd_i, linear in t.
  */
 function lineSearch(p, P, beta, g, betaN, gN) {
     const { kappa, epsilon } = p.spec;
@@ -712,8 +802,18 @@ function lineSearch(p, P, beta, g, betaN, gN) {
     const gd = Float64Array.from(gN, (v, j) => v - g[j]);
     const bPd = bandedBilinear(P, p.nb, p.W, beta, d);
     const dPd = bandedBilinear(P, p.nb, p.W, d, d);
+    let dataLinear = 0;
+    let dataQuadratic = 0;
+    if (p.data) {
+        const at = rowValues(p.data.rows, beta);
+        const along = rowValues(p.data.rows, d);
+        for (let i = 0; i < at.length; i++) {
+            dataLinear += p.data.w * (at[i] - p.data.y[i]) * along[i];
+            dataQuadratic += p.data.w * along[i] * along[i];
+        }
+    }
     const slope = t => {
-        let s = 2 * (bPd + t * dPd);
+        let s = 2 * (bPd + dataLinear + t * (dPd + dataQuadratic));
         for (let j = 0; j < g.length; j++) {
             const gj = g[j] + t * gd[j];
             const hi = p.cs[j] + p.hs[j];
@@ -757,10 +857,10 @@ export function buildQP(spec, opts = {}) {
     const invH2 = Float64Array.from(hs, v => 1 / (v * v));
     const { A, rhs } = rowCrossProducts(rows, invH2, ts, nb, W);
     for (let i = 0; i < A.length; i++)
-        A[i] *= epsilon;
+        A[i] = epsilon * A[i] + (p.data ? p.data.A[i] : 0);
     addAmbition(A, p);
 
-    // Hessian Q = 2·(εBᵀH'B + P) on β', 2κ/h'² on the slacks; lower triangle by columns
+    // Hessian Q = 2·(εBᵀH'B + P) on β' (plus the data term's 2w·XᵀX), 2κ/h'² on the slacks; lower triangle by columns
     const starts = new Int32Array(numCols + 1);
     const indices = [];
     const values = [];
@@ -785,8 +885,10 @@ export function buildQP(spec, opts = {}) {
 
     const colCost = new Float64Array(numCols);
     for (let k = 0; k < nb; k++)
-        colCost[k] = -2 * epsilon * rhs[k];
+        colCost[k] = -2 * (epsilon * rhs[k] + (p.data ? p.data.rhs[k] : 0));
     let offset = 0;
+    if (p.data)
+        offset = p.data.w * p.data.y.reduce((a, v) => a + v * v, 0);
     for (let j = 0; j < G; j++)
         offset += epsilon * ts[j] * ts[j] * invH2[j];
 
@@ -896,6 +998,367 @@ export function ambitionLambdas({ ambition, flat = 0, G, nseg }) {
 }
 
 /**
+ * Tapered differences (PLAN §1.4d): the quadratic ambition with weights that depend on the place, firmer toward
+ * the two ends of the x range, where a region is widest and a spline freest. With ρ(x) = (1 − e(x)/reach)₊, e the
+ * distance to the nearer end as a share of the range (1 at an end, 0 from reach inward), S/G gains
+ *
+ *     a·∫(1 + (E − 1)·ρ)·g''²  +  a·F/reach²·∫ρ·g'²
+ *
+ * on [0, 1]: slope changes cost a in the middle and E·a at the ends, and a slope costs only within reach of an
+ * end. The linear ramp ρ is what a penalty for each span that starts at an end adds up to: Σ_m φ·‖D₁β over the
+ * first m coefficients‖² charges a first difference once for every span that holds it, so with equal φ its weight
+ * falls linearly from the end to the longest span's. Squared, such spans shrink the slope at an end and make no
+ * piece exactly level. Dividing by reach² makes F compare with E whatever the reach: a rise of Δ carried
+ * straight to the end costs F·Δ²/(2·reach³), and leveling it off within the reach by a constant g'' costs
+ * 4·Δ²/reach³ at E = 1.
+ *
+ * The weights are ρ averaged over where each difference acts. The d-th derivative of the spline is
+ * Σ_r (Δ^dβ)_r·N_r(x)/step^d with N_r the B-splines of degree deg − d on the same knots, so ∫ρ·g⁽ᵈ⁾² is about
+ * step^(1−2d)·Σ_r ρ̄_r·(Δ^dβ)_r² with ρ̄_r = ∫ρ·N_r/step over [x_l, x_r] (lumped, as a P-spline's penalty is). The
+ * outermost differences act mostly beyond the ends (a sixth of the first one's N_r lies inside), and ρ at their
+ * middles counted them in full: with a reach of 0.15 that charged the ends 67% more at 20 segments than the
+ * integral and 17% more at 80, and a line's fit moved by 0.22 h between the two. Inside, where ρ is linear over
+ * N_r, ρ̄_r is ρ at its middle, x_l + (r + d/2 − (deg − 1)/2)·step. The middle's own weight on slope changes
+ * stays 1 at every difference, the ordinary P-spline penalty.
+ *
+ * @param {{ambition: number, G: number, nseg: number, deg?: number, taper?: {reach?: number, straight?: number,
+ *     flat?: number}}} opts  ambition a ≥ 0; taper: reach ∈ [0, 0.5] (share of the x range; 0: no taper),
+ *     straight E > 0 (the cost of a slope change at an end, in the middle's), flat F ≥ 0 (TAPER_DEFAULTS)
+ * @returns {{lambda1: number, lambda2: number, w1: Float64Array|undefined, w2: Float64Array}}  for a Phase2Spec;
+ *     w1 and w2 are ρ̄ and 1 + (E − 1)·ρ̄ at the differences
+ */
+export function taperedLambdas({ ambition, G, nseg, deg = 3, taper = {} }) {
+    const { reach, straight, flat, level, inner, span, spanTo } = { ...TAPER_DEFAULTS, ...taper };
+    if (!(reach >= 0 && reach <= 0.5 && straight > 0 && Number.isFinite(straight) && flat >= 0
+        && Number.isFinite(flat) && level >= 0 && Number.isFinite(level)))
+        throw new RangeError('tapered differences: reach in [0, 0.5], straight > 0, flat ≥ 0 and level ≥ 0 required');
+    if (!(inner >= 0 && Number.isFinite(inner) && span > 0 && span <= 0.5 && spanTo >= 0 && spanTo <= 0.5))
+        throw new RangeError('tapered differences: inner ≥ 0, span in (0, 0.5] and spanTo in [0, 0.5] required');
+    // ρ̄_r by the midpoint rule, TAPER_QUADRATURE points a segment (to about 1e-4)
+    const ramp = d => {
+        const m = nseg * TAPER_QUADRATURE;
+        const at = Float64Array.from({ length: m }, (_, j) => (j + 0.5) / m);
+        const basis = bsplineBasis(at, 0, 1, nseg, deg - d);
+        const mean = new Float64Array(nseg + deg - d);
+        if (!(reach > 0))
+            return mean;
+        for (let j = 0; j < m; j++) {
+            const rho = Math.max(0, 1 - Math.min(at[j], 1 - at[j]) / reach) / TAPER_QUADRATURE;
+            for (let r = 0; r <= deg - d; r++)
+                mean[basis.first[j] + r] += rho * basis.values[j * (deg - d + 1) + r];
+        }
+        return mean;
+    };
+    const toFlat = reach > 0 && flat > 0;
+    return {
+        lambda1: toFlat ? ambition * flat * G * nseg / (reach * reach) : 0,
+        lambda2: ambition * G * nseg ** 3,
+        w1: toFlat ? ramp(1) : undefined,
+        w2: ramp(2).map(v => 1 + (straight - 1) * v),
+    };
+}
+
+/**
+ * The ambition at which squared second differences halve a sine of a given period: tapered differences' knob,
+ * a feature scale as the band's λ has one (thumb.js scaleLambda). Inside the region, where the half-width is the
+ * median, S/G is pull·∫(g − t)² + a·∫g''² on [0, 1] (pull: ε, plus ω when the target is also the data's), which
+ * passes a sine of period T with the gain 1/(1 + (a/pull)·(2π/T)⁴): a half at a = pull·(T/2π)⁴. The region's
+ * edges, the taper and a half-width that varies all move the fit from that, so it is a scale to read the knob by,
+ * not a promise about the fit.
+ *
+ * @param {number} scale  T > 0, a share of the x range
+ * @param {number} pull   ε + ω
+ * @returns {number}
+ */
+export function scaleAmbition(scale, pull) {
+    return pull * (scale / (2 * Math.PI)) ** 4;
+}
+
+/**
+ * The largest ambition tapered differences compute reliably: maxAmbition's rule with the weights in, the largest
+ * λ_d·w_r at most MAX_PENALTY_RATIO times the pull per coefficient toward the center and the data, (ε + ω)·G/nb.
+ *
+ * @param {Phase2Spec & {taper?: object}} spec  its λ₁, λ₂, w1 and w2 are ignored
+ * @returns {number}
+ */
+export function taperedMaxAmbition(spec) {
+    const nb = spec.nseg + (spec.deg ?? 3);
+    const unit = taperedLambdas({ ambition: 1, G: 1, nseg: spec.nseg, deg: spec.deg, taper: spec.taper });
+    const top = (lambda, w) => (lambda > 0 ? lambda * w.reduce((a, v) => Math.max(a, v), 0) : 0);
+    const perUnit = Math.max(top(unit.lambda1, unit.w1), top(unit.lambda2, unit.w2)); // λ_d·w / (a·G)
+    return MAX_PENALTY_RATIO * (spec.epsilon + (spec.data?.weight ?? 0)) / (nb * perUnit);
+}
+
+/**
+ * ω(t) for each t of a sorted list in [0, 1]: ω_r(t) = ∫₀ᵗ N_r/step, the part below t of the B-spline of degree
+ * deg − 1 that carries the r-th first difference, by the midpoint rule on TAPER_QUADRATURE cells a segment, a
+ * cell that t cuts counted by its share. Σ_r ω_r(t) = t·nseg exactly.
+ */
+function sharesBelow(nseg, deg, ts) {
+    const m = nseg * TAPER_QUADRATURE;
+    const at = Float64Array.from({ length: m }, (_, j) => (j + 0.5) / m);
+    const basis = bsplineBasis(at, 0, 1, nseg, deg - 1);
+    const addCell = (into, j, share) => {
+        for (let r = 0; r < deg; r++)
+            into[basis.first[j] + r] += share * basis.values[j * deg + r] / TAPER_QUADRATURE;
+    };
+    const whole = new Float64Array(nseg + deg - 1); // ω over the cells that lie below t
+    let cells = 0;
+    return ts.map(t => {
+        while (cells + 1 <= t * m) {
+            addCell(whole, cells, 1);
+            cells++;
+        }
+        const omega = whole.slice();
+        if (cells < m && t * m > cells)
+            addCell(omega, cells, t * m - cells);
+        return omega;
+    });
+}
+
+/**
+ * A span [a, b] of the x range (shares) for fitTapered's unsquared terms: the weights v on the first differences
+ * from `first` on with Σ v_r·(Δβ')_r² ≈ (b − a)·∫ₐᵇ g'², the square of the span's rise (its root-mean-square
+ * slope times its length; |g(b) − g(a)| where the slope is constant). As in taperedLambdas, ∫ₐᵇ g'² is lumped:
+ * nseg·Σ_r (ω_r(b) − ω_r(a))·(Δβ')_r², so a span counts each difference by the share of its B-spline inside the
+ * span, whatever the number of segments. The weights are positive on every difference whose B-spline reaches
+ * into the span, so its rise is zero only where the spline is level on the whole of it.
+ */
+function spanGroup(a, b, below, above, nseg, each) {
+    let first = 0;
+    while (first < above.length - 1 && !(above[first] - below[first] > 0))
+        first++;
+    let last = above.length - 1;
+    while (last > first && !(above[last] - below[last] > 0))
+        last--;
+    const weights = new Float64Array(last - first + 1);
+    for (let r = first; r <= last; r++)
+        weights[r - first] = Math.max(0, above[r] - below[r]) * (b - a) * nseg;
+    return { a, b, first, weights, each };
+}
+
+/**
+ * fitTapered's unsquared terms for a spec, or null without one: the spans (spanGroup), each with its cost per
+ * unit of rise, the ones from the left end first (ends of them at each end, shortest first), then the right
+ * end's, then the windows inside; rises(β), every span's rise at coefficients β in units of y, in median
+ * half-widths; cap, the most a first difference's weight gains from them.
+ *
+ * From an end: lengths t_k = reach·k/ends, each at μ·G/ends, so that their sum is the mean over t. Inside: for
+ * each length s the windows start at u_i = i·(1 − s)/n, i = 0..n, which mirror each other, and each costs
+ * ν·G/(sizes·(n + 1)), the mean over the positions and the lengths.
+ */
+function spanTerm(spec) {
+    const { level, reach, inner, span, spanTo } = { ...TAPER_DEFAULTS, ...spec.taper };
+    const fromEnds = level > 0 && reach > 0;
+    if (!fromEnds && !(inner > 0))
+        return null;
+    const deg = spec.deg ?? 3;
+    const { nseg } = spec;
+    const { s, nb } = prepare(spec);
+    const G = spec.c.length;
+    const pull = spec.epsilon + (spec.data?.weight ?? 0);
+    const ends = fromEnds ? Math.max(1, Math.ceil(reach * nseg * SPAN_STEPS)) : 0;
+    const windows = []; // [a, b, cost]
+    if (inner > 0) {
+        const longest = Math.max(span, spanTo);
+        const sizes = Math.min(SPAN_SIZES_MAX, 1 + Math.ceil((longest - span) * nseg * SPAN_STEPS));
+        const nu = 2 * pull * inner * (1 - span);
+        for (let j = 0; j < sizes; j++) {
+            const size = sizes > 1 ? span + (longest - span) * j / (sizes - 1) : span;
+            const n = Math.ceil((1 - size) * nseg * SPAN_STEPS);
+            for (let i = 0; i <= n; i++) {
+                const a = n > 0 ? (1 - size) * i / n : 0;
+                windows.push([a, a + size, nu * G / (sizes * (n + 1))]);
+            }
+        }
+    }
+    const lengths = Array.from({ length: ends }, (_, k) => reach * (k + 1) / ends);
+    const cuts = [...new Set([0, ...lengths, ...windows.flatMap(([a, b]) => [a, Math.min(b, 1)])])]
+        .sort((u, v) => u - v);
+    const shares = new Map(sharesBelow(nseg, deg, cuts).map((omega, k) => [cuts[k], omega]));
+    const none = shares.get(0);
+    const endCost = fromEnds ? pull * G * level * reach / (SPAN_RISE_FACTOR * ends) : 0;
+    const left = lengths.map(t => spanGroup(0, t, none, shares.get(t), nseg, endCost));
+    // the right end's spans mirror the left's: difference r ↔ nd − 1 − r
+    const right = left.map(({ b, first, weights }) => ({ a: 1 - b, b: 1, each: endCost,
+        first: none.length - first - weights.length, weights: weights.slice().reverse() }));
+    const groups = [...left, ...right,
+        ...windows.map(([a, b, cost]) => spanGroup(a, b, shares.get(a), shares.get(Math.min(b, 1)), nseg, cost))];
+    const rises = beta => {
+        const d = differences(Float64Array.from(beta, v => v / s), 1);
+        return groups.map(({ first, weights }) => {
+            let q = 0;
+            for (let r = 0; r < weights.length; r++)
+                q += weights[r] * d[first + r] * d[first + r];
+            return Math.sqrt(q);
+        });
+    };
+    return { groups, ends, rises, cap: SPAN_WEIGHT_RATIO * pull * G / nb };
+}
+
+/**
+ * Tapered differences with unsquared spans (PLAN §1.4e): fitIterated with taperedLambdas' weights, plus, with
+ * taper.level = L > 0, a cost on the rise of every span that starts at an end of the x range,
+ *
+ *     S/G gains  μ·(1/reach)·∫₀^reach √(t·∫₀ᵗ g'²) dt  from each end,    μ = (ε + ω)·L·reach/3,
+ *
+ * with g in median half-widths and x from the end as a share of the range. These are the nested spans of
+ * taperedLambdas' flat term with the square taken off each (a group lasso with nested groups; Yuan & Lin 2006,
+ * Zhao, Rocha & Yu 2009, with each group's norm times √t as theirs times the root of its size). The sum stays
+ * convex, and its minimum can have spans whose rise is exactly zero; a span that is level makes every shorter one
+ * level, so what it gives is a level stretch from the end inward, of up to the reach, and beyond that stretch the
+ * slopes within the reach are shrunk. Squared, the same spans shrink every end slope by a share and level none;
+ * unsquared, a small rise is taken out whole and a large one is left with a bias. The knob reads as a rise
+ * (SPAN_RISE_FACTOR): a straight rise of L half-widths over the reach is about halved, one of a tenth of L is
+ * leveled over four fifths of the reach (the rest bends back into the slope), one of a quarter of L over half of
+ * it, and one of several L loses less than L. That is a scale to read L by, measured on a line in a region of
+ * constant width: a region wider than its median at an end lets more be leveled. μ is in units of the pull toward
+ * the center and the data, not of the ambition, so L means the same at every feature scale.
+ *
+ * With taper.inner = M > 0 the same cost is on spans inside the range (PLAN §1.4f): every window of length s, a
+ * share of the x range (taper.span), wherever it lies,
+ *
+ *     S/G gains  ν·mean_u √(s·∫ᵤ^(u+s) g'²)  over the windows [u, u + s] in [0, 1],    ν = 2·(ε + ω)·M·(1 − span),
+ *
+ * and with taper.spanTo above the span, the mean over the lengths s from span to spanTo as well (ν the same, so a
+ * longer window pays for its larger rise). The groups overlap and are not nested: what the minimum can have is a
+ * level stretch anywhere, made of whole windows, so of at least a span's length, which is what keeps short steps
+ * inside a rise out. Squared, the windows would add up to one constant weight on the first differences away from
+ * the ends, the share toward flat. A point within a span of an end lies in fewer windows, so the term fades
+ * toward the ends, where the nested spans act.
+ *
+ * The knob M is a distance in median half-widths: how far the term moves the two ends of a trend toward each
+ * other. Where the slope keeps its sign the windows' costs telescope: for a slope that varies little within a
+ * window the cost is ν·mean_u of g(u + s) − g(u), which is ν·s/(1 − s) times the mean of g over the last span
+ * less its mean over the first. So a steady trend is charged at its two ends and not along its way: it keeps its
+ * slope in the middle, and within a span of each end it is moved toward the other end until the pull to the
+ * center balances, 2·(ε + ω)·d·s against ν·s/(1 − s), at d = M (measured on a line with no region to stop it:
+ * 1.1 to 1.2·M at the very ends). At M = 1 a trend's ends are at the region's edge where its half-width is the
+ * median. A trend that rises less than 12·span²·(1 − span)·M over a span, 0.38·M at a span of 0.2, is leveled
+ * whole. What the term acts on inside is a slope that changes sign (each turn costs its height) and a slope that
+ * is uneven within a window, since a window's root-mean-square slope is least when the rise is spread evenly: it
+ * levels wiggles and slow drifts, it widens a rise that is narrower than a span where the region leaves room (a
+ * rise of 5 half-widths, 10% to 90% over 0.100 of x: 0.115, 0.128 and 0.167 at M = 0.05, 0.1 and 0.25, the last
+ * at the region's edge; one the region holds to 0.053 keeps that), and it does not make a terrace in a steady
+ * rise.
+ *
+ * Solved by majorize-minimize, as fitPower: √Q ≤ Q/(2·√Q₀) + √Q₀/2, so each step is one fitIterated in which the
+ * first difference r has the weight λ₁·w1_r + Σ_spans μ'·v_r/(2·√(Q₀ + δ²)), δ = SPAN_DELTA. S with each rise
+ * smoothed to √(Q + δ²) never increases, and since it is convex the steps approach its minimum; that is the
+ * minimum of the smoothed S, so a level span rises by about δ and not by zero, and the result says by how much.
+ * Weights are capped (SPAN_WEIGHT_RATIO); a capped weight is below the majorizer's, so S can then rise, and a
+ * reweighting that raises it stops the loop as not settled. Without a level it is fitIterated's fit, exact.
+ * Each reweighting is one fitIterated plus, for the rises and the weights, O(Σ spans' lengths in segments): about
+ * SPAN_STEPS·nseg²·(reach² + span·(1 − span)·sizes), sizes being the window lengths in use (one, or SPAN_STEPS a
+ * segment from span to spanTo, at most SPAN_SIZES_MAX).
+ *
+ * @param {Phase2Spec & {taper?: object}} spec  taper as taperedLambdas' with level; its λ₁, λ₂, w1 and w2 are
+ *     ignored. A data term is allowed
+ * @param {{ambition: number, maxReweights?: number, delta?: number}} opts  ambition a ≥ 0; delta: the smoothing
+ *     (SPAN_DELTA), for checking that it does not matter
+ * @returns {Phase2Fit & {ed: number, iterations: number, converged: boolean, side: Int8Array, reweights: number,
+ *     settled: boolean, spans: number, spanPenalty: number,
+ *     levelEnds: {left: number, right: number, rise: number}|null, levelStretches: number[][]|null}}
+ *     spans: how many unsquared spans there are, from the ends and inside;
+ *     objective: S with the spans' cost unsmoothed (spanPenalty); ed: of the last reweighted system (approximate
+ *     with a level); settled: the smoothed S stopped falling (SPAN_TOL) before maxReweights; levelEnds (null
+ *     without a level at the ends): the longest span from each end that rises less than SPAN_LEVEL, as a share
+ *     of the x range (0: none), and the larger of the two's rises (median h); levelStretches (null without
+ *     either term): the union of every span, from an end or inside, that rises less than SPAN_LEVEL, as
+ *     [from, to] shares of the x range in order
+ */
+export function fitTapered(spec, opts) {
+    const start = performance.now();
+    const base = taperedBase(spec, opts.ambition);
+    let fit = fitIterated(base);
+    const term = spanTerm(spec);
+    if (!term)
+        return { ...fit, reweights: 0, settled: true, spans: 0, spanPenalty: 0, levelEnds: null,
+            levelStretches: null };
+    const maxReweights = opts.maxReweights ?? MAX_SPAN_REWEIGHTS;
+    const delta = opts.delta ?? SPAN_DELTA;
+    const { groups, ends, cap } = term;
+    const nd = base.nseg + (base.deg ?? 3) - 1;
+    const cost = (beta, size) => term.rises(beta).reduce((a, v, k) => a + groups[k].each * size(v), 0);
+    const smoothed = beta => phase2Objective(base, beta) + cost(beta, v => Math.hypot(v, delta));
+    const own = new Float64Array(nd);
+    if (base.lambda1 > 0)
+        own.set(base.w1.map(v => base.lambda1 * v));
+    let iterations = fit.iterations;
+    let reweights = 0;
+    let settled = false;
+    let previous = smoothed(fit.beta);
+    while (reweights < maxReweights) {
+        reweights++;
+        const rise = term.rises(fit.beta);
+        const added = new Float64Array(nd);
+        groups.forEach(({ first, weights, each }, k) => {
+            const scale = each / (2 * Math.hypot(rise[k], delta));
+            for (let r = 0; r < weights.length; r++)
+                added[first + r] += scale * weights[r];
+        });
+        const w1 = own.map((v, r) => v + Math.min(added[r], cap));
+        fit = fitIterated({ ...base, lambda1: 1, w1 }, { side: fit.side });
+        iterations += fit.iterations;
+        const current = smoothed(fit.beta);
+        const fell = previous - current;
+        previous = current;
+        if (fell <= SPAN_TOL * Math.abs(current)) {
+            settled = fell >= -SPAN_TOL * Math.abs(current); // a rise: a capped weight, not the minimum
+            break;
+        }
+    }
+    const rise = term.rises(fit.beta);
+    // from an end the spans are nested, so the level ones are the shortest: the longest of them
+    const level = from => {
+        let last = -1;
+        for (let k = 0; k < ends && rise[from + k] < SPAN_LEVEL; k++)
+            last = k;
+        return last < 0 ? { share: 0, rise: 0 } : { share: groups[last].b, rise: rise[from + last] };
+    };
+    const left = level(0);
+    const right = level(ends);
+    const stretches = [];
+    groups.map(({ a, b }, k) => [a, b, rise[k]]).filter(([, , v]) => v < SPAN_LEVEL).sort((u, v) => u[0] - v[0])
+        .forEach(([a, b]) => {
+            const open = stretches[stretches.length - 1];
+            if (open && a <= open[1])
+                open[1] = Math.max(open[1], b);
+            else
+                stretches.push([a, b]);
+        });
+    const spanPenalty = cost(fit.beta, v => v);
+    return {
+        ...fit, objective: phase2Objective(base, fit.beta) + spanPenalty, iterations, reweights, settled,
+        spans: groups.length, spanPenalty,
+        levelEnds: ends ? { left: left.share, right: right.share, rise: Math.max(left.rise, right.rise) } : null,
+        levelStretches: stretches,
+        ms: performance.now() - start,
+    };
+}
+
+/** The spec of tapered differences' squared terms at an ambition: taperedLambdas' weights on spec. */
+function taperedBase(spec, ambition) {
+    return { ...spec, ...taperedLambdas({ ambition, G: spec.c.length, nseg: spec.nseg, deg: spec.deg,
+        taper: spec.taper }) };
+}
+
+/**
+ * Tapered differences' objective S at coefficients β (units of y), with the unsquared spans as they are (not
+ * smoothed): what fitTapered reports, for checking it.
+ *
+ * @param {Phase2Spec & {taper?: object}} spec  as fitTapered's
+ * @param {ArrayLike<number>} beta
+ * @param {{ambition: number}} opts
+ * @returns {number}  unitless
+ */
+export function taperedObjective(spec, beta, opts) {
+    const term = spanTerm(spec);
+    return phase2Objective(taperedBase(spec, opts.ambition), beta)
+        + (term ? term.rises(beta).reduce((a, v, k) => a + term.groups[k].each * v, 0) : 0);
+}
+
+/**
  * The fit's slope at points as Rows, from the derivative formula in pointRows; beyond [xl, xr] the slope of the
  * tangent line, the end's. Each row spans p + 1 coefficients.
  *
@@ -931,7 +1394,8 @@ export function slopeRows(at, { xl, xr, nseg, deg = 3 }) {
  * @param {{grid: Float64Array, center: Float64Array, half: Float64Array, rows?: Rows, params: {xl: number,
  *     xr: number, nseg: number}, target?: Float64Array}} region  target: what ε pulls toward (Phase2Spec)
  * @param {{ambition: number, flat?: number, kappa?: number, epsilon?: number, nseg?: number,
- *     anchors?: import('./anchors.js').Anchors|null}} opts
+ *     anchors?: import('./anchors.js').Anchors|null, data?: Phase2Spec['data']}} opts  data: the observations and
+ *     the weight of their least-squares term (Phase2Spec)
  * @returns {Phase2Spec & {ambition: number, flat: number}}
  */
 export function regionSpec(region, opts) {
@@ -944,6 +1408,7 @@ export function regionSpec(region, opts) {
         xl: region.params.xl, xr: region.params.xr, nseg, deg: 3, anchors: opts.anchors ?? undefined,
         kappa: opts.kappa ?? DEFAULT_KAPPA,
         epsilon: opts.epsilon ?? DEFAULT_EPSILON,
+        data: opts.data ?? undefined,
         ambition: opts.ambition, flat,
         ...ambitionLambdas({ ambition: opts.ambition, flat, G: region.center.length, nseg }),
     };
@@ -971,8 +1436,11 @@ export function maxAmbition(spec) {
  * proven monotone in a, so this is the first crossing found, not necessarily the only one. When no ambition up to
  * the cap leaves, a* is the cap: the region holds the limiting polynomial (a line, for D₂).
  *
- * @param {Phase2Spec & {flat?: number, q?: number, shape?: object}} spec  its λ₁, λ₂ and ambition are ignored
- * @param {{sparse?: boolean, shaped?: boolean, power?: boolean}} [opts]  sparse: the adaptive-ridge ambition
+ * @param {Phase2Spec & {flat?: number, q?: number, shape?: object, taper?: object}} spec  its λ₁, λ₂ and ambition
+ *     are ignored
+ * @param {{sparse?: boolean, shaped?: boolean, power?: boolean, tapered?: boolean}} [opts]  tapered: tapered
+ *     differences (fitTapered, taperedMaxAmbition; spec.taper holds the taper, and spec.flat
+ *     is not read); sparse: the adaptive-ridge ambition
  *     (fitSparse, sparseLambdas, sparseMaxAmbition) instead of the quadratic one; shaped: shaped bends (fitShaped,
  *     shapedLambdas, shapedMaxAmbition; spec.shape holds the costs, spec.flat the share on steps); power:
  *     Σ|D_dβ'|^q (fitPower, powerLambdas, powerMaxAmbition; spec.q holds q, spec.flat the share on first
@@ -989,9 +1457,12 @@ export function leavingAmbition(spec, opts = {}) {
     const sparse = opts.sparse ?? false;
     const shaped = opts.shaped ?? false;
     const power = opts.power ?? false;
+    const tapered = opts.tapered ?? false;
     const screenCache = new Map();
     const at = logA => {
         const ambition = 10 ** logA;
+        if (tapered)
+            return fitTapered(spec, { ambition });
         if (power)
             return fitPower({ ...spec, ...powerLambdas({ ambition, q: spec.q, flat, G, nseg: spec.nseg }) });
         if (shaped)
@@ -1002,7 +1473,9 @@ export function leavingAmbition(spec, opts = {}) {
     };
     const leaves = fit => fit.maxRatio > 1 + LEAVE_TOL;
     let top = Math.log10(maxAmbition(spec));
-    if (power)
+    if (tapered)
+        top = Math.log10(taperedMaxAmbition(spec));
+    else if (power)
         top = Math.log10(powerMaxAmbition(spec));
     else if (shaped)
         top = Math.log10(shapedMaxAmbition(spec));
@@ -1145,6 +1618,8 @@ function adaptiveRidge(spec, opts, orders, model) {
     const start = performance.now();
     const maxReweights = opts.maxReweights ?? MAX_REWEIGHTS;
     const prunePasses = opts.prunePasses ?? MAX_PRUNE_PASSES;
+    if (spec.data?.weight > 0)
+        throw new RangeError('phase 2: a data term goes with squared differences only');
     const { s, nb } = prepare(spec);
     const G = spec.c.length;
     const caps = orders.map(([, lambda]) => MAX_PENALTY_RATIO * spec.epsilon * G / (nb * lambda));
@@ -2113,6 +2588,8 @@ export function fitPower(spec, opts = {}) {
     if (!(q > 0 && q <= 2))
         throw new RangeError('fitPower: 0 < q ≤ 2 required');
     const maxReweights = opts.maxReweights ?? MAX_POWER_REWEIGHTS;
+    if (spec.data?.weight > 0)
+        throw new RangeError('phase 2: a data term goes with squared differences only');
     const { s, nb } = prepare(spec);
     const G = spec.c.length;
     const orders = [[1, spec.lambda1 ?? 0], [2, spec.lambda2 ?? 0]].filter(([, lambda]) => lambda > 0);

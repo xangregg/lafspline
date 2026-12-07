@@ -46,7 +46,9 @@ test('the screen\'s defaults are the app\'s', () => {
     assert.equal(KNOB_DEFAULTS.undersmooth, 1 / 4);
     assert.equal(KNOB_DEFAULTS.alpha, REGION_DEFAULTS.alpha);
     assert.equal(KNOB_DEFAULTS.featureScale, FEATURE_SCALE_START);
-    assert.deepEqual([...KNOB_VALUES.penalty].sort(), [...PENALTIES].sort());
+    // tapered differences are in the app alone so far: the tools neither fit nor score them (their knobs are not
+    // the screen's), so a design or a search does not count them
+    assert.deepEqual([...KNOB_VALUES.penalty].sort(), PENALTIES.filter(name => name !== 'tapered').sort());
     assert.deepEqual([...KNOB_VALUES.undersmooth].sort(), [...UNDERSMOOTH_VALUES].sort());
 });
 

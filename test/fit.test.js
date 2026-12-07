@@ -4,12 +4,13 @@ import loadHighs from 'highs';
 import {
     fitIterated, buildQP, qpResult, phase2Objective, checkRegion, ambitionLambdas, regionSpec, leavingAmbition,
     maxAmbition, LEAVE_TOL, fitSparse, sparseLambdas, sparseMaxAmbition, fitShaped, shapedLambdas, fitPower,
-    powerLambdas, coefficientTurns, supportMoves,
+    powerLambdas, coefficientTurns, supportMoves, taperedLambdas, taperedMaxAmbition, scaleAmbition, fitTapered,
+    taperedObjective,
 } from '../src/core/fit.js';
 import { bandRegion } from '../src/core/band.js';
 import { bootstrapBand } from '../src/core/bootstrap.js';
 import { solveModel } from '../src/core/lp-solve.js';
-import { selectLambda, evaluate, standardErrors, bsplineBasis } from '../src/core/pspline.js';
+import { selectLambda, evaluate, standardErrors, bsplineBasis, fitPSpline } from '../src/core/pspline.js';
 import { simulate } from '../src/core/signals.js';
 import { createRng, normals } from '../src/core/rng.js';
 import { benchCases } from '../tools/bench-qp-cases.js';
@@ -807,4 +808,581 @@ test('the share toward flat by the region\'s width: the weights, and the cost th
     assert.ok(surcharge > 1e-3 && Math.abs(more.l0 - off.l0 - surcharge) < 1e-9, `${more.l0 - off.l0} ${surcharge}`);
     assert.throws(() => fitShaped({ ...base, shape: { flatWidth: NaN } }), RangeError);
     assert.throws(() => fitShaped({ ...base, shape: { flatWidth: Infinity } }), RangeError);
+});
+
+/** makeSpec with its observations as a data term of weight ω. */
+function makeDataSpec(signal, sigma, weight, rest = {}) {
+    const n = rest.n ?? 200;
+    const { x, y } = simulate(signal, n, sigma, SEED);
+    return { ...makeSpec(signal, sigma, rest), data: { x, y, weight } };
+}
+
+test('a data term far inside a wide region is the ordinary P-spline of the observations', () => {
+    // With h constant and far wider than the data's spread no point is outside, and with ε negligible S·s² is
+    // (G/n)·ω·‖y − Xβ‖² + λ₂‖D₂β‖²: the P-spline at λ = λ₂·n/(G·ω).
+    const TOL = 1e-8; // max |Δg|, y units (the signal's range is about 2)
+    const WIDE = 1e3; // half-width, y units
+    const NSEG = 20;
+    const { x, y } = simulate('sine', 200, 0.2, SEED);
+    const base = makeSpec('sine', 0.2, { nseg: NSEG });
+    for (const [weight, lambda2] of [[1, 3], [0.25, 40]]) {
+        const spec = { ...base, c: base.c.map(() => 0), h: base.h.map(() => WIDE), epsilon: 1e-12, lambda2,
+            data: { x, y, weight } };
+        const it = fitIterated(spec);
+        const lambda = lambda2 * x.length / (spec.grid.length * weight);
+        const ps = evaluate(fitPSpline(x, y, { lambda, nseg: NSEG, diff: 2 }), spec.grid);
+        assert.equal(it.converged, true);
+        assert.equal(it.outside, 0);
+        assert.ok(maxDiffOverH(it.g, ps, base.h.map(() => 1)) < TOL, `ω = ${weight}`);
+    }
+});
+
+test('a data term: the fit is still the minimum, with points outside the region, and the QP agrees', async () => {
+    const TOL = 1e-10; // relative
+    const DELTA = 1e-4; // step, relative to the coefficient scale
+    const G_TOL = 1e-4; // max |Δg|/h against HiGHS, its own tolerance
+    const highs = await loadHighs();
+    const base = makeDataSpec('heavisine', 1, 0.3, { nseg: 40 });
+    const G = base.grid.length;
+    const tapered = { ...base, ...taperedLambdas({ ambition: 1e-5, G, nseg: 40, taper: { reach: 0.2, straight: 5,
+        flat: 2 } }) };
+    for (const [name, spec] of [['uniform', { ...base, lambda2: 300 }], ['tapered', tapered]]) {
+        const it = fitIterated(spec);
+        assert.equal(it.converged, true, name);
+        assert.ok(it.outside > 0, `${name}: the case needs points outside to test the sides`);
+        const s0 = phase2Objective(spec, it.beta);
+        assert.ok(Math.abs(s0 - it.objective) <= TOL * s0, name);
+        const rng = createRng(5);
+        const scale = Math.max(...it.beta.map(Math.abs));
+        for (let trial = 0; trial < 50; trial++) {
+            const v = normals(it.beta.length, rng);
+            for (const sign of [1, -1]) {
+                const moved = it.beta.map((b, k) => b + sign * DELTA * scale * v[k]);
+                assert.ok(phase2Objective(spec, moved) >= s0 * (1 - TOL), `${name}, trial ${trial}`);
+            }
+        }
+        const qp = qpResult(spec, solveModel(highs, buildQP(spec).model));
+        assert.equal(qp.status, 'optimal', name);
+        assert.ok(maxDiffOverH(it.g, qp.g, spec.h) < G_TOL, `${name}: ${maxDiffOverH(it.g, qp.g, spec.h)}`);
+        assert.ok(it.objective <= qp.objective * (1 + 1e-9), name);
+    }
+});
+
+test('a data term moves the fit from the center toward the observations, and changes nothing at weight 0', () => {
+    const spec = makeSpec('heavisine', 1, { lambda2: 10 });
+    const { x, y } = simulate('heavisine', 200, 1, SEED);
+    const plain = fitIterated(spec);
+    const zero = fitIterated({ ...spec, data: { x, y, weight: 0 } });
+    assert.deepEqual(zero.beta, plain.beta);
+    const basis = bsplineBasis(x, spec.xl, spec.xr, spec.nseg, 3);
+    const rss = beta => {
+        let sum = 0;
+        for (let i = 0; i < x.length; i++) {
+            let g = 0;
+            for (let r = 0; r <= 3; r++)
+                g += basis.values[i * 4 + r] * beta[basis.first[i] + r];
+            sum += (y[i] - g) ** 2;
+        }
+        return sum;
+    };
+    const light = fitIterated({ ...spec, data: { x, y, weight: 0.01 } });
+    const heavy = fitIterated({ ...spec, data: { x, y, weight: 1 } });
+    assert.ok(rss(light.beta) < rss(plain.beta));
+    assert.ok(rss(heavy.beta) < rss(light.beta));
+});
+
+test('a data term is in the units of the fit: invariant to the units of x and y', () => {
+    const TOL = 1e-9; // max |Δg|/h, rounding only
+    const X_SCALE = 1000;
+    const X_SHIFT = 1950;
+    const Y_SCALE = 1e-3;
+    const spec = makeDataSpec('heavisine', 1, 0.05, { lambda2: 0 });
+    const lambdas = taperedLambdas({ ambition: 1e-4, G: spec.grid.length, nseg: spec.nseg });
+    const base = fitIterated({ ...spec, ...lambdas });
+    const moved = fitIterated({
+        ...spec, ...lambdas,
+        grid: spec.grid.map(v => X_SHIFT + X_SCALE * v),
+        xl: X_SHIFT + X_SCALE * spec.xl,
+        xr: X_SHIFT + X_SCALE * spec.xr,
+        c: spec.c.map(v => Y_SCALE * v), h: spec.h.map(v => Y_SCALE * v),
+        data: { x: spec.data.x.map(v => X_SHIFT + X_SCALE * v), y: spec.data.y.map(v => Y_SCALE * v), weight: 0.05 },
+    });
+    assert.ok(maxDiffOverH(base.g, moved.g.map(v => v / Y_SCALE), spec.h) < TOL);
+});
+
+test('a data term is refused where supports are compared by the region alone, and when it is not valid', () => {
+    const spec = makeDataSpec('sine', 0.2, 0.1);
+    const G = spec.grid.length;
+    assert.throws(() => fitSparse({ ...spec, ...sparseLambdas({ ambition: 1e-3, G }) }), RangeError);
+    assert.throws(() => fitShaped({ ...spec, ...shapedLambdas({ ambition: 1e-3, G }) }), RangeError);
+    assert.throws(() => fitPower({ ...spec, q: 1, ...powerLambdas({ ambition: 1e-3, q: 1, G, nseg: spec.nseg }) }),
+        RangeError);
+    assert.throws(() => fitIterated({ ...spec, data: { ...spec.data, weight: -1 } }), RangeError);
+    assert.throws(() => fitIterated({ ...spec, data: { x: spec.data.x, y: spec.data.y.slice(1), weight: 1 } }),
+        RangeError);
+});
+
+test('tapered differences: the weights by hand, and the ramp as what spans from an end add up to', () => {
+    // 20 segments, reach 0.25 (5 segments), in segments u from the left end: ρ = (1 − u/5)₊. A weight is ρ
+    // averaged over the difference's B-spline within the range: of degree 2 for a first difference (the first
+    // one's is (1 − u)²/2 on [0, 1], a sixth of it), a hat for a second difference (the first one's half).
+    const TOL = 1e-3; // the midpoint rule's
+    const { lambda1, lambda2, w1, w2 } = taperedLambdas({ ambition: 2, G: 100, nseg: 20,
+        taper: { reach: 0.25, straight: 6, flat: 3 } });
+    assert.equal(lambda2, 2 * 100 * 20 ** 3);
+    assert.ok(Math.abs(lambda1 - 2 * 3 * 100 * 20 / 0.25 ** 2) < 1e-9);
+    assert.equal(w1.length, 22);
+    assert.equal(w2.length, 21);
+    const close = (a, b, what) => a.forEach((v, r) => assert.ok(Math.abs(v - b[r]) < TOL, `${what}[${r}]: ${v}`));
+    // 1/6 − 1/120 and 5/6 − 13/120 at the end; 0.7, 0.5, 0.3 at the middles 1.5, 2.5, 3.5; then the ramp's foot,
+    // which the averages round: 0.1 + 1/120 and 1/120
+    close(Array.from(w1.slice(0, 8)), [19 / 120, 0.725, 0.7, 0.5, 0.3, 13 / 120, 1 / 120, 0], 'w1');
+    // ρ̄ = 1/2 − 1/30 at the end, 0.8 … 0.2 at the middles 1 … 4, 1/30 at the foot; w2 = 1 + 5·ρ̄
+    close(Array.from(w2.slice(0, 7)), [1 + 5 * 14 / 30, 5, 4, 3, 2, 1 + 5 / 30, 1], 'w2');
+    close(Array.from(w1), Array.from(w1).reverse(), 'w1 mirrored');
+    close(Array.from(w2), Array.from(w2).reverse(), 'w2 mirrored');
+    // Spans [0, e] from the left end, e at 1000 places up to the reach, each charging the first differences
+    // that act within it: where a difference lies whole inside the ramp, its share of the spans is its weight.
+    const SPANS = 1000;
+    for (let r = 2; r <= 4; r++) {
+        const at = (r - 0.5) / 20;
+        let held = 0;
+        for (let k = 1; k <= SPANS; k++) {
+            if (at < 0.25 * k / SPANS)
+                held++;
+        }
+        assert.ok(Math.abs(held / SPANS - w1[r]) <= 1 / SPANS + TOL, `span share of difference ${r}`);
+    }
+});
+
+test('tapered differences with no taper and no data term are the squared second differences', () => {
+    const TOL = 1e-9; // max |Δg|/h, rounding only (weights of 1 against none)
+    const spec = makeSpec('heavisine', 1);
+    const G = spec.grid.length;
+    for (const taper of [{ reach: 0 }, { reach: 0.2, straight: 1, flat: 0 }]) {
+        const tapered = fitIterated({ ...spec, ...taperedLambdas({ ambition: 1e-4, G, nseg: spec.nseg, taper }) });
+        const plain = fitIterated({ ...spec, ...ambitionLambdas({ ambition: 1e-4, G, nseg: spec.nseg }) });
+        assert.ok(maxDiffOverH(tapered.g, plain.g, spec.h) < TOL);
+    }
+    assert.ok(Math.abs(taperedMaxAmbition({ ...spec, taper: { reach: 0 } }) / maxAmbition(spec) - 1) < 1e-12);
+    assert.throws(() => taperedLambdas({ ambition: 1, G, nseg: 20, taper: { reach: 0.6 } }), RangeError);
+    assert.throws(() => taperedLambdas({ ambition: 1, G, nseg: 20, taper: { straight: 0 } }), RangeError);
+    assert.throws(() => taperedLambdas({ ambition: 1, G, nseg: 20, taper: { flat: -1 } }), RangeError);
+});
+
+test('tapered differences: the fit hardly depends on the number of segments (regression: the outermost weights)', () => {
+    // Regression: with ρ taken at each difference's middle, the outermost differences, which act mostly beyond
+    // the ends of x, were charged in full, more so with fewer segments: the line's fit moved by 0.22 h from 20 to
+    // 80 segments at its a*, and the sine's by 0.16 h. Measured now: 0.025 h and 0.067 h (0.124 h three decades
+    // below a*).
+    const LINE_TOL = 0.05; // max |Δg|/h
+    const SINE_TOL = 0.15;
+    for (const [signal, sigma, tol] of [['line', 0.2, LINE_TOL], ['sine', 0.2, SINE_TOL]]) {
+        const { x, y } = simulate(signal, 200, sigma, SEED);
+        const region = bandRegion(x, y, { B: 200, nseg: 20 });
+        const G = region.center.length;
+        const data = { x, y, weight: 0.05 };
+        const taper = { reach: 0.15, straight: 10, flat: 1, level: 0, inner: 0 }; // the squared terms alone
+        const star = leavingAmbition({ ...regionSpec(region, { ambition: 0, data }), taper }, { tapered: true });
+        assert.equal(star.capped, false, signal);
+        const at = (ambition, nseg) => fitIterated({ ...regionSpec(region, { ambition: 0, data, nseg }),
+            ...taperedLambdas({ ambition, G, nseg, taper }) });
+        for (const k of [-3, 0]) {
+            const a = star.ambition * 10 ** k;
+            const moved = maxDiffOverH(at(a, 20).g, at(a, 80).g, region.half);
+            assert.ok(moved < tol, `${signal}, k = ${k}: ${moved}`);
+        }
+    }
+});
+
+test('tapered differences: a* with a data term; the fit stays inside up to it and leaves just above it', () => {
+    for (const [signal, sigma] of [['sine', 0.2], ['ramp', 0.2]]) {
+        const { x, y } = simulate(signal, 200, sigma, SEED);
+        const region = bandRegion(x, y, { B: 200 });
+        const G = region.center.length;
+        const spec = { ...regionSpec(region, { ambition: 0, data: { x, y, weight: 0.05 } }),
+            taper: { reach: 0.15, straight: 10, flat: 3, level: 0, inner: 0 } };
+        const star = leavingAmbition(spec, { tapered: true });
+        assert.equal(star.capped, false, signal);
+        assert.ok(star.ambition < taperedMaxAmbition(spec));
+        const at = ambition => fitIterated({ ...spec, ...taperedLambdas({ ambition, G, nseg: spec.nseg,
+            taper: spec.taper }) });
+        assert.ok(at(star.ambition).maxRatio <= 1 + LEAVE_TOL, signal);
+        assert.ok(at(star.ambition * 10 ** 0.05).maxRatio > 1 + LEAVE_TOL, signal);
+    }
+});
+
+test('tapered differences: a cost on slopes at the ends shrinks the end slopes of a line and leaves its middle', () => {
+    // Measured (line, n = 200, a = 1e-7, reach 0.2, E = 1): slope over the outer 10% of x 1.06, 0.98, 0.62, 0.28
+    // at F = 0, 1, 10, 100, and 1.06 to 1.05 over the middle fifth. No end is exactly level.
+    const MIDDLE_TOL = 0.02; // the middle's slope, relative
+    const { x, y } = simulate('line', 200, 0.2, SEED);
+    const region = bandRegion(x, y, { B: 200, nseg: 20 });
+    const G = region.center.length;
+    const { grid } = region;
+    const span = grid[G - 1] - grid[0];
+    const slope = (g, from, to) => {
+        const j0 = grid.findIndex(v => v >= grid[0] + from * span);
+        let j1 = G - 1;
+        while (grid[j1] > grid[0] + to * span)
+            j1--;
+        return (g[j1] - g[j0]) / (grid[j1] - grid[j0]);
+    };
+    const fits = [0, 1, 10, 100].map(flat => fitIterated({ ...regionSpec(region, { ambition: 0 }),
+        ...taperedLambdas({ ambition: 1e-7, G, nseg: 20, taper: { reach: 0.2, straight: 1, flat } }) }));
+    const middle = slope(fits[0].g, 0.4, 0.6);
+    for (let i = 1; i < fits.length; i++) {
+        assert.ok(slope(fits[i].g, 0, 0.1) < slope(fits[i - 1].g, 0, 0.1), `left, ${i}`);
+        assert.ok(slope(fits[i].g, 0.9, 1) < slope(fits[i - 1].g, 0.9, 1), `right, ${i}`);
+        assert.ok(Math.abs(slope(fits[i].g, 0.4, 0.6) / middle - 1) < MIDDLE_TOL, `middle, ${i}`);
+    }
+    assert.ok(slope(fits[3].g, 0, 0.1) < 0.4 * middle);
+    assert.ok(slope(fits[3].g, 0, 0.1) > 0.1 * middle); // shrunk, not level
+});
+
+/** A region of constant half-width 1 on [0, 1] around a center given as a function, for the unsquared spans. */
+function spanSpec(center, taper, { nseg = 40, G = 201 } = {}) {
+    const grid = Float64Array.from({ length: G }, (_, j) => j / (G - 1));
+    return { grid, c: grid.map(center), h: new Float64Array(G).fill(1), xl: 0, xr: 1, nseg, deg: 3, kappa: 3000,
+        epsilon: 0.01, lambda1: 0, lambda2: 0, taper };
+}
+
+test('unsquared spans: the cost by hand on a line and on a curve, whatever the number of segments', () => {
+    // On a line of slope b every span of length t rises b·t, so with spans t_k = reach·k/count from both ends the
+    // term is 2·μ·G·(1/count)·Σ_k b·t_k = μ·G·b·reach·(count + 1)/count, μ = ε·L·reach/3. On a curve the lumped
+    // rise is compared with √(t·∫₀ᵗ g'²) of the spline itself. A reach of 0.33 ends its spans inside the cells of
+    // the weights' quadrature (regression of a check that left those parts out and passed at 0.2).
+    const LINE_TOL = 1e-9; // relative
+    const CURVE_TOL = 0.02; // relative; measured 0.005 at 20 segments, 0.0013 at 40, 0.0003 at 80
+    const LEVEL = 1.5;
+    const SLOPE = 2.5;
+    for (const [reach, nseg] of [[0.2, 20], [0.2, 40], [0.2, 80], [0.33, 20], [0.33, 40]]) {
+        const taper = { reach, straight: 1, flat: 0, level: LEVEL, inner: 0 };
+        const spec = spanSpec(() => 0, taper, { nseg });
+        const G = spec.grid.length;
+        const nb = nseg + 3;
+        const count = Math.ceil(reach * nseg * 4);
+        const mu = spec.epsilon * LEVEL * reach / 3;
+        const cost = beta => taperedObjective(spec, beta, { ambition: 1e-6 })
+            - taperedObjective({ ...spec, taper: { ...taper, level: 0 } }, beta, { ambition: 1e-6 });
+        // B-spline coefficients of a line are the line at the Greville points, (k − 1)/nseg for a cubic
+        const line = Float64Array.from({ length: nb }, (_, k) => SLOPE * (k - 1) / nseg);
+        const expected = mu * G * SLOPE * reach * (count + 1) / count;
+        assert.ok(Math.abs(cost(line) / expected - 1) < LINE_TOL, `line, ${reach}, ${nseg}: ${cost(line)}`);
+        // a parabola: g = 3·x², g' = 6·x, √(t·∫₀ᵗ g'²) = √12·t² from the left end; from the right one g' = 6·(1 − u)
+        // at a distance u, so ∫₀ᵗ g'² = 12·(1 − (1 − t)³)
+        const fine = Float64Array.from({ length: 2001 }, (_, j) => j / 2000);
+        const curve = fitPSpline(fine, fine.map(v => 3 * v * v), { lambda: 1e-10, nseg, diff: 3 }).alpha;
+        let exact = 0;
+        for (let k = 1; k <= count; k++) {
+            const t = reach * k / count;
+            exact += Math.sqrt(12) * t * t + Math.sqrt(t * 12 * (1 - (1 - t) ** 3));
+        }
+        exact *= mu * G / count;
+        assert.ok(Math.abs(cost(curve) / exact - 1) < CURVE_TOL, `curve, ${reach}, ${nseg}: ${cost(curve)} ${exact}`);
+    }
+});
+
+test('unsquared spans: without a level the fit is fitIterated\'s; a level that is not a number ≥ 0 is refused', () => {
+    const spec = { ...makeDataSpec('ramp', 0.2, 0.05),
+        taper: { reach: 0.2, straight: 4, flat: 2, level: 0, inner: 0 } };
+    const G = spec.c.length;
+    const plain = fitIterated({ ...spec, ...taperedLambdas({ ambition: 1e-5, G, nseg: spec.nseg,
+        taper: spec.taper }) });
+    for (const taper of [spec.taper, { ...spec.taper, level: 2, reach: 0 }]) {
+        const fit = fitTapered({ ...spec, taper }, { ambition: 1e-5 });
+        if (taper.reach > 0)
+            assert.deepEqual(fit.beta, plain.beta);
+        assert.equal(fit.reweights, 0);
+        assert.equal(fit.settled, true);
+        assert.equal(fit.levelEnds, null);
+        assert.equal(fit.spanPenalty, 0);
+    }
+    assert.ok(Math.abs(taperedObjective(spec, plain.beta, { ambition: 1e-5 }) / plain.objective - 1) < 1e-12);
+    for (const level of [-1, NaN, Infinity])
+        assert.throws(() => fitTapered({ ...spec, taper: { level, inner: 0 } }, { ambition: 1e-5 }), RangeError);
+});
+
+test('unsquared spans: a small rise at an end is made level, a large one is kept, and one of L about halved', () => {
+    // A center that rises by Δ half-widths over the reach, as a line across the range, in a region of constant
+    // width. Measured at L = 1, reach 0.15, feature scale 0.25, E = 1 (Δ: level share of x, the fit's rise over
+    // the reach): 0.1: 0.12, 0.00; 0.25: 0.07, 0.03; 0.5: 0.02, 0.14; 1: 0, 0.49; 6: 0, 5.24. At E = 10 the same
+    // to 0.02 up to Δ = 1, and 5.5 at 6.
+    const REACH = 0.15;
+    const ambition = scaleAmbition(0.25, 0.01);
+    const at = (rise, taper) => {
+        const spec = spanSpec(v => rise * v / REACH, { reach: REACH, straight: 1, flat: 0, level: 1,
+            inner: 0, ...taper });
+        const fit = fitTapered(spec, { ambition });
+        const last = spec.grid.length - 1;
+        const over = share => fit.g[Math.round(share * last)] - fit.g[0];
+        return { fit, over, right: fit.g[last] - fit.g[last - Math.round(REACH * last)] };
+    };
+    for (const straight of [1, 10]) {
+        const small = at(0.1, { straight });
+        assert.equal(small.fit.settled, true);
+        const { left, right, rise } = small.fit.levelEnds;
+        assert.ok(left >= 0.1 && left <= REACH + 1e-12 && Math.abs(left - right) < 1e-12, `E = ${straight}: ${left}`);
+        assert.ok(rise < 1e-3);
+        assert.ok(Math.abs(small.over(0.1)) < 1e-3, `E = ${straight}: ${small.over(0.1)}`);
+        const half = at(1, { straight });
+        assert.ok(half.over(REACH) > 0.35 && half.over(REACH) < 0.65, `E = ${straight}: ${half.over(REACH)}`);
+        assert.ok(Math.abs(half.over(REACH) - half.right) < 1e-6); // the two ends are treated alike
+        const large = at(6, { straight });
+        assert.equal(large.fit.levelEnds.left, 0);
+        assert.ok(large.over(REACH) > 4.5 && large.over(REACH) < 6, `E = ${straight}: ${large.over(REACH)}`);
+    }
+    // squared, the same spans shrink the small rise by a share and do not take it out: 0.020 of the center's
+    // 0.067 is left at F = 100 (0.003 at F = 1000)
+    const squared = at(0.1, { level: 0, flat: 100 });
+    assert.ok(squared.over(0.1) > 0.01, `${squared.over(0.1)}`);
+    // a level stretch is no longer than the reach: the middle keeps its slope
+    const small = at(0.1, {});
+    const G = small.fit.g.length;
+    const middle = (small.fit.g[Math.round(0.6 * (G - 1))] - small.fit.g[Math.round(0.4 * (G - 1))]) / 0.2;
+    assert.ok(Math.abs(middle / (0.1 / REACH) - 1) < 0.05, `${middle}`);
+});
+
+test('unsquared spans: the fit is the minimum of its objective, the reweighting descends, and δ does not matter',
+    () => {
+        // No QP states this term, so the checks are the convex problem's own: no step from the fit lowers S (the
+        // spans unsmoothed) by more than the smoothing can account for, each·δ per span; S falls from one
+        // reweighting to the next; and a tenth of δ moves the fit by less than a thousandth of a half-width
+        // (measured: 0.0002 on the ramp, less on the others).
+        const DELTA_TOL = 1e-3; // max |Δg|/h
+        const STEP = 1e-3; // perturbation, relative to the coefficient scale
+        const cases = [
+            ['ramp, data term', { ...makeDataSpec('ramp', 0.2, 0.05), taper: { reach: 0.2, straight: 3, flat: 0.5,
+                level: 2, inner: 0 } }, 1e-6],
+            ['heavisine, points outside', { ...makeSpec('heavisine', 1), taper: { reach: 0.15, straight: 10, flat: 1,
+                level: 4, inner: 0 } }, 1e-4],
+            ['level ends', spanSpec(v => 0.5 * v + Math.sin(7 * v), { reach: 0.25, straight: 1, flat: 0, level: 3,
+                inner: 0 }), scaleAmbition(0.2, 0.01)],
+            ['spans inside, of several lengths, and from the ends', { ...makeDataSpec('ramp', 0.2, 0.05),
+                taper: { reach: 0.3, straight: 3, flat: 0, level: 1, inner: 0.3, span: 0.15, spanTo: 0.3 } }, 1e-6],
+            ['spans inside alone, points outside', { ...makeSpec('heavisine', 1), taper: { reach: 0.4, straight: 1,
+                flat: 0, level: 0, inner: 0.5, span: 0.2 } }, 1e-4],
+        ];
+        for (const [name, spec, ambition] of cases) {
+            const fit = fitTapered(spec, { ambition });
+            assert.equal(fit.settled, true, name);
+            assert.equal(fit.converged, true, name);
+            if (name.startsWith('heavisine'))
+                assert.ok(fit.outside > 0, name);
+            const S = taperedObjective(spec, fit.beta, { ambition });
+            assert.ok(Math.abs(S / fit.objective - 1) < 1e-12, name);
+            assert.ok(fit.spanPenalty > 0 && fit.spanPenalty < S, name);
+            // the most the smoothing hides: δ times the spans' costs, μ·G for each end and ν·G for the windows
+            const pull = spec.epsilon + (spec.data?.weight ?? 0);
+            const { level = 0, reach, inner = 0, span = 0.2 } = spec.taper;
+            const slack = 1e-4 * pull * spec.c.length * (2 * level * reach / 3 + 2 * inner * (1 - span));
+            const rng = createRng(11);
+            const scale = Math.max(...fit.beta.map(Math.abs));
+            for (let trial = 0; trial < 30; trial++) {
+                const step = normals(fit.beta.length, rng).map(v => v * STEP * scale * 10 ** -(trial % 3));
+                const moved = fit.beta.map((v, k) => v + step[k]);
+                assert.ok(taperedObjective(spec, moved, { ambition }) >= S - slack - 1e-9 * S, `${name}, ${trial}`);
+            }
+            let previous = Infinity;
+            for (const maxReweights of [1, 2, 3, 5, 8]) {
+                const part = fitTapered(spec, { ambition, maxReweights });
+                assert.ok(part.objective <= previous + slack, `${name}, ${maxReweights} reweightings`);
+                previous = part.objective;
+            }
+            assert.ok(previous >= S - slack, name);
+            const finer = fitTapered(spec, { ambition, delta: 1e-5 });
+            const moved = maxDiffOverH(fit.g, finer.g, spec.h);
+            assert.ok(moved < DELTA_TOL, `${name}: δ/10 moves the fit by ${moved}`);
+        }
+    });
+
+test('unsquared spans: the fit hardly depends on the number of segments, and scales with the units of y', () => {
+    // Measured: the ramp's fit moves by 0.045 h from 20 to 80 segments at L = 2 (0.026 h without a level).
+    const SEGMENT_TOL = 0.1; // max |Δg|/h
+    const UNIT_TOL = 1e-6; // max |Δg|/h
+    const { x, y } = simulate('ramp', 200, 0.2, SEED);
+    const region = bandRegion(x, y, { B: 200, nseg: 20 });
+    const taper = { reach: 0.2, straight: 10, flat: 0, level: 2, inner: 0 };
+    const ambition = scaleAmbition(0.25, 0.06);
+    const at = nseg => fitTapered({ ...regionSpec(region, { ambition: 0, nseg, data: { x, y, weight: 0.05 } }),
+        taper }, { ambition });
+    const coarse = at(20);
+    const moved = maxDiffOverH(coarse.g, at(80).g, region.half);
+    assert.ok(moved < SEGMENT_TOL, `${moved}`);
+    const UNITS = 1000;
+    const spec = { ...regionSpec(region, { ambition: 0, nseg: 20, data: { x, y, weight: 0.05 } }), taper };
+    const scaled = fitTapered({ ...spec, c: spec.c.map(v => v * UNITS), h: spec.h.map(v => v * UNITS),
+        target: spec.target ? spec.target.map(v => v * UNITS) : undefined,
+        data: { x, y: Float64Array.from(y, v => v * UNITS), weight: 0.05 } }, { ambition });
+    assert.ok(maxDiffOverH(scaled.g.map(v => v / UNITS), coarse.g, region.half) < UNIT_TOL);
+    assert.deepEqual(scaled.levelEnds.left, coarse.levelEnds.left);
+});
+
+test('unsquared spans: a* is found with them; the fit stays inside up to it and leaves just above it', () => {
+    const { x, y } = simulate('sine', 200, 0.2, SEED);
+    const region = bandRegion(x, y, { B: 200 });
+    const spec = { ...regionSpec(region, { ambition: 0 }),
+        taper: { reach: 0.4, straight: 3, flat: 0, level: 2, inner: 0 } };
+    const star = leavingAmbition(spec, { tapered: true });
+    assert.equal(star.capped, false);
+    assert.equal(star.fit.settled, true);
+    assert.ok(star.fit.levelEnds !== null);
+    assert.ok(fitTapered(spec, { ambition: star.ambition }).maxRatio <= 1 + LEAVE_TOL);
+    assert.ok(fitTapered(spec, { ambition: star.ambition * 10 ** 0.05 }).maxRatio > 1 + LEAVE_TOL);
+});
+
+test('spans inside: the cost by hand on a line, one length and several, whatever the number of segments', () => {
+    // On a line of slope b every window of length s rises b·s, so the term is ν·G·b·(the mean of the lengths),
+    // ν = 2·ε·M·(1 − span). A span of 0.23 cuts the cells of the weights' quadrature at both of a window's ends.
+    const TOL = 1e-9; // relative
+    const INNER = 0.7;
+    const SLOPE = 2.5;
+    const SPAN = 0.23;
+    for (const nseg of [20, 40]) {
+        for (const spanTo of [0, 0.4]) {
+            const taper = { reach: 0.4, straight: 1, flat: 0, level: 0, inner: INNER, span: SPAN, spanTo };
+            const spec = spanSpec(() => 0, taper, { nseg });
+            const line = Float64Array.from({ length: nseg + 3 }, (_, k) => SLOPE * (k - 1) / nseg);
+            const cost = taperedObjective(spec, line, { ambition: 1e-6 })
+                - taperedObjective({ ...spec, taper: { ...taper, inner: 0 } }, line, { ambition: 1e-6 });
+            const mean = spanTo > 0 ? (SPAN + spanTo) / 2 : SPAN; // the lengths are evenly spaced
+            const expected = 2 * spec.epsilon * INNER * (1 - SPAN) * spec.grid.length * SLOPE * mean;
+            assert.ok(Math.abs(cost / expected - 1) < TOL, `${nseg}, to ${spanTo}: ${cost} ${expected}`);
+        }
+    }
+    const spec = spanSpec(() => 0, {});
+    for (const taper of [{ inner: -1 }, { inner: NaN }, { inner: 1, span: 0 }, { inner: 1, span: 0.6 }, { spanTo: 2 }])
+        assert.throws(() => fitTapered({ ...spec, taper }, { ambition: 1e-6 }), RangeError, JSON.stringify(taper));
+    // The window lengths are limited to 8, each with at most 4 windows a segment and one: at 80 segments, lengths
+    // from 2% to 50% were 155 lengths and 3 s for a* (regression). One length is as it was.
+    const many = fitTapered({ ...spanSpec(() => 0, { level: 0, inner: 1, span: 0.02, spanTo: 0.5 }, { nseg: 80 }) },
+        { ambition: 1e-6 });
+    assert.ok(many.spans > 4 * 80 && many.spans <= 8 * (4 * 80 + 1), `${many.spans}`);
+    const one = fitTapered({ ...spanSpec(() => 0, { level: 0, inner: 1, span: 0.2 }, { nseg: 80 }) },
+        { ambition: 1e-6 });
+    assert.equal(one.spans, 4 * 80 * 0.8 + 1);
+    assert.equal(fitTapered(spanSpec(() => 0, { level: 0, inner: 0 }), { ambition: 1e-6 }).spans, 0);
+});
+
+test('spans inside: a slow trend is leveled whole; a steep one keeps its middle and its ends move in by M', () => {
+    // A line as the center and no region to stop the fit (κ = 0), spans of 0.2, M = 1. Measured (the center's
+    // rise over a span: the fit's rise over a span in the middle, at the left end; the largest |g − c|): 0.2:
+    // 0.00, 0.00, 0.5 · 0.5: 0.22, 0.04, 1.0 · 2: 1.97, 1.33, 1.2 · 4: 4.02, 3.42, 1.2. The windows' costs
+    // telescope where the slope keeps its sign, so a steady trend is charged at its ends and not along its way.
+    const SPAN = 0.2;
+    const ambition = scaleAmbition(0.25, 0.01);
+    const at = rise => {
+        const spec = { ...spanSpec(v => rise * (v - 0.5) / SPAN, { reach: 0.4, straight: 1, flat: 0, level: 0,
+            inner: 1, span: SPAN }, { G: 401 }), kappa: 0 };
+        const fit = fitTapered(spec, { ambition });
+        const value = share => fit.g[Math.round(share * 400)];
+        return { fit, middle: value(0.6) - value(0.4), left: 2 * (value(0.1) - value(0)),
+            right: 2 * (value(1) - value(0.9)) };
+    };
+    const slow = at(0.2); // under 12·span²·(1 − span)·M = 0.38
+    assert.equal(slow.fit.settled, true);
+    assert.deepEqual(slow.fit.levelStretches, [[0, 1]]);
+    assert.equal(slow.fit.levelEnds, null); // no spans from the ends
+    assert.ok(Math.abs(slow.middle) < 1e-3 && Math.abs(slow.left) < 1e-3);
+    const steep = at(4);
+    assert.deepEqual(steep.fit.levelStretches, []);
+    assert.ok(Math.abs(steep.middle / 4 - 1) < 0.02, `${steep.middle}`);
+    assert.ok(steep.left > 3 && steep.left < 3.8, `${steep.left}`);
+    assert.ok(steep.fit.maxRatio > 1 && steep.fit.maxRatio < 1.4, `${steep.fit.maxRatio}`); // about M, at the ends
+    assert.ok(Math.abs(steep.left - steep.right) < 1e-6, `${steep.left} ${steep.right}`); // mirror images
+});
+
+test('spans inside: a wave on a level center is leveled, and what they do between two rises', () => {
+    // A wave of ±0.25 half-widths that the region (half-width 1) does not rule out. On a level center the fit is
+    // level throughout. Between two sharp rises (5 half-widths each, at 0.2 and 0.8) the wave goes too, but the
+    // stretch is not level: a window's root-mean-square slope is least when the rise is spread evenly, so the
+    // rises are widened where the region leaves room and the stretch between them tilts, more with a larger M.
+    // Measured, the range of the fit over 0.4 to 0.6: 0.42 without the term, 0.010 at M = 0.05, 0.021 at 0.1,
+    // 0.091 at 0.25, where the fit is at the region's edge; 10% to 90% of the first rise over 0.100 of x without
+    // the term, 0.115 at 0.05 and 0.168 at 0.25.
+    const SPAN = 0.2;
+    const ambition = scaleAmbition(0.1, 0.01);
+    const taper = { reach: 0.4, straight: 1, flat: 0, level: 0, inner: 0.1, span: SPAN };
+    const range = g => {
+        const middle = Array.from({ length: 81 }, (_, j) => g[160 + j]);
+        return Math.max(...middle) - Math.min(...middle);
+    };
+    const wave = v => 0.25 * Math.sin(40 * v);
+    const level = fitTapered(spanSpec(wave, taper, { G: 401 }), { ambition });
+    assert.equal(level.settled, true);
+    assert.deepEqual(level.levelStretches, [[0, 1]]);
+    assert.ok(range(level.g) < 1e-3);
+    const steps = v => 5 * (logistic(v, 0.2, 0.02) + logistic(v, 0.8, 0.02)) + wave(v);
+    const at = inner => fitTapered(spanSpec(steps, { ...taper, inner }, { G: 401 }), { ambition });
+    const without = at(0);
+    const small = at(0.05);
+    const large = at(0.25);
+    assert.equal(without.levelStretches, null);
+    assert.ok(range(without.g) > 0.3, `${range(without.g)}`);
+    assert.ok(range(small.g) < 0.03, `${range(small.g)}`);
+    assert.ok(range(large.g) > 2 * range(small.g), `${range(large.g)}`); // tilted, not level
+    assert.ok(small.maxRatio < 0.6 && large.maxRatio > 0.9, `${small.maxRatio} ${large.maxRatio}`);
+    // no window between the rises is level, and the rises are wider
+    assert.deepEqual(small.levelStretches, []);
+    assert.deepEqual(large.levelStretches, []);
+    const width = g => (g.findIndex(v => v >= 4.5) - g.findIndex(v => v >= 0.5)) / 400; // of the first rise
+    assert.ok(Math.abs(width(without.g) - 0.1) < 0.01, `${width(without.g)}`);
+    assert.ok(width(small.g) > width(without.g) + 0.01, `${width(small.g)}`);
+    assert.ok(width(large.g) > width(without.g) + 0.05, `${width(large.g)}`);
+    // mirrored data give the mirrored fit
+    // (a span of 0.23 puts the windows off the lattice of a span of 0.2: regression of a check that passed with
+    // windows at multiples of a fixed step, crowded at the right end)
+    for (const span of [SPAN, 0.23]) {
+        const here = { ...taper, inner: 0.05, span };
+        const fit = fitTapered(spanSpec(steps, here, { G: 401 }), { ambition });
+        const mirrored = fitTapered(spanSpec(v => steps(1 - v), here, { G: 401 }), { ambition });
+        const moved = maxDiffOverH(mirrored.g, Float64Array.from(fit.g).reverse(), new Float64Array(401).fill(1));
+        assert.ok(moved < 1e-6, `span ${span}: ${moved}`);
+    }
+});
+
+test('scaleAmbition: a sine of the feature scale\'s period is about halved inside a wide region', () => {
+    // Measured: amplitudes 0.52, 0.49, 0.43 over the middle half of x for periods 0.5, 0.25, 0.125 at 40 segments
+    // (0.53, 0.50, 0.48 at 80: the lumped penalty is weaker on a wave of few segments).
+    const TOL = 0.08;
+    const G = 401;
+    const grid = Float64Array.from({ length: G }, (_, j) => j / (G - 1));
+    for (const period of [0.5, 0.25, 0.125]) {
+        const fit = fitIterated({
+            grid, xl: 0, xr: 1, nseg: 40, deg: 3, c: grid.map(v => Math.sin(2 * Math.PI * v / period)),
+            h: grid.map(() => 2), kappa: 1e4, epsilon: 0.01,
+            ...taperedLambdas({ ambition: scaleAmbition(period, 0.01), G, nseg: 40, taper: { reach: 0 } }),
+        });
+        let amplitude = 0;
+        for (let j = 0; j < G; j++) {
+            if (grid[j] >= 0.25 && grid[j] <= 0.75)
+                amplitude = Math.max(amplitude, Math.abs(fit.g[j]));
+        }
+        assert.equal(fit.outside, 0);
+        assert.ok(Math.abs(amplitude - 0.5) < TOL, `period ${period}: ${amplitude}`);
+    }
+});
+
+test('a data term is in the line search: Blocks at low ambition settles by damped steps and is the minimum', () => {
+    // The case where undamped steps cycle (above), with the observations at ω = 0.1: 14 of 21 steps are damped.
+    // It exercises the damped steps with a data term. (A line search without the data's part still settled here;
+    // 'a data term moves the fit …' above is the test that fails for one.)
+    const TOL = 1e-10; // relative
+    const DELTA = 1e-4; // step, relative to the coefficient scale
+    const [{ spec: base }] = benchCases({ sizes: [[43, 200]], signals: ['blocks'], ambitions: [[0, 0.01]] });
+    const { x, y } = simulate('blocks', 200, 1, SEED);
+    const spec = { ...base, data: { x, y, weight: 0.1 } };
+    assert.equal(fitIterated(spec, { lineSearch: false }).converged, false);
+    const it = fitIterated(spec);
+    assert.equal(it.converged, true);
+    assert.ok(it.damped > 0);
+    const rng = createRng(7);
+    const scale = Math.max(...it.beta.map(Math.abs));
+    for (let trial = 0; trial < 20; trial++) {
+        const v = normals(it.beta.length, rng);
+        for (const sign of [1, -1]) {
+            const moved = it.beta.map((b, k) => b + sign * DELTA * scale * v[k]);
+            assert.ok(phase2Objective(spec, moved) >= it.objective * (1 - TOL), `trial ${trial}`);
+        }
+    }
 });
