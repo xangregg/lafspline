@@ -141,3 +141,36 @@ test('the Nile at the defaults: 2 bends, 1 inflection, 1 step, as the app shows'
     assert.equal(cells[at].delta, 0);
     assert.equal(cells[0].steps, 0); // nothing toward flat: no steps are counted
 });
+
+test('the terrace prototype joins dog ages\' step inside the rise and leaves a level stretch the region holds', () => {
+    const [dog, colorado, bikes] = ['dog-ages', 'colorado-lees-ferry-peaks', 'bike-sharing-temperature'].map(id => {
+        const [set] = loadDataSets({ data: new Set([id]), seeds: [1] });
+        return defaultRegion(set.x, set.y);
+    });
+    // regression: at the defaults the fit is level over about 1.25 to 1.63, inside the rise, where the region is
+    // nearly twice as wide as at its median; the stretch stands in for 0.28 half-widths of rise
+    const now = fitAt(dog, KNOB_DEFAULTS);
+    assert.equal(signature(now), '3·0·2·2');
+    assert.equal(now.terraces.length, 1);
+    assert.ok(Math.abs(now.terraces[0].x0 - 1.2517) < 1e-3 && Math.abs(now.terraces[0].x1 - 1.6313) < 1e-3);
+    assert.ok(Math.abs(now.terraces[0].rise - 0.28) < 0.01, `${now.terraces[0].rise}`);
+    assert.deepEqual(fitAt(dog, KNOB_DEFAULTS, { terrace: 0 }).g, now.g);
+    // with the prototype the rise is one piece: a single bend where it levels off, no inflection, inside the region
+    const joined = fitAt(dog, KNOB_DEFAULTS, { terrace: 1 });
+    assert.equal(signature(joined), '1·0·0·1');
+    assert.equal(joined.terraces.length, 0);
+    assert.equal(joined.leaves, false);
+    // Colorado's peaks after the dam: level over 1969.5 to 1982.2 between two falls, standing in for 1.5
+    // half-widths, above the threshold and left as it is
+    const held = fitAt(colorado, KNOB_DEFAULTS);
+    assert.equal(held.terraces.length, 1);
+    assert.ok(Math.abs(held.terraces[0].rise - 1.49) < 0.01, `${held.terraces[0].rise}`);
+    assert.deepEqual(fitAt(colorado, KNOB_DEFAULTS, { terrace: 1 }).g, held.g);
+    // a join is kept only when the cost falls: the bike rentals' step near 16 degrees reads 0.69, under the
+    // threshold, so its joins are tried, and it stays (joined, the fit touches or leaves the region)
+    const tried = fitAt(bikes, KNOB_DEFAULTS);
+    assert.ok(tried.terraces.some(tr => Math.abs(tr.rise - 0.69) < 0.01), JSON.stringify(tried.terraces));
+    const kept = fitAt(bikes, KNOB_DEFAULTS, { terrace: 1 });
+    assert.ok(kept.terraceTried > 0, `${kept.terraceTried}`);
+    assert.deepEqual(kept.g, tried.g);
+});

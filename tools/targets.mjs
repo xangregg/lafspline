@@ -404,6 +404,8 @@ export function regionFor(run, knobs) {
  *
  * @param {ReturnType<typeof prepareTargets>['sets']} sets
  * @param {typeof KNOB_DEFAULTS} knobs
+ * @param {Parameters<typeof fitAt>[2]} [proto]  fitShaped's prototypes (fitAt), for studies: none of the tools
+ *     passes one
  * @returns {{rows: {id: string, reviewed: boolean, weight: number, score: number, bending: number,
  *     runs: {label: string, score: number, signature: string, items: {statement: string, penalty: number}[],
  *     violations: number[], penalties: number[], readings: string[], leaves: boolean, scoreOwn: number,
@@ -426,7 +428,7 @@ export function regionFor(run, knobs) {
  *     maxRatio, its largest distance from the region's center in half-widths there; ed, its effective
  *     dimension; flatShare, the share of the x range it is level on; ms, the time it took
  */
-export function scoreSettings(sets, knobs) {
+export function scoreSettings(sets, knobs, proto = {}) {
     // a setting written before a knob existed would make its region and its fit at whatever the fitter falls
     // back on, and pass for a setting scored
     const missing = Object.keys(KNOB_DEFAULTS).filter(name => knobs[name] === undefined);
@@ -451,7 +453,7 @@ export function scoreSettings(sets, knobs) {
                 return failed(label, err);
             }
             try {
-                const fit = fitAt(region, knobs);
+                const fit = fitAt(region, knobs, proto);
                 const result = scoreTarget(target, yardstick, fit, height);
                 const scoreOwn = region === yardstick ? result.score
                     : scoreTarget(target, region, fit, height).score;

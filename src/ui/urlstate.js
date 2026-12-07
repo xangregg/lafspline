@@ -145,6 +145,7 @@ const FIELDS = {
     extremumCost: num(...SHAPE_COST_RANGE),
     inflectionCost: num(...SHAPE_COST_RANGE),
     localMoves: bool,
+    joinTerraces: bool,
     extremeTurns: bool,
     q: num(...POWER_RANGE),
     logKappa: num(...LOG_KAPPA_RANGE),

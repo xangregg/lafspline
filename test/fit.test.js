@@ -711,3 +711,61 @@ test('localMoves finds the lower objectives the reweighting misses (regression: 
     assert.equal(line.local.bends.length, 0);
     assert.ok(line.local.l0 < line.found.l0);
 });
+
+test('a terrace is read on a support made by hand, and a threshold changes no cost (a prototype)', () => {
+    // the line with steps and bends, on a support made by hand: a slope, 5 pinned first differences, a slope
+    const base = makeSpec('line', 0.25, { lambda1: 0.02, lambda2: 0.08 });
+    const steps = new Uint8Array(22);
+    steps.fill(1, 3, 8);
+    steps.fill(1, 13, 18);
+    const bends = Uint8Array.from({ length: 21 }, (_, k) => (steps[k] !== steps[k + 1] ? 1 : 0));
+    const at = terrace => fitShaped({ ...base, shape: { terrace } },
+        { startSupport: [steps, bends], prunePasses: 0, shapePasses: 0, terracePasses: 0 });
+    const off = at(0);
+    // read whatever the threshold: the pinned differences 8..12, and where the cubic is level, 3 segments
+    assert.equal(off.terraces.length, 1);
+    const [tr] = off.terraces;
+    const step = (base.xr - base.xl) / base.nseg;
+    assert.deepEqual([tr.from, tr.to, tr.short], [8, 12, false]);
+    assert.ok(Math.abs(tr.x0 - (base.xl + 8 * step)) < 1e-12 && Math.abs(tr.x1 - tr.x0 - 3 * step) < 1e-12);
+    // the reading, made again here: the mean of the two slopes per segment × 3 segments ÷ the half-width there
+    const sorted = Float64Array.from(base.h).sort();
+    const s = sorted[sorted.length >> 1];
+    const slope = (from, to) => (off.beta[to + 1] - off.beta[from]) / (to - from + 1) / s;
+    const near = Array.from(base.h).filter((_, j) => base.grid[j] >= tr.x0 - step && base.grid[j] <= tr.x1 + step)
+        .sort((a, b) => a - b);
+    const rise = (slope(3, 7) + slope(13, 17)) / 2 * 3 / (near[near.length >> 1] / s);
+    assert.ok(tr.rise > 0 && Math.abs(tr.rise - rise) < 1e-9 * rise, `${tr.rise} ${rise}`);
+    // a threshold above the reading marks it as one the pass would try, and costs nothing: the support's fit and
+    // objective are the same (an earlier version charged a short terrace's pinned differences as free ones,
+    // which changed no result on the reviewed targets and was taken out)
+    const under = at(2 * tr.rise);
+    assert.equal(under.terraces[0].short, true);
+    assert.deepEqual(under.beta, off.beta);
+    assert.equal(under.l0, off.l0);
+    assert.equal(at(tr.rise).terraces[0].short, false);
+    assert.equal(at(tr.rise).l0, off.l0);
+    // fewer pinned differences than the degree leave the curve level nowhere: a change of slope, no terrace
+    const short = Uint8Array.from(steps);
+    short.fill(1, 8, 11);
+    const dip = fitShaped({ ...base, shape: { terrace: 100 } }, { startSupport: [short,
+        Uint8Array.from({ length: 21 }, (_, k) => (short[k] !== short[k + 1] ? 1 : 0))], prunePasses: 0,
+    shapePasses: 0, terracePasses: 0 });
+    assert.equal(dip.terraces.length, 0);
+    // slopes that go opposite ways around a level stretch make a top, not a terrace
+    // (the sine falls from t = 1/8 to 3/8 and rises to 5/8: a fall, 4 pinned differences at the bottom, a rise)
+    const bottom = new Uint8Array(22);
+    bottom.fill(1, 3, 7);
+    bottom.fill(1, 11, 14);
+    const trough = fitShaped({ ...makeSpec('sine', 0.2, { lambda1: 0.02, lambda2: 0.08 }), shape: { terrace: 100 } },
+        { startSupport: [bottom, Uint8Array.from({ length: 21 }, (_, k) => (bottom[k] !== bottom[k + 1] ? 1 : 0))],
+            prunePasses: 0, shapePasses: 0, terracePasses: 0 });
+    assert.deepEqual([Math.sign(trough.beta[7] - trough.beta[3]), Math.sign(trough.beta[14] - trough.beta[11])],
+        [-1, 1]);
+    assert.equal(trough.terraces.length, 0);
+    assert.throws(() => fitShaped({ ...base, shape: { terrace: -1 } }), RangeError);
+    // off, the search is the one before: no pass, the same fit
+    const plain = fitShaped(base);
+    assert.deepEqual([plain.terraceJoins, plain.terraceTried], [0, 0]);
+    assert.deepEqual(fitShaped({ ...base, shape: { terrace: 0 } }).beta, plain.beta);
+});

@@ -64,6 +64,10 @@ const AN_LAMBDA = 2; // Aₙ's interval lengths grow by this factor per level (t
 const CENTER_COLOR = 'series-3';
 const FIT_COLOR = 'series-1';
 const HASH_DEBOUNCE = 400; // ms after the last change before the URL is updated
+// Shaped bends' prototype for inner steps (fit.js fitShaped, shape.terrace): a level stretch inside a rise or a
+// fall that stands in for less rise than this many local half-widths is joined when the cost falls. At 1 it left
+// every level stretch the reviewed targets ask for (the least of them reads 1.5).
+const TERRACE_RISE = 1; // local half-widths
 const MESSAGE_MS = 4000; // toolbar message display time
 const IMAGE_SCALE = 2; // PNG and JPEG export: pixels per CSS pixel of the chart
 const JPEG_QUALITY = 0.92;
@@ -138,8 +142,9 @@ const state = {
     bendLength: 0.01, // shaped bends: fraction of the x range (fit.js fitShaped); this short, hardly any rounding
     extremumCost: SHAPE_DEFAULTS.extremum, // shaped bends: extra cost of an extremum, in plain bends
     inflectionCost: 2, // and of an inflection
-    // two prototypes for shaped bends (fit.js fitShaped), off in the app's defaults:
+    // three prototypes for shaped bends (fit.js fitShaped), off in the app's defaults:
     localMoves: false, // a local search over the steps and bends after the usual search (opts.localMoves)
+    joinTerraces: false, // short level stretches inside a rise or a fall are joined (shape.terrace, TERRACE_RISE)
     extremeTurns: false, // extremes charged at every turn of the fit, not once per bend (shape.extremesBy 'turns')
     logKappa: 3.5, // log₁₀ κ
     epsilon: 0.01, // pull toward the region's center (the core's default too: fit.js DEFAULT_EPSILON)
@@ -465,7 +470,8 @@ function phase2Options(st) {
     const power = st.penalty === 'power';
     return { flat: st.flat, kappa: 10 ** st.logKappa, epsilon: st.epsilon,
         shape: shaped ? { length: st.bendLength, extremum: st.extremumCost, inflection: st.inflectionCost,
-            extremesBy: st.extremeTurns ? 'turns' : 'sides' } : undefined,
+            extremesBy: st.extremeTurns ? 'turns' : 'sides',
+            terrace: st.joinTerraces ? TERRACE_RISE : 0 } : undefined,
         localMoves: shaped && st.localMoves,
         q: power ? st.q : undefined, anchors: makeAnchors(st.anchors) };
 }
@@ -807,6 +813,19 @@ function addShapeRows(add, fit, st) {
                 + 'a* is from the usual search. A prototype: Advanced, local search'
                 : 'the local search needs a share toward flat above 0% and below 100%',
             'How many moves of the steps and bends lowered the cost.');
+    }
+    if (st.joinTerraces) {
+        const applies = st.flat > 0 && st.flat < 1;
+        const left = fit.terraces.map(tr => `${fmt(tr.x0)} to ${fmt(tr.x1)} (${fmtShort(tr.rise)})`).join(', ');
+        add('inner steps', applies ? `${fmtInt(fit.terraceJoins)} joined, ${fmtInt(fit.terraces.length)} left`
+            : 'not used',
+        applies ? `a level stretch inside a rise or a fall that stands in for less than ${TERRACE_RISE} local `
+            + 'half-width of rise (the slopes beside it times its length) was refit with its two slopes joined, '
+            + 'and the join kept when the whole cost fell; a stretch the region holds level stays'
+            + `${left ? `. Left, with the rise each stands in for: ${left}` : ''}. a* is from the usual search. A `
+            + 'prototype: Advanced, no short inner steps'
+            : 'joining inner steps needs a share toward flat above 0% and below 100%',
+        'Level stretches inside a rise or a fall that the region cannot tell from a slope.');
     }
 }
 
@@ -1461,7 +1480,9 @@ async function startup() {
             try {
                 if (!star) {
                     const opts = phase2Options(st);
-                    star = leavingAmbition({ ...regionSpec(region, { ...opts, ambition: 0 }), shape: opts.shape,
+                    // a* is from the usual search: the prototype for inner steps is left out of it
+                    const shape = opts.shape && { ...opts.shape, terrace: 0 };
+                    star = leavingAmbition({ ...regionSpec(region, { ...opts, ambition: 0 }), shape,
                         q: opts.q }, { sparse: st.penalty === 'sparse', shaped: st.penalty === 'shaped',
                         power: st.penalty === 'power' });
                     remember(starCache, sk, star);

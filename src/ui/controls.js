@@ -244,6 +244,12 @@ const TIPS = {
         + 'the fit then tries every arrangement one move away by an exact refit and keeps the best, until none is '
         + 'better. About 2.5 times slower, more for thousands of observations. Needs a share toward flat above 0% '
         + 'and below 100%. a* still comes from the usual search.',
+    joinTerraces: 'A prototype. A share toward flat makes a level stretch cheap wherever the region allows one, '
+        + 'also inside a rise or a fall, where a short one is a step the data do not show. With this on, a level '
+        + 'stretch between two slopes that go the same way, standing in for less than one local half-width of rise '
+        + '(the slopes beside it times its length), is refit with the slopes joined, and the join is kept when the '
+        + 'whole cost falls. A stretch the region holds level stays. Needs a share toward flat above 0% and below '
+        + '100%. a* still comes from the usual search.',
     extremeTurns: 'A prototype. Usually an extremum is charged once per bend whose two sides slope in opposite '
         + 'directions, so a turn inside one wide bend (a narrow spike, or a wave fitted as a single bend) is free. '
         + 'With this on, every turn of the fit is charged, wherever its bends end.',
@@ -761,6 +767,7 @@ export function createControls(container, state, onChange, examples = [], local 
     };
     const localMoves = prototype('localMoves', 'local search (prototype)');
     const extremeTurns = prototype('extremeTurns', 'extremes by turns (prototype)');
+    const joinTerraces = prototype('joinTerraces', 'no short inner steps (prototype)');
     const logKappa = numberInput('logKappa', { min: LOG_KAPPA_RANGE[0], max: LOG_KAPPA_RANGE[1], step: 0.5 });
     const epsilon = epsilonInput(state.epsilon, later);
     // anchors: typed as text, applied once the whole list parses; an empty box clears them
@@ -794,6 +801,7 @@ export function createControls(container, state, onChange, examples = [], local 
         shapeCosts,
         extremeTurns.field,
         localMoves.field,
+        joinTerraces.field,
         el('div', { class: 'row' }, [field('log₁₀ κ', logKappa, TIPS.kappa),
             field('ε', epsilon, TIPS.epsilon)]),
     ]);
@@ -949,6 +957,8 @@ export function createControls(container, state, onChange, examples = [], local 
         shapeCosts.hidden = st.penalty !== 'shaped';
         localMoves.field.hidden = st.penalty !== 'shaped';
         extremeTurns.field.hidden = st.penalty !== 'shaped';
+        joinTerraces.field.hidden = st.penalty !== 'shaped';
+        joinTerraces.input.checked = st.joinTerraces;
         localMoves.input.checked = st.localMoves;
         extremeTurns.input.checked = st.extremeTurns;
     }
