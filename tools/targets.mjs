@@ -4,9 +4,9 @@
 // x, with a weight: see src/core/targets.js, which reads curves and scores fits against targets. Here are the
 // files, their drafting and the command line.
 //
-// Drafts are prefilled from the fit at the app's defaults, so a draft scores 0 at the defaults by construction
-// and says nothing until it is corrected: a target counts as a judgment only once its "reviewed" is true. Drafting
-// never overwrites a reviewed target.
+// Drafts are prefilled from the fit under shaped bends at the app's defaults (DRAFT_KNOBS), so a draft scores 0
+// there by construction and says nothing until it is corrected: a target counts as a judgment only once its
+// "reviewed" is true. Drafting never overwrites a reviewed target.
 //
 // The data sets in localdata/ (this machine only, ignored by git) have targets too, kept beside them in
 // localdata/targets/ so that nothing about unpublished data is committed. Here such a data set is local:<id>, as
@@ -32,7 +32,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 
 import { SIGNALS } from '../src/core/signals.js';
 import { readDataset, datasetId } from '../src/core/datasets.js';
 import {
-    loadDataSets, defaultRegion, regionAt, regionKey, fitAt, signature, KNOB_DEFAULTS, KNOB_VALUES,
+    loadDataSets, defaultRegion, regionAt, regionKey, fitAt, signature, knobApplies, KNOB_DEFAULTS, KNOB_VALUES,
 } from './screen-knobs.mjs';
 import {
     curveTurns, levelRuns, valueAt, median, scoreTarget, combineScores, formatTarget, frameHeight, bendingShare,
@@ -69,6 +69,11 @@ export const LOCAL_PREFIX = 'local:'; // a local data set's id here and its sour
 const APP_URL = 'http://localhost:8002/';
 const SEED_MARK = '#'; // loadDataSets names a signal at one of several seeds step#2
 const SCORE_DIGITS = 3; // decimals of a score, which is 0 to 1
+// The setting a draft is made from: the defaults, under shaped bends. They were the default penalty until
+// 2026-12-07; a draft is still made from their fit, whose pieces are exactly straight and level and whose bends
+// are counted, which a draft's bend count needs. Under leveled differences, the default since, a fit is smooth
+// and counts nothing.
+export const DRAFT_KNOBS = Object.freeze({ ...KNOB_DEFAULTS, penalty: 'shaped' });
 
 /**
  * A draft target from a fit: what that fit shows, loosened a little so a nearby fit shows it too. It is a
@@ -135,7 +140,8 @@ export function draftTarget(id, region, fit) {
         reviewed: false,
         note: '',
         view: `${APP_URL}#source=${encodeURIComponent(source)}`,
-        draftedFrom: `the fit at the app's defaults: ${signature(fit)} (bends·extremes·inflections·steps)`,
+        draftedFrom: `the fit under shaped bends at the app's defaults: ${signature(fit)} `
+            + '(bends·extremes·inflections·steps)',
         features,
     };
 }
@@ -274,6 +280,23 @@ export function formatSettings(knobs) {
         .map(name => `${name}=${knobs[name]}`).join(',');
 }
 
+/**
+ * What to say of the knobs a --set or an --add names that do not act at its setting ('' when all do): the default
+ * penalty is leveled differences, so shaped bends' knobs, a/ε and the share toward flat named without their
+ * penalty move nothing, and the setting scored would be the defaults' without a word.
+ *
+ * @param {Partial<typeof KNOB_DEFAULTS>} set  the knobs named
+ * @returns {string}
+ */
+export function inertNote(set) {
+    const knobs = { ...KNOB_DEFAULTS, ...set };
+    const idle = Object.keys(set).filter(name => !knobApplies(name, knobs));
+    if (idle.length === 0)
+        return '';
+    return `${idle.join(', ')} ${idle.length === 1 ? 'does' : 'do'} not act at this setting (penalty `
+        + `${knobs.penalty}, lambdaMode ${knobs.lambdaMode}): the fit is as without ${idle.length === 1 ? 'it' : 'them'}`;
+}
+
 /** A target's features on one line, for reading the drafts without opening the files. */
 function summarize(target) {
     return target.features.map(f => (f.kind === 'bends' ? `bends ≤ ${f.count[1]}` : `${f.kind} ${f.from}–${f.to}`))
@@ -293,7 +316,7 @@ function draft(opts) {
             continue;
         }
         const region = defaultRegion(x, y);
-        const fit = fitAt(region, KNOB_DEFAULTS);
+        const fit = fitAt(region, DRAFT_KNOBS);
         const target = draftTarget(id, region, fit);
         // a draft must describe the fit it came from; if it does not, the drafting rules and the scoring disagree
         const check = scoreTarget(target, region, fit, frameHeight(y));
@@ -453,7 +476,7 @@ export function scoreSettings(sets, knobs, proto = {}) {
                 return failed(label, err);
             }
             try {
-                // the observations, for tapered differences' data term
+                // the observations, for leveled differences' data term
                 const fit = fitAt(region, knobs, { ...proto, data: { x: run.x, y: run.y } });
                 const result = scoreTarget(target, yardstick, fit, height);
                 const scoreOwn = region === yardstick ? result.score
@@ -584,8 +607,11 @@ export function printScores(at, base, opts = {}) {
 function score(opts) {
     const { sets, missing } = prepareTargets(opts);
     const at = scoreSettings(sets, { ...KNOB_DEFAULTS, ...opts.set });
-    if (opts.set)
-        console.log(`settings: ${Object.entries(opts.set).map(([k, v]) => `${k} = ${v}`).join(', ')}\n`);
+    if (opts.set) {
+        const note = inertNote(opts.set);
+        console.log(`settings: ${Object.entries(opts.set).map(([k, v]) => `${k} = ${v}`).join(', ')}`
+            + `${note ? `\nNote: ${note}.` : ''}\n`);
+    }
     // with --set, the defaults' scores beside the settings', so a data set made worse shows
     printScores(at, opts.set ? scoreSettings(sets, KNOB_DEFAULTS) : null,
         { reviewed: opts.reviewed, missing, bendingWeight: opts.bendingWeight });

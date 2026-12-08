@@ -558,10 +558,30 @@ rounded bends approximate by hand.
   fits and a*.
 - Open: no extremum or inflection costs; whether it replaces the rounded bends.
 
-### 1.4d Tapered differences, with a data term (a fifth ambition penalty, trying)
+### 1.4d Leveled differences, with a data term (a fifth ambition penalty; the taper tried and taken out)
+
+**Renamed** (2026-12-07): the penalty of §1.4d to §1.4g was **tapered differences** until its taper was taken
+out, and is leveled differences, for §1.4f's leveling, since. These sections call it by the new name, the
+fitter's functions and the three knobs that stay by theirs, and what was taken out (the taper, its knobs, the
+prototypes) by the names it had. The names before, which the commits, the dated commands below and the tables
+in `localdata/` have: in the app "tapered differences, with the data"; `penalty=tapered` in a link and the
+tools, with `taperInner`, `taperSpan` and `taperSpanTo` for `leveling`, `levelSpan` and `levelSpanTo`; in
+`fit.js` `fitTapered`, `taperedMaxAmbition`, `taperedObjective` and `TAPER_DEFAULTS` (its `taper.inner` is
+`leveling.amount`) for `fitLeveled`, `leveledMaxAmbition`, `leveledObjective` and `LEVELING_DEFAULTS`. The app
+reads a link under the old names as today's and writes the new ones; the tools refuse a setting or a design's
+column under an old name, and the log of a design scored under them does not go on.
+
+**The taper is taken out** (2026-12-07). The weights that grow toward the two ends of x and the cost on slopes
+there (the reach, E and F below, `taperedLambdas`) are no longer in the fitter, the app or the tools: on the
+reviewed targets a reach gained nothing beyond the score's noise (0.142 at 5% against 0.143 at none, and worse
+from 15% up; §1.4f). What the penalty still is:
+the squared second differences at a feature scale, the data term, and §1.4f's spans. This
+section is kept as the study it was; commit 716c68c has the code and its tests (the weights by hand, the
+segments' regression of the outermost weights, the slopes at the ends). What is given up: a firmer hold on
+slope changes where a band flares at its ends, which the scores did not reward.
 
 Closest to an ordinary P-spline: squared differences throughout, so one convex problem that `fitIterated` solves
-exactly, with no counting, no reweighting and no search (`fit.js` `taperedLambdas`, `taperedMaxAmbition`,
+exactly, with no counting, no reweighting and no search (`fit.js` `taperedLambdas`, `leveledMaxAmbition`,
 `scaleAmbition`, and the data term in the solver). With x on [0, 1], g in median half-widths and
 ρ(x) = (1 − e(x)/reach)₊, e the distance to the nearer end of x, S/G is
 
@@ -589,9 +609,9 @@ exactly, with no counting, no reweighting and no search (`fit.js` `taperedLambda
   period T is halved inside a wide region (measured 0.43–0.53 for T = 0.125 to 0.5; test), as the band's λ by
   feature scale. The a/ε slider did not reach the useful range: this penalty's best a/ε is near 3e-6, where a
   count of bends uses 0.01. a* is found as for the other penalties and stays a readout.
-- **In the app:** penalty "tapered differences, with the data", with the fit's feature scale (default 25%; 13% since 2026-12-07, §1.4f), ω
+- **In the app:** penalty "tapered differences, with the data" ("leveled differences" since the rename), with the fit's feature scale (default 25%; 13% since 2026-12-07, §1.4f), ω
   (0.01; off, 0, since 2026-12-07, §1.4f), the reach and the two costs at the ends (15%, E = 10, F = 1 when the table below was measured; 40%,
-  E = 3, F = 0 since §1.4e, with its level knob; no reach since 2026-12-07, §1.4f); a/ε, decades from a* and the share toward flat are hidden. In
+  E = 3, F = 0 since §1.4e, with its level knob; no reach since 2026-12-07, and then no knobs for the ends at all, §1.4f); a/ε, decades from a* and the share toward flat are hidden. In
   the tools' knobs since 2026-12-07 (targets/README.md, The knobs): `targets:score`, the search and the designs
   fit it, and give the scores of these tables' script to the digits shown.
 
@@ -633,9 +653,16 @@ region), by a script of the study's, not the tools:
   in the middle); whether a data term is wanted under the other penalties (their support
   comparisons would need its terms). Unsquared span norms: §1.4e.
 
-### 1.4e Unsquared spans: level ends for tapered differences (trying)
+### 1.4e Unsquared spans: level ends for leveled differences (tried and taken out)
 
-§1.4d's spans with the square taken off each (`fit.js` `fitTapered`, `taperedObjective`; the taper's `level`).
+**Taken out** (2026-12-07) with §1.4d's taper: the spans from an end (the taper's `level`, the result's
+`levelEnds`) are no longer in the fitter. §1.4f's spans, which grew out of them, stay, and level an end where
+its rise is small. This section is kept as the study it was; commit 716c68c has the code and its tests (the
+cost by hand, a small rise at an end made level). What is given up: an end made level over a set reach
+whatever the spans inside do, which the scores did not reward (L acted on nothing at the defaults the search
+found, with no reach).
+
+§1.4d's spans with the square taken off each (`fit.js` `fitLeveled`, `leveledObjective`; the taper's `level`).
 With x from an end as a share of the range and g in median half-widths, S/G gains from each end
 
     μ·(1/reach)·∫₀^reach √(t·∫₀ᵗ g'²) dt,        μ = (ε + ω)·L·reach/3
@@ -668,7 +695,8 @@ With x from an end as a share of the range and g in median half-widths, S/G gain
 - **In the app:** "ends: level a rise of" (default 1; 0 is §1.4d's fit, exact), `taperLevel` in a link. The Fit
   panel has a row "level ends" with the x each end is level to, and says that level is to within 0.001
   half-widths; the ED is that of the last reweighted system. The defaults of the taper moved with it: reach 40%
-  (15%), E 3 (10), F 0 (1).
+  (15%), E 3 (10), F 0 (1). (The knob went with the other three of the ends on 2026-12-07, §1.4f, and the
+  term then went from the fitter.)
 
 Measured as §1.4d's table (39 reviewed targets, seeds 1 to 5, score + 0.2 × bending; shaped bends 0.1091), one
 knob moved at a time from T 0.25, ω 0.01, reach 0.4, E 3, F 0, L 1 (0.1515 + 0.2 × 0.2330 = 0.1981, one run of
@@ -683,7 +711,7 @@ knob moved at a time from T 0.25, ω 0.01, reach 0.4, E 3, F 0, L 1 (0.1515 + 0.
 | T | 0.2: 0.204 · **0.25: 0.198** · 0.3: 0.198 |
 | ω | 0: 0.202 · **0.01: 0.198** · 0.1: 0.218 |
 
-- The level term takes tapered differences from 0.261 to 0.198, six times what the taper gained, and most of it
+- The level term takes leveled differences from 0.261 to 0.198, six times what the taper gained, and most of it
   by L = 0.5. At §1.4d's reach of 0.15 it is 0.266 to 0.231 (L 0.25: 0.247, 0.5: 0.237, 1: 0.231, 2: 0.231,
   4: 0.233, 8: 0.235), where 29 of the 39 data sets score better and 6 worse, none by more than 0.015: the xkcd
   curve 0.163 to 0.031, Chicago deaths 0.120 to 0.014, the ramp 0.391 to 0.294, fuel economy 0.171 to 0.075,
@@ -731,8 +759,8 @@ knob moved at a time from T 0.25, ω 0.01, reach 0.4, E 3, F 0, L 1 (0.1515 + 0.
 
 ### 1.4f Unsquared spans inside the range
 
-§1.4e's cost on a span's rise, for every window of a given length wherever it lies (`fitTapered`, the taper's
-`inner`, `span`, `spanTo`), in the same reweighting loop. With x a share of the range, S/G gains
+§1.4e's cost on a span's rise, for every window of a given length wherever it lies (`fitLeveled`, the leveling's
+`amount`, `span`, `spanTo`), in the same reweighting loop. With x a share of the range, S/G gains
 
     ν·mean_u √(s·∫ᵤ^(u+s) g'²)  over the windows [u, u + s] in [0, 1],        ν = 2·(ε + ω)·M·(1 − span)
 
@@ -762,7 +790,8 @@ on first differences, the share toward flat.
   whole. A first unit, a rise over the span, put every useful value below 0.1 and pressed most fits to the
   region's edge at 1.
 - **In the app:** "inside: level spans, by" (default 0.1), "inside: span" (20%) and "inside: longest span" (at
-  or below the span: one length); `taperInner`, `taperSpan`, `taperSpanTo` in a link. The Fit panel's row is now
+  or below the span: one length); `taperInner`, `taperSpan`, `taperSpanTo` in a link (since 2026-12-07
+  "leveling, by", "leveling span" and "longest span", below, and `leveling`, `levelSpan`, `levelSpanTo`). The Fit panel's row is now
   "level stretches", one list for the ends and the inside. A fit takes 4 to 13 ms and a* 0.06 to 0.17 s on the
   examples. The lengths from span to longest span are at most 8, evenly spaced (`SPAN_SIZES_MAX`): four a
   segment, as first built, took 0.2 s a fit and 3 s for a* at 80 segments with lengths from 2% to 50%, the
@@ -794,14 +823,14 @@ Measured as §1.4e's table, from its defaults (L 1, reach 0.4, E 3, F 0, T 0.25)
   before it the fit is level over 7% of x only. Dog ages: the small wiggle after its rise goes (1.03 to 1.00),
   its score 0.128 to 0.137. The ramp's level left end shortens (30% of x, 28% at M = 0.1, 11% at 0.5).
 - Several lengths (20% to 40%) score no better than one, and longer or shorter spans no better than 20%.
-- The feature scale with M in, by the tools' search (2026-12-07, `--set penalty=tapered --knobs fitScale`): 0.08,
+- The feature scale with M in, by the tools' search (2026-12-07, `--set penalty=tapered --knobs fitScale`, the penalty's name then): 0.08,
   0.1 and 0.13: 0.161 (0.117 + 0.2 × 0.217 at 0.13) · 0.16: 0.186 · 0.2: 0.188 · **0.25: 0.190** · 0.3: 0.193 ·
   0.4: 0.227 · 0.6: 0.311. The step between 0.13 and 0.16 is one data set: Oklahoma's fit is outside its region
   by more than 1% from 0.16 up (largest ratio 1.007 at 0.13, 1.013 at 0.16, 1.032 at 0.25) and scores 1 there,
   0.119 below, which is 0.023 of the mean. Apart from it the scale hardly matters below 0.3: with the unsquared
   terms in, the fits of Nile and dog ages move by at most 0.04 half-widths in all from a scale of 0.25 to 0.04
   (the sine's by up to 0.5). The default of 25% was set before M and has not been moved.
-- **Defaults by a design** (2026-12-07; targets/README.md, "So are tapered differences' defaults"): a covering
+- **Defaults by a design** (2026-12-07; targets/README.md, "So are leveled differences' defaults"): a covering
   array of strength 3 held at this penalty (859 settings of thirteen knobs, the fit's feature scale from 0.04 to
   1, the data term from 0, the region at three feature scales and three coverages), then coordinate searches
   from its best rows, from the defaults and from a setting picked by eye. They end at 0.136 to 0.145 with
@@ -814,18 +843,60 @@ Measured as §1.4e's table, from its defaults (L 1, reach 0.4, E 3, F 0, T 0.25)
   moving part fewer): 0.102 + 0.2 × 0.224 = 0.146, the fit bending a tenth less and 0.02 of a half-width away
   on average. With it off every cost is in units of ε, which then acts through κ/ε alone, where a fit reaches
   its region's edge. With no reach E, F and L act on nothing at the defaults: the level ends of
-  §1.4e are off, and the fit's ends are leveled by the spans inside alone. The fitter's `TAPER_DEFAULTS` are as
+  §1.4e are off, and the fit's ends are leveled by the spans inside alone. The fitter's `LEVELING_DEFAULTS` are as
   they were. Shaped bends read 0.109, and the steps stay this penalty's weak place (the box 0.416, the step
   0.273, heavisine 0.366, the Nile 0.158). The tuned plain knobs score a little better than §1.4g's two
   prototypes did at the one setting tried for them (0.147), which was not searched and is better on the Nile
   (0.07); the two were then taken out (§1.4g).
+- **The ends' knobs taken out** (2026-12-07): with no reach at the defaults and nothing gained by one (the
+  reach's profile reads 0.143 at none, 0.142 at 5%, 0.167 at 50%), the reach, E, F and L are no longer settings
+  of the app, fields of a link or knobs of the tools, and §1.4d's taper and §1.4e's level ends are then taken
+  out of the fitter too: `taperedLambdas`, the spans from an end and the result's `levelEnds` go, with their
+  tests (commit 716c68c has them), `LEVELING_DEFAULTS` keeps the spans' three values, and `fitLeveled` is
+  `fitIterated` toward straight plus the spans. No fit moved, at either step: five settings scored before any
+  of it, after the knobs went and after the fitter's change agree in every number of their 450 runs (the
+  defaults 0.146). For the fitter's change, which also touches what a score does not read, the fits, their a*,
+  the top of the ambition's range and the objective of sixteen cases (four data sets; the defaults, a data term
+  with several lengths, a leveling that holds the fit outside, none) are the same to the last bit before and
+  after it. What the penalty now is: the squared second differences at a feature scale, the cost on the
+  rise of spans, and a data term that is off. Its name, tapered differences, then referred to nothing in the
+  code, and it is renamed for what it adds to squared differences: **leveled differences**, `penalty=leveled`,
+  with `leveling`, `levelSpan` and `levelSpanTo` (§1.4d's note has the old names and what reads them). The
+  three knobs of the spans are worded for what they do:
+  "leveling, by" (M: each end of a steady trend moves toward the other by at most about M, and a trend rising
+  less than 12·span·(1 − span)·M across the x range is leveled whole, which a line under the knob and the Fit
+  panel's row give for the settings at hand: 0.27 half-widths at the defaults), "leveling span" (the length
+  compared over: no level stretch is shorter, a rise narrower than it is widened, and it trades off with M)
+  and "longest span" (several lengths; the rise leveled whole is then 12·(1 − span)·M times their mean
+  length). That rise is a sharp edge with spans of 20% or of several lengths (a line just below it keeps 1%
+  of its rise, one just above 6% to 8%) and a soft one at the default span of 10% and a scale of 13%, where
+  the squared bends round the fit: half of it keeps nothing, just below it a tenth, twice it 40%, six times it
+  68%, the ends moved in by 0.3·M to 0.65·M and by 1.0·M at six times. A level stretch that reaches the right
+  end of x read "0.763 to 1" in the panel, its last span ending at 1 only to rounding; it now reads
+  "x ≥ 0.763".
+- **The default penalty** (decided 2026-12-07): leveled differences, in the app (`main.js` `penalty`) and the
+  tools (`KNOB_DEFAULTS`); shaped bends were the default before. On the 39 reviewed targets at seeds 1 to 5 the
+  defaults now read 0.102 + 0.2 × 0.224 = 0.146, against shaped bends' 0.058 + 0.2 × 0.256 = 0.109: worse on 25
+  of the 39 (the steps most: the box, heavisine, the Nile 0.037 to 0.208, the step), better on 11 (smooth
+  curves: Chicago's deaths by temperature, methane, Arctic sea ice, chess recall). Besides the score the two
+  differ in kind: leveled differences are one convex problem whose reweighting approaches the minimizer, and
+  the fit is smooth, with nothing counted; shaped bends are a count, searched greedily to a local optimum, with
+  exactly straight pieces. No fit moved; what follows from "the defaults" meaning another penalty:
+  - A link that names no penalty, written for shaped bends until now, shows leveled differences, and its
+    `logRatio`, `flat` and shape costs do nothing there. So does a `--set` or an `--add`, and the tools now print
+    which named knobs do not act (`inertNote`).
+  - The sensitivity screen stays on shaped bends (`SCREEN_BASE`), whose bends its signatures count; drafts of
+    targets are still made from their fit (`DRAFT_KNOBS`), which a draft's bend count needs.
+  - A covering array of knobs without `penalty` among them is of leveled differences; shaped bends' knobs alone
+    are refused there (they would never act).
+  - The README has a section on leveled differences as the default, with the scores; the About text names them.
 - Open: the same windows on second differences (straight stretches, which do not telescope into a pull on the
   ends); a window norm that does not favor an even rise (the sum of |slope| is total variation: no smearing, but
   short steps come back).
 
-### 1.4g Steps and tight bends under tapered differences (two prototypes, tried and taken out)
+### 1.4g Steps and tight bends under leveled differences (two prototypes, tried and taken out)
 
-Tapered differences round a step that shaped bends keep sharp (Nile's drop, the step, the box). A study of
+Leveled differences round a step that shaped bends keep sharp (Nile's drop, the step, the box). A study of
 2026-12-07, with the settings of a link that reads well by eye as the base (T 0.16, ω 0.1, reach 0.15, E 2, F 1,
 spans of 15% to 25%; 0.184 on the 39 reviewed targets at seeds 1 to 5, score + 0.2 × bending, where the defaults
 give 0.190 and shaped bends 0.109), found three terms that each hold a step wide:
@@ -840,7 +911,7 @@ give 0.190 and shaped bends 0.109), found three terms that each hold a step wide
 
 So a discount on sharp bends alone does not sharpen a step, and shorter windows with a smaller scale trade the
 step against noise, the line and a kink where a target limits the bend. Two terms were built as prototypes in
-`fitTapered`, both convex and both off by default, and taken out again the same day (the last point below; the
+`fitLeveled`, both convex and both off by default, and taken out again the same day (the last point below; the
 code and its tests are in commit 7f85f07):
 
 - **Travel** (`taper.travel` = M_t, in the app "inside: level by travel, by", `taperTravel` in a link): every
@@ -890,12 +961,12 @@ scores 1):
   when monotone (not convex, a linear term in the solver, and no better: 0.152 against 0.147, the same on Nile);
   a discount for a pair of opposite bends at neighboring knots (in today's fit of the step the second
   differences are a run of about four one way and four the other, so the pair is not there to find).
-- **Taken out** (2026-12-07). The search for tapered differences' defaults (§1.4f, "Defaults by a design") put
+- **Taken out** (2026-12-07). The search for leveled differences' defaults (§1.4f, "Defaults by a design") put
   the plain knobs at 0.143, a little better than the 0.147 the two reached at the one setting tried for them,
   and that did not pay for two more knobs, a slower reweighting that needed an extrapolation to settle (about
   10 ms a fit against 5), an a* that the app waited 1.2 to 3.4 s for, and fits that follow the number of
   segments at their sharp bends. What goes with them: the Nile at 0.07 (0.158 at the new defaults, 0.037 under shaped bends), at
-  a setting that was never searched, and stretches that are exactly level inside the range. `fitTapered` is as
+  a setting that was never searched, and stretches that are exactly level inside the range. `fitLeveled` is as
   it was before them (no `taper.travel`, `taper.bend`, `linearBends` or `opts.accelerate`; `fitAt` takes no
   `proto.taper`), and a link with `taperTravel` or `taperBend` is reported as an invalid setting and read
   without it. Left open should steps under this penalty be taken up again: the spans from the ends in the
@@ -960,7 +1031,7 @@ the default fit, toward straight, is a line.
    at κ = 1e7, with the same ED of 16.5.
 3. **A data term in phase 2?** As specified, the data enter only through the region. Revisit if fits drift from
    the data in ways the center pull does not prevent.
-   *Tried (2026-12-07, §1.4d):* the solver takes one (`spec.data`), offered with tapered differences. At a weight
+   *Tried (2026-12-07, §1.4d):* the solver takes one (`spec.data`), offered with leveled differences. At a weight
    of ε it moves the fit by at most 0.09 h on the examples tried and does not change the reviewed targets' mean
    score; larger weights score worse. The center is already a P-spline of the same observations.
 4. **Band type and coverage:** decided in phase 1 (§1.2): Bayesian covariance, λ undersmoothed by 1/16. Open:
@@ -1133,43 +1204,69 @@ the default fit, toward straight, is a line.
 - [ ] Diagnostics on the examples, side by side with the earlier project's fits. (lafspline's side is done: every
       example fits in milliseconds and stays within 1% of h at a*. The earlier project's side is still to do.)
 
-- [x] Tapered differences with a data term (§1.4d): the data's least squares in the solver and the QP, weights
+- [x] Leveled differences with a data term (§1.4d): the data's least squares in the solver and the QP, weights
       toward the ends of x, a feature scale as the knob; in the app with its own knobs and links. Tests: the
       ordinary P-spline as a limit, the minimum and the QP with points outside, units, the weights by hand, the
       segments (regression), a*, the end slopes, the half-amplitude scale.
-- [x] Unsquared spans (§1.4e): level ends for tapered differences by a nested group lasso, solved by
-      majorize-minimize (`fitTapered`); the level knob in the app and in links, and the taper's defaults moved to
+- [x] Unsquared spans (§1.4e): level ends for leveled differences by a nested group lasso, solved by
+      majorize-minimize (`fitLeveled`); the level knob in the app and in links, and the taper's defaults moved to
       the best measured. Tests: the cost by hand on a line and a parabola, no level as before, the threshold
       (leveled, halved, kept), the minimum by steps from the fit with points outside and a data term, descent,
       δ, the segments, units, a*; a UI check of where level ends are placed under Aₙ (regression).
 - [x] Unsquared spans inside the range (§1.4f): windows of a given length, or of every length between two,
-      in `fitTapered`'s reweighting; three knobs in the app and in links, and one "level stretches" row. Tests:
+      in `fitLeveled`'s reweighting; three knobs in the app and in links, and one "level stretches" row. Tests:
       the cost by hand on a line (one length and several), a slow trend leveled whole and a steep one's ends
       moved in by M, a wave leveled, the stretch between two rises tilted and the rises wider, the minimum
       with both terms, mirrored data, at most 8 window lengths. Default on at M = 0.1 (decided 2026-12-07; 0.25 on spans of 10% since the design, below).
-- [x] Tapered differences in the tools (`screen-knobs.mjs` knobs and `fitAt`), so that targets, searches and
+- [x] Leveled differences in the tools (`screen-knobs.mjs` knobs and `fitAt`), so that targets, searches and
       designs score them: `penalty` takes `tapered`, with nine knobs under the app's link names (`fitScale`,
       `dataWeight`, `taperReach`, `taperStraight`, `taperFlat`, `taperLevel`, `taperInner`, `taperSpan`,
-      `taperSpanTo`), which act under that penalty alone, as `logRatio` and `flat` act under every other. The
+      `taperSpanTo`; five since the ends' four were taken out, and under new names since the rename, below),
+      which act under that penalty alone, as
+      `logRatio` and `flat` act under every other. The
       scoring hands the fit each run's observations for the data term. The search links `fitScale` to the
       penalty, as `logRatio` is. Checked against the app (Nile's largest ratio and ED at the defaults and at
       another setting) and against the study's script (0.151 + 0.2 × 0.197 = 0.190 at the defaults). Grids and
       what changes for designs made before: targets/README.md (The knobs, Making a covering array).
 - [x] Prototypes for steps and tight bends (§1.4g), both off by default: the travel charged to every span
-      inside and a linear charge on bends beyond a curvature, in `fitTapered`'s reweighting, which takes a
+      inside and a linear charge on bends beyond a curvature, in `fitLeveled`'s reweighting, which takes a
       squared extrapolation every third step when either is on; two knobs in the app and in links, a "sharp
       bends" row, and `fitAt`'s `proto.taper` for studies. Tests: the travel's cost by hand on a line and a
       zigzag, the bend's on a parabola below and above the threshold, an amplitude nothing reaches as the plain
       fit, the minimum with each and both, plain steps and a tenth of the smoothing giving the same fit, a slow
       trend leveled whole and a steep one's ends moved in by M_t, a rise kept narrow and the stretch between two
       rises level, mirrored data, the segments, units, a*; a UI check of the two knobs by a link.
-- [x] Tapered differences' defaults from a covering array and coordinate searches on the reviewed targets
-      (§1.4f, targets/README.md): `fitScale` 0.13, `taperReach` 0, `taperInner` 0.25, `taperSpan` 0.1 in the app
+- [x] Leveled differences' defaults from a covering array and coordinate searches on the reviewed targets
+      (§1.4f, targets/README.md): `fitScale` 0.13, `taperReach` 0, `leveling` 0.25, `levelSpan` 0.1 in the app
       and the tools, 0.143 from 0.190; the fitter's own defaults, the region's, `epsilon` and `logKappa` stay.
       The data term is then off by default (`dataWeight` 0): 0.146.
 - [x] §1.4g's prototypes decided (2026-12-07): neither stays. The travel and the bend are taken out of
-      `fitTapered`, the app, the links and `fitAt`, with their tests and UI check; §1.4g keeps the study and
+      `fitLeveled`, the app, the links and `fitAt`, with their tests and UI check; §1.4g keeps the study and
       what the removal gives up, and commit 7f85f07 the code.
+- [x] The knobs of the taper's ends taken out of the app, the links and the tools (2026-12-07, §1.4f):
+      `taperReach`, `taperStraight`, `taperFlat` and `taperLevel`; no fit moved. The three knobs of the spans
+      are reworded ("leveling, by", "leveling span", "longest span"), with the rise that is leveled whole under
+      the knob and in the Fit panel.
+- [x] The taper's ends taken out of the fitter (2026-12-07, §1.4d, §1.4e): `taperedLambdas`, the spans from an
+      end and `levelEnds` go from `fit.js`, with the tests that were theirs alone (the weights by hand, the
+      outermost weights' segments, slopes at the ends, the ends' spans' cost by hand, a small rise at an end
+      made level); the tests of what stays are ported to the spans (no spans as `fitIterated`'s fit, a* with a
+      data term and with spans, the minimum with a data term and with points outside, the segments and the
+      units of y). The fits, a* and the objective are the same to the last bit.
+- [x] Leveled differences are the default penalty (2026-12-07, §1.4f): the app's state and `KNOB_DEFAULTS`; the
+      screen and the drafts held at shaped bends (`SCREEN_BASE`, `DRAFT_KNOBS`); a note from the tools when a
+      named knob does not act; README, About text and targets/README.md. Tests: the default in both places, the
+      screen's knobs acting at its base and six of them not at the defaults, a draft made from a fit that counts
+      its bends, a design without the penalty refusing shaped bends' knobs, a search from the defaults trying
+      shaped bends at every a/ε, the note; the tests of shaped bends that leaned on the default name them. UI
+      check 7 swaps the knobs both ways and reads the default from a link with no penalty.
+- [x] Tapered differences renamed leveled differences (2026-12-07, §1.4d's note): `penalty=leveled` with
+      `leveling`, `levelSpan` and `levelSpanTo` in links and the tools, `fitLeveled`, `leveledMaxAmbition`,
+      `leveledObjective` and `LEVELING_DEFAULTS` (`amount`, `span`, `spanTo`) in `fit.js`, "leveled differences"
+      in the app. A link under the old names is read as today's; the tools refuse them. Tests: an old link
+      read and written back under the new names, its values out of range dropped under the names it had; a
+      `--set` under an old name refused; a number for the fitter's `leveling` refused. No fit moved (the
+      sixteen cases to the last bit, and the five settings' 450 runs in every number).
 
 ### Phase 3 — Sparse ambition and the ladder report
 - [x] Adaptive-ridge option for D₁ and D₂; count the resulting flat and straight pieces and bends (§1.4).

@@ -11,7 +11,7 @@ import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
     targetIndex, prepareTargets, scoreSettings, regionFor, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
     directionAt, frameHeight, localHalf, outsideOf, bendingShare, weighedScore, parseBendingWeight, KINDS,
-    VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, BENDING_FLOOR, BENDING_WEIGHT,
+    VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, BENDING_FLOOR, BENDING_WEIGHT, DRAFT_KNOBS,
 } from '../tools/targets.mjs';
 import { loadDataSets, defaultRegion, regionAt, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
@@ -549,7 +549,7 @@ test('scores of data sets combine by their mean, by the targets\' weights, with 
  */
 function draftAtDefaults(set) {
     const [{ region: first }] = set.runs;
-    return draftTarget(set.id, first, fitAt(first, KNOB_DEFAULTS));
+    return draftTarget(set.id, first, fitAt(first, DRAFT_KNOBS));
 }
 
 test('settings are scored over data sets: a signal by its mean over seeds, reviewed targets apart from drafts', () => {
@@ -558,11 +558,13 @@ test('settings are scored over data sets: a signal by its mean over seeds, revie
     assert.deepEqual(prepared.sets.map(set => [set.id, set.runs.map(run => run.label), set.target]),
         [['ozone-annual', [''], readTarget('ozone-annual')], ['step', ['1', '2'], readTarget('step')]]);
     // The files say what a good fit shows, which the fit at the defaults need not: their scores are only known
-    // to be in range. What a score must be is checked on a draft made here from seed 1 at the defaults.
-    const filed = scoreSettings(prepared.sets, KNOB_DEFAULTS);
+    // to be in range. What a score must be is checked on a draft made here from seed 1 where drafts are made,
+    // under shaped bends at the defaults (DRAFT_KNOBS), and scored there.
+    assert.ok(scoreSettings(prepared.sets, KNOB_DEFAULTS).rows.every(row => row.score >= 0 && row.score <= 1));
+    const filed = scoreSettings(prepared.sets, DRAFT_KNOBS);
     assert.ok(filed.rows.every(row => row.score >= 0 && row.score <= 1));
     const sets = prepared.sets.map(set => (set.id === 'step' ? { ...set, target: draftAtDefaults(set) } : set));
-    const at = scoreSettings(sets, KNOB_DEFAULTS);
+    const at = scoreSettings(sets, DRAFT_KNOBS);
     const [ozone, signal] = at.rows;
     assert.equal(ozone.reviewed, readTarget('ozone-annual').reviewed);
     assert.equal(ozone.score, filed.rows[0].score);
@@ -573,7 +575,7 @@ test('settings are scored over data sets: a signal by its mean over seeds, revie
     assert.equal(at.drafts.count, groups);
     assert.equal(at.reviewed.count, at.rows.length - groups);
     // far less ambition: the signal's draft is missed in part, and no score leaves 0 to 1
-    const far = scoreSettings(sets, { ...KNOB_DEFAULTS, logRatio: -4 });
+    const far = scoreSettings(sets, { ...DRAFT_KNOBS, logRatio: -4 });
     assert.ok(far.rows[1].score > signal.score);
     assert.ok(far.rows.every(row => row.score >= 0 && row.score <= 1));
     // reviewed only
@@ -693,13 +695,13 @@ test('local data sets are read from their directory and judged by the targets ke
         const opts = { data: new Set(['local:nile-flow']), seeds: [1], localData: true, localDir: local };
         assert.deepEqual(prepareTargets(opts), { sets: [], missing: ['local:nile-flow'] });
         const drafted = draftTarget('local:nile-flow', defaultRegion(sets[0].x, sets[0].y),
-            fitAt(defaultRegion(sets[0].x, sets[0].y), KNOB_DEFAULTS));
+            fitAt(defaultRegion(sets[0].x, sets[0].y), DRAFT_KNOBS));
         assert.equal(drafted.id, 'nile-flow');
         mkdirSync(join(dir, 'targets'));
         writeFileSync(join(dir, 'targets', 'nile-flow.json'), formatTarget(drafted));
         const prepared = prepareTargets(opts);
         assert.deepEqual(prepared.sets.map(set => set.id), ['local:nile-flow']);
-        const scores = scoreSettings(prepared.sets, KNOB_DEFAULTS);
+        const scores = scoreSettings(prepared.sets, DRAFT_KNOBS);
         assert.equal(scores.rows[0].id, 'local:nile-flow');
         assert.equal(scores.rows[0].score, 0);
         assert.equal(targetIndex(new URL('targets/', local)), '[\n    "nile-flow"\n]\n');
@@ -749,10 +751,15 @@ test('a malformed target is refused', () => {
     assert.throws(() => validateTarget({ id: 'x', reviewed: true }, 0, 1), /features/);
 });
 
-test('the Nile\'s draft describes the fit at the defaults, scores 0 there and more at a far setting', () => {
+test('the Nile\'s draft describes the fit it is made from, scores 0 there and more at a far setting', () => {
     const [{ id, x, y }] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
     const nile = defaultRegion(x, y);
-    const fit = fitAt(nile, KNOB_DEFAULTS);
+    // a draft is made under shaped bends at the defaults, whatever the default penalty: their fit counts its
+    // bends, which the draft's last feature needs, and the default's (leveled differences) counts nothing
+    assert.deepEqual(DRAFT_KNOBS, { ...KNOB_DEFAULTS, penalty: 'shaped' });
+    assert.equal(fitAt(nile, KNOB_DEFAULTS).bends, undefined);
+    const fit = fitAt(nile, DRAFT_KNOBS);
+    assert.equal(fit.bends, 2);
     const target = draftTarget(id, nile, fit);
     assert.equal(target.reviewed, false);
     assert.deepEqual(target.features.map(f => f.kind), ['flat', 'down', 'flat', 'bends']);
@@ -760,7 +767,8 @@ test('the Nile\'s draft describes the fit at the defaults, scores 0 there and mo
     assert.equal(scoreTarget(target, nile, fit).total, 0);
     assert.deepEqual(JSON.parse(formatTarget(target)), target);
     // far less ambition follows the center: more bends and no level stretches
-    assert.ok(scoreTarget(target, nile, fitAt(nile, { ...KNOB_DEFAULTS, logRatio: -4 })).score > 0.3);
+    assert.match(target.draftedFrom, /^the fit under shaped bends at the app's defaults: 2·0·1·1 /);
+    assert.ok(scoreTarget(target, nile, fitAt(nile, { ...DRAFT_KNOBS, logRatio: -4 })).score > 0.3);
 });
 
 test('every file in targets/ is a well-formed target of a data set', () => {

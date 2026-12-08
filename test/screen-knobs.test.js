@@ -5,12 +5,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-    KNOB_DEFAULTS, KNOB_VALUES, REGION_DEFAULTS, REGION_KNOBS, SCREEN_KNOBS, BOOT_B_SMALL, BOOT_B_LARGE,
+    KNOB_DEFAULTS, KNOB_VALUES, REGION_DEFAULTS, REGION_KNOBS, SCREEN_KNOBS, SCREEN_BASE, BOOT_B_SMALL, BOOT_B_LARGE,
     BOOT_SMALL_N, plateau, flatShare, loadDataSets, defaultRegion, regionAt, fitAt, signature, screenRegion,
     knobApplies, effectiveKnobs, settingKey, regionKey,
 } from '../tools/screen-knobs.mjs';
 import { FEATURE_SCALE_START, PENALTIES, UNDERSMOOTH_VALUES } from '../src/ui/urlstate.js';
-import { SHAPE_DEFAULTS, TAPER_DEFAULTS } from '../src/core/fit.js';
+import { SHAPE_DEFAULTS, LEVELING_DEFAULTS } from '../src/core/fit.js';
 
 test('the screen\'s defaults are the app\'s', () => {
     // main.js imports d3, so its state is read as text
@@ -29,7 +29,7 @@ test('the screen\'s defaults are the app\'s', () => {
     has(`const BOOT_SMALL_N = ${BOOT_SMALL_N};`);
     has('region: \'boot\',');
     has('lambdaMode: \'scale\',');
-    has('penalty: \'shaped\',');
+    has('penalty: \'leveled\',');
     has('ambitionFrom: \'ratio\',');
     has(`bendLength: ${KNOB_DEFAULTS.bendLength},`);
     has('extremumCost: SHAPE_DEFAULTS.extremum,');
@@ -47,14 +47,17 @@ test('the screen\'s defaults are the app\'s', () => {
     assert.equal(KNOB_DEFAULTS.alpha, REGION_DEFAULTS.alpha);
     assert.equal(KNOB_DEFAULTS.featureScale, FEATURE_SCALE_START);
     assert.deepEqual([...KNOB_VALUES.penalty].sort(), [...PENALTIES].sort());
-    // tapered differences: the feature scale, the data term, the reach and the spans inside are in main.js, where
-    // a search on the reviewed targets left them; the rest of the taper is the fitter's defaults
-    for (const knob of ['fitScale', 'dataWeight', 'taperReach', 'taperInner', 'taperSpan'])
+    // leveled differences: the feature scale, the data term and the leveling are in main.js, where a search on
+    // the reviewed targets left them; the longest span is the fitter's default
+    for (const knob of ['fitScale', 'dataWeight', 'leveling', 'levelSpan'])
         has(`${knob}: ${KNOB_DEFAULTS[knob]},`);
-    for (const [knob, key] of Object.entries({ taperStraight: 'straight', taperFlat: 'flat', taperLevel: 'level',
-        taperSpanTo: 'spanTo' })) {
-        has(`${knob}: TAPER_DEFAULTS.${key},`);
-        assert.equal(KNOB_DEFAULTS[knob], TAPER_DEFAULTS[key], knob);
+    has('levelSpanTo: LEVELING_DEFAULTS.spanTo,');
+    assert.equal(KNOB_DEFAULTS.levelSpanTo, LEVELING_DEFAULTS.spanTo);
+    // the taper at the ends of x was taken out: neither the app nor the tools have a setting named for it
+    for (const knob of ['taperReach', 'taperStraight', 'taperFlat', 'taperLevel']) {
+        assert.equal(knob in KNOB_DEFAULTS, false, knob);
+        assert.equal(knob in KNOB_VALUES, false, knob);
+        assert.equal(main.includes(knob), false, knob);
     }
     assert.deepEqual([...KNOB_VALUES.undersmooth].sort(), [...UNDERSMOOTH_VALUES].sort());
 });
@@ -70,25 +73,30 @@ test('each knob\'s values hold its default once, numbers in ascending order and 
     }
     // the screen moves the fit's number knobs, and none of the region's
     assert.ok(SCREEN_KNOBS.every(knob => typeof KNOB_DEFAULTS[knob] === 'number' && !REGION_KNOBS.includes(knob)));
+    // and every one of them acts where the screen moves it from: the defaults under shaped bends, which are not
+    // the default penalty (under leveled differences six of the eight would move nothing)
+    assert.deepEqual(SCREEN_BASE, { ...KNOB_DEFAULTS, penalty: 'shaped' });
+    assert.ok(SCREEN_KNOBS.every(knob => knobApplies(knob, SCREEN_BASE)));
+    assert.equal(KNOB_DEFAULTS.penalty, 'leveled');
+    assert.equal(SCREEN_KNOBS.filter(knob => !knobApplies(knob, KNOB_DEFAULTS)).length, 6);
 });
 
 test('a knob that does not act at a setting does not tell two settings apart', () => {
-    const shaped = { ...KNOB_DEFAULTS };
+    const shaped = { ...KNOB_DEFAULTS, penalty: 'shaped' };
     const sparse = { ...KNOB_DEFAULTS, penalty: 'sparse' };
     const gcv = { ...KNOB_DEFAULTS, lambdaMode: 'gcv' };
-    const TAPER = ['fitScale', 'dataWeight', 'taperReach', 'taperStraight', 'taperFlat', 'taperLevel', 'taperInner',
-        'taperSpan', 'taperSpanTo'];
+    const LEVELED = ['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo'];
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, shaped)),
-        ['q', ...TAPER, 'undersmooth']);
+        ['q', ...LEVELED, 'undersmooth']);
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, sparse)),
-        ['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...TAPER, 'undersmooth']);
-    // tapered differences read their own knobs, and neither a/ε nor the share toward flat
-    const tapered = { ...KNOB_DEFAULTS, penalty: 'tapered' };
-    assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, tapered)),
+        ['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...LEVELED, 'undersmooth']);
+    // leveled differences read their own knobs, and neither a/ε nor the share toward flat
+    const leveled = { ...KNOB_DEFAULTS };
+    assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, leveled)),
         ['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', 'undersmooth']);
-    assert.equal(settingKey({ ...tapered, logRatio: -3, flat: 0.5 }), settingKey(tapered));
-    assert.notEqual(settingKey({ ...tapered, fitScale: 0.16 }), settingKey(tapered));
-    assert.equal(settingKey({ ...shaped, fitScale: 0.16, taperInner: 1 }), settingKey(shaped));
+    assert.equal(settingKey({ ...leveled, logRatio: -3, flat: 0.5 }), settingKey(leveled));
+    assert.notEqual(settingKey({ ...leveled, fitScale: 0.16 }), settingKey(leveled));
+    assert.equal(settingKey({ ...shaped, fitScale: 0.16, leveling: 1 }), settingKey(shaped));
     assert.ok(knobApplies('q', { ...KNOB_DEFAULTS, penalty: 'power' }));
     assert.ok(knobApplies('undersmooth', gcv) && !knobApplies('featureScale', gcv));
     // the same setting, whatever the knobs that do not act there say, and in whatever order it is written
@@ -136,16 +144,16 @@ test('the Nile under each penalty, and in a region at other knobs, as the app sh
         gcv.half);
 });
 
-test('tapered differences: the Nile as the app shows it, with the data term\'s observations', () => {
+test('leveled differences: the Nile as the app shows it, with the data term\'s observations', () => {
     const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
     const region = defaultRegion(nile.x, nile.y);
-    const tapered = { ...KNOB_DEFAULTS, penalty: 'tapered' };
+    const leveled = { ...KNOB_DEFAULTS, penalty: 'leveled' };
     const data = { x: nile.x, y: nile.y };
     // the app's readouts (2026-12-07): the largest |g − c|/h and the effective dimension, at the defaults and at
-    // a setting with every tapered knob but two off its default
-    const other = { ...tapered, fitScale: 0.16, dataWeight: 0.1, taperReach: 0.15, taperStraight: 2, taperFlat: 1,
-        taperInner: 0.1, taperSpan: 0.15, taperSpanTo: 0.25 };
-    for (const [knobs, ratio, ed] of [[tapered, 0.9693, 2.755], [other, 1.0000, 3.432]]) {
+    // a setting with every leveled knob off its default
+    const other = { ...leveled, fitScale: 0.16, dataWeight: 0.1, leveling: 0.1, levelSpan: 0.15,
+        levelSpanTo: 0.25 };
+    for (const [knobs, ratio, ed] of [[leveled, 0.9693, 2.755], [other, 1.0001, 5.514]]) {
         const fit = fitAt(region, knobs, { data });
         assert.ok(Math.abs(fit.maxRatio - ratio) < 5e-5, `largest ratio ${fit.maxRatio}`);
         assert.ok(Math.abs(fit.ed - ed) < 5e-4, `ED ${fit.ed}`);
@@ -156,38 +164,35 @@ test('tapered differences: the Nile as the app shows it, with the data term\'s o
         assert.equal(signature(fit), 'smooth');
         assert.equal(fit.bendAt, undefined);
     }
-    // the knobs that do not act there change nothing, and each tapered knob changes the fit
-    const at = fitAt(region, tapered, { data });
-    assert.deepEqual(fitAt(region, { ...tapered, logRatio: -4, flat: 0.5, bendLength: 0.1, q: 0.5 }, { data }).g, at.g);
-    for (const [knob, value] of Object.entries({ fitScale: 0.16, dataWeight: 0.1, taperReach: 0.15, taperInner: 0.1,
-        taperSpan: 0.3, taperSpanTo: 0.4 }))
-        assert.notDeepEqual(fitAt(region, { ...tapered, [knob]: value }, { data }).g, at.g, knob);
+    // the knobs that do not act there change nothing, and each leveled knob changes the fit
+    const at = fitAt(region, leveled, { data });
+    assert.deepEqual(fitAt(region, { ...leveled, logRatio: -4, flat: 0.5, bendLength: 0.1, q: 0.5 }, { data }).g, at.g);
+    for (const [knob, value] of Object.entries({ fitScale: 0.16, dataWeight: 0.1, leveling: 0.1, levelSpan: 0.3,
+        levelSpanTo: 0.4 }))
+        assert.notDeepEqual(fitAt(region, { ...leveled, [knob]: value }, { data }).g, at.g, knob);
     // with no data term every cost is in units of ε, so ε acts through κ/ε alone, where a fit reaches the
     // region's edge: not at the defaults, whose fit stays inside (to rounding: 1e-11 half-widths measured); with
     // a data term it sets the share of the pull that goes to the center
-    const moved = fitAt(region, { ...tapered, epsilon: 0.03 }, { data });
+    const moved = fitAt(region, { ...leveled, epsilon: 0.03 }, { data });
     for (let j = 0; j < at.g.length; j++)
         assert.ok(Math.abs(moved.g[j] - at.g[j]) < 1e-9 * region.half[j], `epsilon at grid point ${j}`);
-    const weighed = { ...tapered, dataWeight: 0.01 };
+    const weighed = { ...leveled, dataWeight: 0.01 };
     assert.notDeepEqual(fitAt(region, { ...weighed, epsilon: 0.03 }, { data }).g, fitAt(region, weighed, { data }).g);
     // the weight outside the region acts where a fit reaches the region's edge: not at the defaults, whose fit
     // stays inside (0.9693), and at the other setting
-    assert.deepEqual(fitAt(region, { ...tapered, logKappa: 3 }, { data }).g, at.g);
+    assert.deepEqual(fitAt(region, { ...leveled, logKappa: 3 }, { data }).g, at.g);
     assert.notDeepEqual(fitAt(region, { ...other, logKappa: 3 }, { data }).g, fitAt(region, other, { data }).g);
-    // the ends' three costs act where there is a reach, which the defaults have none of
-    const reached = { ...tapered, taperReach: 0.15 };
-    for (const [knob, value] of Object.entries({ taperStraight: 10, taperFlat: 10, taperLevel: 2 })) {
-        assert.deepEqual(fitAt(region, { ...tapered, [knob]: value }, { data }).g, at.g, knob);
-        assert.notDeepEqual(fitAt(region, { ...reached, [knob]: value }, { data }).g,
-            fitAt(region, reached, { data }).g, knob);
-    }
+    // the taper at the ends of x was taken out, with its four knobs: a setting that still names one is fitted as
+    // if it did not
+    for (const [knob, value] of Object.entries({ taperReach: 0.4, taperStraight: 10, taperFlat: 10, taperLevel: 2 }))
+        assert.deepEqual(fitAt(region, { ...leveled, [knob]: value }, { data }).g, at.g, knob);
     // the data term needs the observations: without them a weight above 0 is refused, and none, the default,
     // is fitted
     assert.throws(() => fitAt(region, weighed), /need the observations/);
     assert.throws(() => fitAt(region, weighed, { data: {} }), /need the observations/);
-    assert.deepEqual(fitAt(region, tapered).g, at.g);
+    assert.deepEqual(fitAt(region, leveled).g, at.g);
     // a feature scale beyond the top of the range is clamped, as an a/ε is
-    assert.equal(fitAt(region, { ...tapered, fitScale: 100 }, { data }).clamped, true);
+    assert.equal(fitAt(region, { ...leveled, fitScale: 100 }, { data }).clamped, true);
 });
 
 test('plateau: the stretch of same signatures around the default', () => {
@@ -203,7 +208,7 @@ test('flatShare: level on the first half, rising on the second', () => {
     assert.ok(Math.abs(flatShare(grid, g, 1) - 0.5) < 1e-12);
 });
 
-test('the Nile at the defaults: 2 bends, 1 inflection, 1 step, as the app shows', () => {
+test('the screen\'s base, the Nile under shaped bends: 2 bends, 1 inflection, 1 step, as the app shows', () => {
     const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
     const screen = screenRegion(defaultRegion(nile.x, nile.y), ['flat']);
     assert.equal(screen.base.signature, '2·0·1·1');
@@ -220,16 +225,17 @@ test('level stretches inside a rise or a fall are read with the rise each stands
         const [set] = loadDataSets({ data: new Set([id]), seeds: [1] });
         return defaultRegion(set.x, set.y);
     });
-    // at the defaults dog ages' fit is level over about 1.25 to 1.63 years, inside the rise, where the region is
-    // nearly twice as wide as at its median; the stretch stands in for 0.28 half-widths of rise
-    const now = fitAt(dog, KNOB_DEFAULTS);
+    // under shaped bends (the default penalty until 2026-12-07) dog ages' fit is level over about 1.25 to 1.63
+    // years, inside the rise, where the region is nearly twice as wide as at its median; the stretch stands in
+    // for 0.28 half-widths of rise
+    const now = fitAt(dog, SCREEN_BASE);
     assert.equal(signature(now), '3·0·2·2');
     assert.equal(now.terraces.length, 1);
     assert.ok(Math.abs(now.terraces[0].x0 - 1.2517) < 1e-3 && Math.abs(now.terraces[0].x1 - 1.6313) < 1e-3);
     assert.ok(Math.abs(now.terraces[0].rise - 0.28) < 0.01, `${now.terraces[0].rise}`);
     // Colorado's peaks after the dam: level over 1969.5 to 1982.2 between two falls, standing in for 1.5
     // half-widths
-    const held = fitAt(colorado, KNOB_DEFAULTS);
+    const held = fitAt(colorado, SCREEN_BASE);
     assert.equal(held.terraces.length, 1);
     assert.ok(Math.abs(held.terraces[0].rise - 1.49) < 0.01, `${held.terraces[0].rise}`);
 });
@@ -239,21 +245,21 @@ test('the share toward flat by the region\'s width takes dog ages\' step out of 
         const [set] = loadDataSets({ data: new Set([id]), seeds: [1] });
         return defaultRegion(set.x, set.y);
     });
-    // regression: dog ages' default fit is level over 1.25 to 1.63 years inside the rise, where the region is
-    // nearly twice its median width. With the weights (power 0.75) the rise has no level stretch and no
-    // inflection: three bends that all turn the same way, and the fit stays inside the region
-    assert.equal(fitAt(dog, KNOB_DEFAULTS).terraces.length, 1);
-    const weighted = fitAt(dog, KNOB_DEFAULTS, { flatWidth: 0.75 });
+    // regression: dog ages' fit under shaped bends is level over 1.25 to 1.63 years inside the rise, where the
+    // region is nearly twice its median width. With the weights (power 0.75) the rise has no level stretch and
+    // no inflection: three bends that all turn the same way, and the fit stays inside the region
+    assert.equal(fitAt(dog, SCREEN_BASE).terraces.length, 1);
+    const weighted = fitAt(dog, SCREEN_BASE, { flatWidth: 0.75 });
     assert.equal(signature(weighted), '3·0·0·1');
     assert.equal(weighted.terraces.length, 0);
     assert.equal(weighted.leaves, false);
-    assert.deepEqual(fitAt(dog, KNOB_DEFAULTS, { flatWidth: 0 }).g, fitAt(dog, KNOB_DEFAULTS).g);
+    assert.deepEqual(fitAt(dog, SCREEN_BASE, { flatWidth: 0 }).g, fitAt(dog, SCREEN_BASE).g);
     // Colorado's level stretch after the dam lies where the region is about its median width: the same fit
-    const held = fitAt(colorado, KNOB_DEFAULTS);
-    assert.deepEqual(fitAt(colorado, KNOB_DEFAULTS, { flatWidth: 0.75 }).g, held.g);
+    const held = fitAt(colorado, SCREEN_BASE);
+    assert.deepEqual(fitAt(colorado, SCREEN_BASE, { flatWidth: 0.75 }).g, held.g);
     // the other sign, more level where the region is wide: dog ages' step stays, in another fit inside the region
-    const more = fitAt(dog, KNOB_DEFAULTS, { flatWidth: -0.5 });
+    const more = fitAt(dog, SCREEN_BASE, { flatWidth: -0.5 });
     assert.equal(more.terraces.length, 1);
     assert.equal(more.leaves, false);
-    assert.notDeepEqual(more.g, fitAt(dog, KNOB_DEFAULTS).g);
+    assert.notDeepEqual(more.g, fitAt(dog, SCREEN_BASE).g);
 });

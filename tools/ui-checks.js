@@ -17,9 +17,10 @@
 // 6. A link to a data set that is not here, put in the address of the open page, shows the default data set and
 //    says so. (Regression: only a link the page was opened with was checked; on a change of the hash the name went
 //    to the simulator as a signal's, which threw, and the page kept the chart of the data set before.)
-// 7. Tapered differences, chosen by a link: the fit's own knobs take the place of a/ε and the share toward flat,
-//    the readouts name the penalty and give its ends and its data term, the fit is inside the region, and the link
-//    before brings the other knobs back.
+// 7. Leveled differences, chosen by a link: the fit's own knobs take the place of a/ε and the share toward flat,
+//    the readouts name the penalty and give its leveling and its data term, and the fit is inside the region.
+//    A link to shaped bends brings the other knobs back, and a link that names no penalty shows leveled
+//    differences, the default (since 2026-12-07; shaped bends before).
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -232,33 +233,50 @@
             return Boolean(node) && node.offsetParent !== null;
         };
         const readouts = () => document.getElementById('readouts').innerText;
-        location.hash = '#penalty=tapered&taperReach=0.4&taperFlat=3&taperLevel=2';
+        // a link written when the penalty was tapered differences: its name and taperInner are read as today's, and
+        // its two fields of the taper at the ends of x, whose knobs were taken out, are ignored
+        location.hash = '#penalty=tapered&taperInner=0.5&taperReach=0.4&taperLevel=2';
         await wait(2500);
-        const knobs = shown('feature scale of the fit') && shown('data term') && shown('ends: reach')
-            && shown('ends: level a rise of') && shown('inside: level spans, by') && shown('inside: span')
-            && !shown('ambition (a/ε)') && !shown('toward flat');
+        const knobs = shown('feature scale of the fit') && shown('data term') && shown('leveling, by')
+            && shown('leveling span') && shown('longest span') && !shown('ends:') && !shown('inside:')
+            && !shown('ambition (a/ε)') && !shown('toward flat')
+            && /rising less than about 0\.54 half-widths/.test(fieldOf('leveling, by').innerText);
         const text = readouts();
-        const rows = /tapered differences/.test(text) && /slopes at 3/.test(text) && /data term ω/.test(text)
+        // the row's note is in its tip: the leveling as set, and the rise it takes out whole
+        const tip = [...document.querySelectorAll('#readouts dt')]
+            .find(node => node.firstChild.textContent.trim() === 'level stretches')?.querySelector('.info')
+            ?.dataset.tip ?? '';
+        const rows = /leveled differences/.test(text)
+            && /leveling by 0\.5 on spans of 10% of x: a steady trend that rises less than about 0\.54 /i.test(tip)
+            && /data term ω/.test(text) && !/slopes at/.test(text) && !/^ends\b/m.test(text)
             && /level stretches\s*i?\s*(x ≤|x ≥|all of x|[\d.]+ to|none)/.test(text);
         const inside = /fit ∈ region|fit within the region/.test(text);
         // Regression: the level stretches were placed by the region's grid, which for Aₙ is one x per interval in
         // no order of x: the logistic ramp read "x ≤ 0.167 and x ≥ 0.458", a level right end that began before
-        // the rise. They are shares of the spline's range: with a reach of 40% of [0, 1], below 0.4 and above 0.6.
-        location.hash = '#penalty=tapered&region=An&taperReach=0.4&taperLevel=1&taperInner=0';
+        // the rise. They are shares of the spline's range: the ramp's two level ends, below 0.4 and above 0.6.
+        // (And a stretch that reaches the right end read "0.763 to 1", its last span ending at 1 to rounding.)
+        location.hash = '#penalty=leveled&region=An&leveling=0.5';
         await wait(4000);
         const level = readouts().match(/level stretches\s*i?\s*x ≤ ([\d.]+), x ≥ ([\d.]+)/);
         const placed = Boolean(level) && Number(level[1]) > 0 && Number(level[1]) <= 0.4 && Number(level[2]) >= 0.6
             && Number(level[2]) < 1;
-        location.hash = before;
+        location.hash = '#penalty=shaped';
         await wait(2500);
         const back = shown('ambition (a/ε)') && shown('toward flat') && !shown('feature scale of the fit')
-            && !/tapered differences/.test(readouts());
-        if (!knobs || !rows || !inside || !placed || !back) {
-            console.error(`tapered differences: knobs ${knobs}, readout rows ${rows}, fit inside ${inside}, level `
+            && !shown('leveling, by') && !/leveled differences/.test(readouts());
+        // no penalty in the link: the default
+        location.hash = '';
+        await wait(2500);
+        const byDefault = shown('feature scale of the fit') && shown('leveling, by') && !shown('ambition (a/ε)')
+            && !shown('toward flat') && /leveled differences/.test(readouts());
+        location.hash = before;
+        await wait(2500);
+        if (!knobs || !rows || !inside || !placed || !back || !byDefault) {
+            console.error(`leveled differences: knobs ${knobs}, readout rows ${rows}, fit inside ${inside}, level `
                 + `ends placed under Aₙ ${placed} (${level ? level.slice(1).join(', ') : 'no row'}), the other knobs `
-                + `back ${back}`);
+                + `back under shaped bends ${back}, the default with no penalty in the link ${byDefault}`);
         }
-        results.push({ key: 'tapered differences', ok: knobs && rows && inside && placed && back });
+        results.push({ key: 'leveled differences', ok: knobs && rows && inside && placed && back && byDefault });
     }
 
     return results;

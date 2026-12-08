@@ -25,13 +25,13 @@ test('the combinations asked for are those whose knobs can act together', () => 
     assert.equal(triples.combinations, 25 + 25 + 125 + 125);
     assert.deepEqual(uncovered(triples.settings, triples.knobs, 3), { missing: [], asked: 300 });
 
-    // tapered differences take their ambition from the fit's feature scale: it acts under them alone and a/ε
+    // leveled differences take their ambition from the fit's feature scale: it acts under them alone and a/ε
     // under every other penalty, so the two are never paired. logRatio (13) with the 4 other penalties, fitScale
-    // (9) with tapered
+    // (9) with leveled
     const scales = coveringDesign({ knobs: ['penalty', 'logRatio', 'fitScale'], strength: 2 });
     assert.equal(scales.combinations, 4 * 13 + 9);
     assert.deepEqual(uncovered(scales.settings, scales.knobs, 2), { missing: [], asked: 61 });
-    assert.ok(scales.settings.every(knobs => knobs.penalty === 'tapered'
+    assert.ok(scales.settings.every(knobs => knobs.penalty === 'leveled'
         ? knobs.logRatio === KNOB_DEFAULTS.logRatio
         : knobs.fitScale === KNOB_DEFAULTS.fitScale));
     assert.ok(triples.settings.length >= 200, `${triples.settings.length} rows`);
@@ -48,8 +48,8 @@ test('a combination counts only in a row where its knobs act', () => {
     const settings = [];
     for (const epsilon of KNOB_VALUES.epsilon) {
         for (const bendLength of KNOB_VALUES.bendLength)
-            settings.push({ ...KNOB_DEFAULTS, bendLength, epsilon });
-        for (const penalty of ['sparse', 'power', 'quadratic', 'tapered'])
+            settings.push({ ...KNOB_DEFAULTS, penalty: 'shaped', bendLength, epsilon });
+        for (const penalty of ['sparse', 'power', 'quadratic', 'leveled'])
             settings.push({ ...KNOB_DEFAULTS, penalty, epsilon });
     }
     assert.deepEqual(uncovered(settings, names, 2), { missing: [], asked: 9 + 25 + 45 });
@@ -62,10 +62,11 @@ test('a combination counts only in a row where its knobs act', () => {
     assert.deepEqual(uncovered(moved, names, 2).missing, [{ bendLength: 0.15, epsilon: 1 }]);
 
     // regression: a knob outside the design stays at its default and lets nothing act. q never acts without the
-    // penalty in the design, so only flat with epsilon is asked for (the check once tried every penalty)
-    const plain = KNOB_VALUES.flat.flatMap(flat => KNOB_VALUES.epsilon.map(epsilon => ({ ...KNOB_DEFAULTS, flat,
-        epsilon })));
-    assert.deepEqual(uncovered(plain, ['q', 'flat', 'epsilon'], 2), { missing: [], asked: 9 * 5 });
+    // penalty in the design, which is then leveled differences, the default: only their feature scale with
+    // epsilon is asked for (the check once tried every penalty)
+    const plain = KNOB_VALUES.fitScale.flatMap(fitScale => KNOB_VALUES.epsilon.map(epsilon => ({ ...KNOB_DEFAULTS,
+        fitScale, epsilon })));
+    assert.deepEqual(uncovered(plain, ['q', 'fitScale', 'epsilon'], 2), { missing: [], asked: 9 * 5 });
 
     // and a row taken out is missed
     const fewer = settings.filter(knobs => !(knobs.penalty === 'quadratic' && knobs.epsilon === 0.3));
@@ -118,7 +119,12 @@ test('triples of nested knobs are covered; a design of some knobs leaves the oth
 
 test('what cannot be made is refused', () => {
     // q acts under the power penalty, which a design without the penalty never has
-    assert.throws(() => coveringDesign({ knobs: ['q', 'flat', 'epsilon'] }), /q would never act/);
+    assert.throws(() => coveringDesign({ knobs: ['q', 'fitScale', 'epsilon'] }), /q would never act/);
+    // nor do shaped bends' knobs, or a/ε and the share toward flat, since the default penalty is leveled
+    // differences (2026-12-07): a design of them has the penalty in it
+    assert.throws(() => coveringDesign({ knobs: ['flat', 'bendLength', 'epsilon'] }),
+        /flat, bendLength would never act/);
+    assert.equal(coveringDesign({ knobs: ['penalty', 'flat', 'bendLength', 'epsilon'], strength: 2 }).strength, 2);
     assert.throws(() => coveringDesign({ strength: 4 }), /strength 4/);
     assert.throws(() => coveringDesign({ knobs: ['flat', 'epsilon'] }), /at least 3/);
     assert.throws(() => coveringDesign({ knobs: ['flat', 'epsilon', 'nope'] }), /at least 3/);

@@ -200,11 +200,10 @@ function anSteps(view, st) {
  * inflections are kinds of bends, so the penalty's finer costs are left to the readouts.
  */
 function preferPhrase(st) {
-    if (st.penalty === 'tapered') {
-        if (st.taperInner > 0)
+    if (st.penalty === 'leveled') {
+        if (st.leveling > 0)
             return 'preferring straight lines and level stretches';
-        return `preferring straight lines${(st.taperFlat > 0 || st.taperLevel > 0) && st.taperReach > 0
-            ? ' and level ends' : ''}`;
+        return 'preferring straight lines';
     }
     const prefer = st.flat === 0 ? 'straight lines' : 'flatness';
     if (st.penalty === 'quadratic')

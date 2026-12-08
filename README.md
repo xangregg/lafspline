@@ -12,7 +12,8 @@ equally spaced knots with a penalty on the differences of their coefficients):
    bounds the residuals' sums over intervals at every scale.
 2. **The Least Ambitious Fit**: a second P-spline, penalized severely for leaving the region, slightly for its
    distance from the region's center, and for *ambition*, its departure from a straight line or a constant. The
-   ambition can be the squared differences, the number of bends or steps, shaped bends (that number with costs for
+   ambition can be leveled differences (the default: squared differences with a cost that levels small rises),
+   the squared differences alone, the number of bends or steps, shaped bends (that number with costs for
    rounding, extremes and inflections), or the differences' sizes to a power.
 
 Every fit reports which region it was checked against, whether it stays inside, and what the region covers under
@@ -37,7 +38,8 @@ a box for the fit's mean over it). The first term makes the region nearly
 hard (κ = 10^3.5 in the app); the second is a slight pull toward the center (ε = 0.01, the low end of the app's
 range of 0.01 to 1) that also makes the fit unique. All
 terms are scaled by the region's median half-width, with x mapped to [0, 1], so they mean the same whatever the
-units, the number of segments or the grid density. Inside the region only the ambition weight a and ε trade off, so
+units, the number of segments or the grid density. Inside the region only the ambition weight a and ε trade off.
+Under the default penalty, leveled differences, the knob for it is a **feature scale** (below). Under the others
 the knob is **a/ε** (default 0.01): with a count of bends, a plain bend is kept only if it brings the fit closer to
 the center by more than a/ε in mean squared half-widths. The readout also gives a relative to **a\***, the largest
 ambition at which the fit still stays inside the region (to within 1% of its half-width); above a\* the fit gives
@@ -49,9 +51,41 @@ default), from a constant (first differences). How it is counted is the choice o
 
 The app's defaults for the share toward flat, the bend length, the cost of an inflection, κ and ε are where a
 search over the settings ended on the reviewed targets, the written-down judgments of what a good fit shows on
-each example ([targets/README.md](targets/README.md)); they were 15%, 5%, 1, 10⁴ and 0.1 before.
+each example ([targets/README.md](targets/README.md)); they were 15%, 5%, 1, 10⁴ and 0.1 before. Leveled
+differences' feature scale, leveling and span are where a second search ended, for that penalty alone.
 
-### Shaped bends (the default penalty)
+### Leveled differences (the default penalty)
+
+Closest to an ordinary P-spline, and one convex problem. The ambition is the squared second differences, a·∫g″²
+with x mapped to [0, 1], and its weight is set by a **feature scale** T, a share of the x range (13% by default):
+a = ε·(T/2π)⁴, at which a sine of period T keeps about half its amplitude inside a wide region, as the band's λ by
+feature scale does. Longer features are kept, shorter ones smoothed away, wherever the region allows it.
+
+Squared differences alone never make a stretch exactly level: a small rise is cheap, so the fit keeps every one
+the center has. The **leveling** adds a cost on the rise of every span of x of a given length s (10% of the range
+by default) that is not squared: each window [u, u + s] pays √(s·∫g′²) over it, at a weight set by M, a distance
+in median half-widths (0.25 by default). Like a lasso on groups, it takes small rises out whole. A steady trend
+that rises less than about 12·s·(1 − s)·M across the x range (0.27 half-widths at the defaults) is leveled
+entirely; a steeper one keeps its slope and has each end moved toward the other by up to about M. That edge is
+sharp with spans of 20% or more; at the defaults the squared differences round the fit and it is soft (measured
+on a line: half that rise keeps nothing, just below it a tenth, twice it 40%). The readouts list the stretches
+that came out level. With M at 0 the penalty is the squared differences at the feature scale.
+A least-squares term on the observations themselves can be added beside the pull to the region's center (the
+data term ω, off by default).
+
+It is solved by majorize-minimize (iteratively reweighted squared differences), which approaches the minimizer,
+and the readouts say whether the iteration settled. The fit is smooth: no piece is exactly straight, and nothing
+is counted, so the readouts give no bends, extremes or inflections.
+
+What it gives up: a step. A sudden change of level is rounded, where shaped bends keep it sharp. On the reviewed
+targets (39 data sets, signals at five seeds; the mean score plus 0.2 × the share of the first fit's bending the
+fit keeps, lower is better) leveled differences read 0.146 at the defaults and shaped bends 0.109. They score
+worse than shaped bends by more than 0.01 on 25 of the 39 and better on 11, and the four largest losses are the
+data sets with steps (the box, heavisine, the Nile's drop, the step: 0.14 to 0.23 worse each); the largest gains
+are on smooth curves (Chicago's deaths by temperature, methane's growth, Arctic sea ice). Shaped bends were the
+default until 2026-12-07.
+
+### Shaped bends
 
 The starting point is the **number** of bends: each nonzero second difference of β costs the same, so the fit is
 made of exactly straight pieces joined by bends. The count is approximated by the adaptive ridge (Frommlet & Nuel

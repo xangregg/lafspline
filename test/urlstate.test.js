@@ -10,8 +10,7 @@ const DEFAULTS = {
     alpha: 0.95, covariance: 'bayes', bootWeights: 'matched', lambdaMode: 'gcv', logLambda: 0, undersmooth: 1 / 16,
     nseg: null, diff: 2, penalty: 'quadratic', ambitionFrom: 'ratio', logRatio: -2, ambition: 0, flat: 0,
     bendLength: 0.05, extremumCost: 2, inflectionCost: 1, localMoves: false, flatWidth: 0,
-    extremeTurns: false, fitScale: 0.13, dataWeight: 0, taperReach: 0, taperStraight: 3, taperFlat: 0, taperLevel: 1,
-    taperInner: 0.25, taperSpan: 0.1, taperSpanTo: 0,
+    extremeTurns: false, fitScale: 0.13, dataWeight: 0, leveling: 0.25, levelSpan: 0.1, levelSpanTo: 0,
     logKappa: 4, epsilon: 0.1, showData: true, showCenter: true, showBand: true, showFit: true,
     featureScale: 0.1, view: 'single', anchors: [], lower: null, upper: null,
     panes: ['example:nile-flow', 'sine', 'box', 'step', 'example:ozone-annual', 'ramp'],
@@ -295,22 +294,35 @@ test('only the ambition knob in use is written, and an older link\'s ambition ke
     assert.equal(both.state.ambitionFrom, 'ratio');
 });
 
-test('tapered differences: the penalty and its knobs round-trip, and values out of range are dropped', async () => {
-    const st = { ...DEFAULTS, penalty: 'tapered', fitScale: 0.4, dataWeight: 0.05, taperReach: 0.3, taperStraight: 1,
-        taperFlat: 25, taperLevel: 2.5, taperInner: 0.3, taperSpan: 0.15, taperSpanTo: 0.35 };
+test('leveled differences: the penalty and its knobs round-trip, and values out of range are dropped', async () => {
+    const st = { ...DEFAULTS, penalty: 'leveled', fitScale: 0.4, dataWeight: 0.05, leveling: 0.3, levelSpan: 0.15,
+        levelSpanTo: 0.35 };
     const { hash } = await stateToHash(st, DEFAULTS);
-    assert.equal(hash, '#penalty=tapered&fitScale=0.4&dataWeight=0.05&taperReach=0.3&taperStraight=1&taperFlat=25'
-        + '&taperLevel=2.5&taperInner=0.3&taperSpan=0.15&taperSpanTo=0.35');
+    assert.equal(hash, '#penalty=leveled&fitScale=0.4&dataWeight=0.05&leveling=0.3&levelSpan=0.15&levelSpanTo=0.35');
     assert.deepEqual((await hashToState(hash, DEFAULTS)).state, st);
-    // a reach beyond half the range, a cost of 0 on slope changes, a negative weight, a scale of 0 and a
-    // negative level; a negative weight on the spans inside, and spans longer than half the range
-    const bad = await hashToState('#penalty=tapered&taperReach=0.6&taperStraight=0&dataWeight=-1&fitScale=0'
-        + '&taperLevel=-1&taperInner=-0.1&taperSpan=0.7&taperSpanTo=0.8', DEFAULTS);
-    assert.deepEqual(bad.state, { ...DEFAULTS, penalty: 'tapered' });
-    assert.deepEqual(bad.rejected.sort(), ['dataWeight', 'fitScale', 'taperInner', 'taperLevel', 'taperReach',
-        'taperSpan', 'taperSpanTo', 'taperStraight']);
+    // a negative weight on the data, a scale of 0, a negative leveling, and spans longer than half the range
+    const bad = await hashToState('#penalty=leveled&dataWeight=-1&fitScale=0&leveling=-0.1&levelSpan=0.7'
+        + '&levelSpanTo=0.8', DEFAULTS);
+    assert.deepEqual(bad.state, { ...DEFAULTS, penalty: 'leveled' });
+    assert.deepEqual(bad.rejected.sort(), ['dataWeight', 'fitScale', 'levelSpan', 'levelSpanTo', 'leveling']);
+    // the penalty was tapered differences until 2026-12-07: a link written then is read as today's, its
+    // penalty and its three fields under their old names, and written back under the new ones
+    const old = await hashToState('#penalty=tapered&fitScale=0.4&dataWeight=0.05&taperInner=0.3&taperSpan=0.15'
+        + '&taperSpanTo=0.35', DEFAULTS);
+    assert.deepEqual(old.state, st);
+    assert.deepEqual(old.rejected, []);
+    assert.equal((await stateToHash(old.state, DEFAULTS)).hash, hash);
+    const oldBad = await hashToState('#penalty=tapered&taperInner=-0.1&taperSpan=0.7&taperSpanTo=x', DEFAULTS);
+    assert.deepEqual(oldBad.state, { ...DEFAULTS, penalty: 'leveled' });
+    assert.deepEqual(oldBad.rejected.sort(), ['taperInner', 'taperSpan', 'taperSpanTo']);
+    // the four knobs of the taper at the ends of x were taken out: a link written with them, at their old
+    // defaults or not, is read without them and says so, and keeps the fields it still has
+    const ends = await hashToState('#penalty=tapered&taperReach=0.4&taperStraight=3&taperFlat=1&taperLevel=2'
+        + '&taperInner=0.1', DEFAULTS);
+    assert.deepEqual(ends.state, { ...DEFAULTS, penalty: 'leveled', leveling: 0.1 });
+    assert.deepEqual(ends.rejected.sort(), ['taperFlat', 'taperLevel', 'taperReach', 'taperStraight']);
     // the two prototypes of PLAN §1.4g were taken out: a link written with them is read without them, and says so
     const gone = await hashToState('#penalty=tapered&taperTravel=0.25&taperBend=0.12', DEFAULTS);
-    assert.deepEqual(gone.state, { ...DEFAULTS, penalty: 'tapered' });
+    assert.deepEqual(gone.state, { ...DEFAULTS, penalty: 'leveled' });
     assert.deepEqual(gone.rejected.sort(), ['taperBend', 'taperTravel']);
 });

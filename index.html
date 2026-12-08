@@ -157,13 +157,14 @@
         <h3>Phase 2: the fit</h3>
         <p>
             A second P-spline is penalized severely for leaving the region, slightly for its distance from the
-            region's center, and for <em>ambition</em>: how far it is from a straight line (or a constant). The
-            ambition knob is in decades from a*, the largest ambition before the fit leaves the region, so 0 is the
-            simplest fit inside on any data, lower values follow more detail, and higher ones leave the region.
-            Ambition can be measured as the squared differences (smooth everywhere), the number of bends or steps
-            (straight or flat pieces), shaped bends (that number, plus rounding and costs for extremes and
-            inflections), or
-            the differences' sizes to a power q.
+            region's center, and for <em>ambition</em>: how far it is from a straight line (or a constant). By
+            default ambition is measured by leveled differences: the squared differences, at a weight set by the
+            shortest features the fit keeps (its feature scale), with a cost that takes small rises out whole, so
+            the fit is smooth and level where little changes. It can also be the squared differences alone, the
+            number of bends or steps (straight or flat pieces), shaped bends (that number, plus rounding and costs
+            for extremes and inflections), or the differences' sizes to a power q. Under those the knob is a/ε,
+            the ambition against the pull to the center; a*, the largest ambition before the fit leaves the
+            region, is a readout.
         </p>
         <p>
             Known facts can be added: <strong>anchors</strong>, points the fit must pass through exactly (such as

@@ -50,8 +50,8 @@ test('a design is read as values, or as levels of the grids; knobs without a col
 test('the defaults are found among a design\'s own rows', () => {
     // regression: the report looked for the row added as the defaults, which is not added when the design has
     // them, and stopped on a design that did
-    const design = readDesign('flat,penalty,q\n0.3,shaped,1\n0.2,shaped,0.5\n0.2,sparse,1\n');
-    // the second row is the defaults: q does not act under shaped bends
+    const design = readDesign('flat,penalty,q\n0.3,shaped,1\n0.5,leveled,0.5\n0.2,sparse,1\n');
+    // the second row is the defaults: neither the share toward flat nor q acts under leveled differences
     assert.equal(defaultsIndex(design.settings), 1);
     assert.equal(defaultsIndex(design.settings.slice(0, 1)), -1);
     assert.equal(defaultsIndex([{ knobs: { ...KNOB_DEFAULTS } }]), 0);
@@ -128,10 +128,10 @@ test('settings scored on worker threads score as they do in place, whatever the 
         assert.ok(table.columns.includes(name), name);
     // a name is in its knob's column; the knobs that do not act at a setting are named beside it
     const of = number => table.rows.filter(row => row.setting === number);
-    const taper = 'fitScale dataWeight taperReach taperStraight taperFlat taperLevel taperInner taperSpan taperSpanTo';
+    const leveling = 'fitScale dataWeight leveling levelSpan levelSpanTo';
     assert.ok(of(2).every(row => row.penalty === 'sparse'
-        && row.inert === `bendLength extremumCost inflectionCost roundingLimit q ${taper} undersmooth`));
-    assert.ok(of(1).every(row => row.penalty === 'shaped' && row.inert === `q ${taper} undersmooth`));
+        && row.inert === `bendLength extremumCost inflectionCost roundingLimit q ${leveling} undersmooth`));
+    assert.ok(of(1).every(row => row.penalty === 'shaped' && row.inert === `q ${leveling} undersmooth`));
     // a count of differences counts bends and steps, no extremes; and where its bends are it does not say
     assert.ok(of(2).every(row => typeof row.bends === 'number' && row.extremes === undefined && row.failed === 0));
     // in the region at the defaults the two scores are one; a 95% region is wider, and its own score may differ

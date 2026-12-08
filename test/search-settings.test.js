@@ -11,7 +11,8 @@ import {
     searchGrid, appLink, searchTables, csvText, writeTables, SEARCH_GAIN, LINKED_KNOBS,
 } from '../tools/search-settings.mjs';
 import {
-    prepareTargets, scoreSettings, draftTarget, parseSettings, formatSettings, weighedScore,
+    prepareTargets, scoreSettings, draftTarget, parseSettings, formatSettings, weighedScore, DRAFT_KNOBS,
+    inertNote,
 } from '../tools/targets.mjs';
 import { KNOB_DEFAULTS, KNOB_VALUES, fitAt, knobApplies, settingKey } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
@@ -183,25 +184,35 @@ test('knobs on a ridge are moved together, links chain, and the penalty is tried
         return keys;
     };
     // under shaped bends q does not act and is not moved; the power penalty is tried from there at every other q
-    // with every logRatio, tapered differences at every other feature scale of the fit (their ambition: a/ε
+    // with every logRatio, leveled differences at every other feature scale of the fit (their ambition: a/ε
     // does not act under them, so the link to it alone tried them at the one scale), and nothing else is new
     const others = KNOB_VALUES.q.length - 1;
     const scales = KNOB_VALUES.fitScale.length - 1;
-    const fromShaped = [...scored(KNOB_DEFAULTS, LINKED_KNOBS)].filter(key => !scored(KNOB_DEFAULTS, before).has(key));
+    const shaped = { ...KNOB_DEFAULTS, penalty: 'shaped' };
+    const fromShaped = [...scored(shaped, LINKED_KNOBS)].filter(key => !scored(shaped, before).has(key));
     assert.equal(fromShaped.length, others * KNOB_VALUES.logRatio.length + scales);
     const powerOnly = key => !key.includes(`,q=${KNOB_DEFAULTS.q},`) && key.includes('penalty=power');
-    const taperedOnly = key => !key.includes(`fitScale=${KNOB_DEFAULTS.fitScale},`) && key.includes('penalty=tapered')
+    const leveledOnly = key => !key.includes(`fitScale=${KNOB_DEFAULTS.fitScale},`) && key.includes('penalty=leveled')
         && key.includes(`,logRatio=${KNOB_DEFAULTS.logRatio},`);
-    assert.ok(fromShaped.every(key => powerOnly(key) || taperedOnly(key)), fromShaped[0]);
-    assert.equal(fromShaped.filter(taperedOnly).length, scales);
-    assert.equal([...scored(KNOB_DEFAULTS, before)].filter(key => key.includes('penalty=tapered')).length, 1);
-    assert.equal([...scored(KNOB_DEFAULTS, before)].every(key => scored(KNOB_DEFAULTS, LINKED_KNOBS).has(key)), true);
-    // under the power penalty every other q is scored at every logRatio beside the present one, and tapered
+    assert.ok(fromShaped.every(key => powerOnly(key) || leveledOnly(key)), fromShaped[0]);
+    assert.equal(fromShaped.filter(leveledOnly).length, scales);
+    assert.equal([...scored(shaped, before)].filter(key => key.includes('penalty=leveled')).length, 1);
+    assert.equal([...scored(shaped, before)].every(key => scored(shaped, LINKED_KNOBS).has(key)), true);
+    // from the defaults, which are leveled differences (2026-12-07): the fit's feature scale is their own knob
+    // and is moved as any other; shaped bends are tried at every logRatio by the link to it alone, and the power
+    // penalty beyond that at every other q with every logRatio
+    const fromDefaults = [...scored(KNOB_DEFAULTS, LINKED_KNOBS)].filter(key => !scored(KNOB_DEFAULTS, before).has(key));
+    assert.equal(KNOB_DEFAULTS.penalty, 'leveled');
+    assert.equal(fromDefaults.length, others * KNOB_VALUES.logRatio.length);
+    assert.ok(fromDefaults.every(powerOnly), fromDefaults[0]);
+    assert.equal([...scored(KNOB_DEFAULTS, before)].filter(key => key.includes('penalty=shaped')).length,
+        KNOB_VALUES.logRatio.length);
+    // under the power penalty every other q is scored at every logRatio beside the present one, and leveled
     // differences at their other feature scales again
     const power = { ...KNOB_DEFAULTS, penalty: 'power' };
     const more = [...scored(power, LINKED_KNOBS)].filter(key => !scored(power, before).has(key));
     assert.equal(more.length, others * (KNOB_VALUES.logRatio.length - 1) + scales);
-    assert.ok(more.every(key => powerOnly(key) || taperedOnly(key)), more[0]);
+    assert.ok(more.every(key => powerOnly(key) || leveledOnly(key)), more[0]);
 });
 
 test('settings are written as --set reads them, Infinity included; a link carries what the app takes', async () => {
@@ -217,6 +228,18 @@ test('settings are written as --set reads them, Infinity included; a link carrie
     assert.deepEqual({ ...KNOB_DEFAULTS, ...parseSettings(formatSettings(named)) }, named);
     assert.throws(() => parseSettings('penalty=cubic'), /penalty is one of shaped, sparse, power, quadratic/);
     assert.throws(() => parseSettings('lambdaMode=given'), /lambdaMode is one of/);
+    // a knob named where it does not act is said to be so: since the default penalty is leveled differences,
+    // shaped bends' knobs named without their penalty would score the defaults without a word
+    assert.match(inertNote(parseSettings('bendLength=0.05,logRatio=-3')),
+        /^bendLength, logRatio do not act at this setting \(penalty leveled, lambdaMode scale\)/);
+    assert.match(inertNote(parseSettings('q=0.5')), /^q does not act/);
+    assert.equal(inertNote(parseSettings('penalty=shaped,bendLength=0.05,logRatio=-3')), '');
+    assert.equal(inertNote(parseSettings('fitScale=0.2,leveling=0.5')), '');
+    assert.equal(inertNote({}), '');
+    // leveled differences were tapered differences until 2026-12-07: a setting written then is refused by name,
+    // not scored as something else
+    assert.throws(() => parseSettings('penalty=tapered'), /penalty is one of .*leveled/);
+    assert.throws(() => parseSettings('penalty=leveled,taperInner=0.5'), /taperInner=0\.5: name=value/);
     // and the link carries them as the app reads them, the undersmoothing by its divisor
     const namedLink = await hashToState(new URL(appLink(named).url).hash, { source: 'sine' });
     assert.deepEqual(namedLink.rejected, []);
@@ -257,20 +280,21 @@ test('a weight on the bending share moves a search toward the settings that bend
 
 test('a search on a real target does not end worse than it starts, and its score is the one scored again', () => {
     const { sets } = prepareTargets({ data: new Set(['nile-flow']), seeds: [1] });
-    // A draft of the Nile made here from the fit at the defaults, taken as reviewed for the test: it scores 0
-    // there, so start away from them. Not the file's target, which is a judgment the defaults need not meet.
+    // A draft of the Nile made here from the fit where drafts are made (shaped bends at the defaults,
+    // DRAFT_KNOBS), taken as reviewed for the test: it scores 0 there, so start away from it, along a knob of
+    // shaped bends. Not the file's target, which is a judgment the defaults need not meet.
     const nile = sets.map(set => {
         const [{ region }] = set.runs;
-        return { ...set, target: { ...draftTarget(set.id, region, fitAt(region, KNOB_DEFAULTS)), reviewed: true } };
+        return { ...set, target: { ...draftTarget(set.id, region, fitAt(region, DRAFT_KNOBS)), reviewed: true } };
     });
     const objective = knobs => scoreSettings(nile, knobs).reviewed.mean;
-    const start = { ...KNOB_DEFAULTS, logRatio: -3 };
+    const start = { ...DRAFT_KNOBS, logRatio: -3 };
     const result = searchGrid(objective, start, { logRatio: KNOB_VALUES.logRatio });
     assert.ok(result.startScore > 0);
     assert.ok(result.score < result.startScore);
     assert.equal(result.converged, true);
     assert.equal(objective(result.knobs), result.score);
-    // the defaults score 0 on their own draft, and the search must do as well
+    // the draft's own setting scores 0 on it, and the search must do as well
     assert.equal(result.score, 0);
 });
 
@@ -287,7 +311,7 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
     const { sets } = prepareTargets({ data: new Set(['nile-flow', 'step']), seeds: [1, 2] });
     const drafted = sets.map(set => {
         const [{ region }] = set.runs;
-        return { ...set, target: { ...draftTarget(set.id, region, fitAt(region, KNOB_DEFAULTS)), reviewed: true } };
+        return { ...set, target: { ...draftTarget(set.id, region, fitAt(region, DRAFT_KNOBS)), reviewed: true } };
     });
     const scored = [];
     const objective = knobs => {
@@ -295,16 +319,17 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
         scored.push({ knobs: { ...knobs }, scores });
         return scores.reviewed.mean;
     };
-    // From a start away from the defaults, over two knobs, one of them with Infinity on its grid. The screen's
+    // From a start away from the drafts' setting, over two knobs of shaped bends, one of them with Infinity on its grid. The screen's
     // grids have no such value (a rounding limit of Infinity was dropped), but --set can still start a search
     // at one, so the tables must hold it
     assert.ok(Object.values(KNOB_VALUES).every(values => values.every(v => typeof v === 'string'
         || Number.isFinite(v))));
-    const start = { ...KNOB_DEFAULTS, logRatio: -3 };
+    const start = { ...DRAFT_KNOBS, logRatio: -3 };
     const limits = [...KNOB_VALUES.roundingLimit, Infinity];
     const result = searchGrid(objective, start, { logRatio: KNOB_VALUES.logRatio, roundingLimit: limits });
     const atResult = scoreSettings(drafted, result.knobs);
-    const atDefaults = scoreSettings(drafted, KNOB_DEFAULTS);
+    // "the defaults" of the tables are here the drafts' own setting, where each draft scores 0
+    const atDefaults = scoreSettings(drafted, DRAFT_KNOBS);
     // without the settings scored there is no table of them
     assert.deepEqual(Object.keys(searchTables(result, drafted, atResult, atDefaults)),
         ['moves', 'knobs', 'profile', 'data-sets', 'runs', 'features']);
@@ -338,7 +363,7 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
         [['nile-flow', ''], ['step', '1'], ['step', '2']]);
     const stepRuns = tables.runs.rows.filter(row => row.data_set === 'step');
     assert.ok(Math.abs((stepRuns[0].score_result + stepRuns[1].score_result) / 2 - signal.score_result) < 1e-12);
-    // the drafts describe seed 1 at the defaults
+    // the drafts describe seed 1 at their own setting
     assert.deepEqual([tables.runs.rows[0].score_defaults, stepRuns[0].score_defaults], [0, 0]);
     assert.deepEqual([stepRuns[0].violated_defaults, stepRuns[0].failed_defaults], [0, 0]);
     assert.equal(typeof stepRuns[0].bends_result, 'number');

@@ -3,7 +3,7 @@
 // is far smaller than the full grid and still shows what any two or three knobs do together.
 //
 // The knobs are nested: some act only at some values of another (screen-knobs.mjs knobApplies: the shape costs
-// under shaped bends, q under the power penalty, tapered differences' knobs under them and a/ε and the share
+// under shaped bends, q under the power penalty, leveled differences' knobs under them and a/ε and the share
 // toward flat under every other penalty, the feature scale or the undersmoothing with the choice of λ it goes
 // with). A plain covering array would count a bend length as covered in a row whose penalty has no bends.
 // Here a combination counts only in a row where all its knobs act, combinations that can never act together are
@@ -16,12 +16,12 @@
 // the knobs already set. The candidate that covers the most becomes the row. That is greedy, so the array is
 // not the smallest there is: on the eight number knobs of the fit under shaped bends it has 1,320 rows at
 // strength 3, where no array has fewer than 1,053 (the three longest grids: 13 × 9 × 9), and on all
-// twenty-three 3,716, where none has fewer than 2,313 (see targets/README.md). Randomness is seeded
+// nineteen 3,625, where none has fewer than 2,313 (see targets/README.md). Randomness is seeded
 // (core/rng.js): a seed gives one array.
 //
 // O(rows × candidates × knobs × values × C(knobs − 1, strength − 1)) table lookups, and a byte per combination
-// (C(knobs, strength) × values^strength): some 65 s at strength 3 on the twenty-three knobs (17 s on the
-// fourteen there were before tapered differences' nine), 65 times what strength 2 takes. Strength 4 is refused:
+// (C(knobs, strength) × values^strength): some 39 s at strength 3 on the nineteen knobs (17 s on the
+// fourteen there were before leveled differences' five), 50 times what strength 2 takes. Strength 4 is refused:
 // its array would have no fewer than 13 × 9 × 9 × 9 = 9,477 rows, each to be scored.
 //
 // Usage: node tools/covering-design.mjs --out <file.csv> [--strength 3] [--seed 1] [--knobs logRatio,flat,...]
@@ -37,9 +37,9 @@ import { createRng } from '../src/core/rng.js';
 import { KNOB_DEFAULTS, KNOB_VALUES, knobApplies, settingKey } from './screen-knobs.mjs';
 
 export const DEFAULT_STRENGTH = 3;
-// Rows tried for each row kept. On the fourteen knobs there were before tapered differences' nine, at strength 3:
+// Rows tried for each row kept. On the fourteen knobs there were before leveled differences' five, at strength 3:
 // 50 gave 2,817 rows in 4 s, 200 gave 2,714 in 17 s, 1000 gave 2,675 in 88 s. A row costs about a second to
-// score, so 200 pays and 1000 hardly does. (Not measured again on the twenty-three: 200 give 3,716 in 65 s.)
+// score, so 200 pays and 1000 hardly does. (Not measured again on the nineteen: 200 give 3,625 in 39 s.)
 export const DEFAULT_CANDIDATES = 200;
 const MAX_STRENGTH = 3; // an array of strength 4 has at least 9,477 rows (the four longest grids): too many to score
 const REQUIRED = 1; // a combination's state: to be covered,

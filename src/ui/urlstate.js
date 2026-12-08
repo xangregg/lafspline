@@ -25,23 +25,24 @@ export const AMBITION_FROM = ['ratio', 'star']; // the ambition knob's measure (
 export const LOG_KAPPA_RANGE = [1, 8]; // log₁₀ κ
 export const EPSILON_RANGE = [0.01, 1]; // ε, the pull toward the region's center (fit.js); below 0.01 changed little
 export const UNDERSMOOTH_VALUES = [1, 1 / 4, 1 / 16, 1 / 64];
-export const PENALTIES = ['quadratic', 'sparse', 'shaped', 'power', 'tapered']; // ambition penalty: squared
+export const PENALTIES = ['quadratic', 'sparse', 'shaped', 'power', 'leveled']; // ambition penalty: squared
 // differences, their count, the count of bends with rounding (fit.js fitShaped), Σ|second differences|^q (fit.js
-// fitPower), or squared differences weighted toward the ends, with a data term (fit.js taperedLambdas)
-// tapered differences: the fit's feature scale (share of the x range; fit.js scaleAmbition), the data term's
-// weight ω, the taper's reach (share of the x range), its two costs at an end, and the rise the unsquared spans
-// about halve (median half-widths; 0: none)
+// fitPower), or squared differences at a feature scale with a cost on the rise of spans (fit.js fitLeveled)
+// leveled differences: the fit's feature scale (share of the x range; fit.js scaleAmbition) and the data term's
+// weight ω
 export const FIT_SCALE_RANGE = [0.01, 4];
 export const DATA_WEIGHT_RANGE = [0, 100];
-export const TAPER_REACH_RANGE = [0, 0.5];
-export const TAPER_COST_RANGE = [0, 1000]; // taperStraight must also be above 0 (TAPER_STRAIGHT_MIN)
-export const TAPER_STRAIGHT_MIN = 0.01;
-export const TAPER_LEVEL_RANGE = [0, 100];
-// the unsquared spans inside the range: their weight (median half-widths; 0: none), their length and their
-// longest length (shares of the x range; a longest below the length means one length)
-export const TAPER_INNER_RANGE = [0, 100];
-export const TAPER_SPAN_RANGE = [0.02, 0.5];
-export const TAPER_SPAN_TO_RANGE = [0, 0.5];
+// the leveling (fit.js fitLeveled's unsquared spans): its weight (median half-widths; 0: none),
+// the spans' length and their longest length (shares of the x range; a longest below the length means one
+// length). Until 2026-12-07 the penalty was tapered differences, named for weights toward the ends of x that
+// were taken out: penalty=tapered and its fields taperInner, taperSpan and taperSpanTo are read as today's
+// (LEGACY), while the four fields of the ends (taperReach, taperStraight, taperFlat, taperLevel) are read as
+// invalid and the link without them
+// a penalty's name in older links, read as today's
+const LEGACY_PENALTIES = { tapered: 'leveled' };
+export const LEVELING_RANGE = [0, 100];
+export const LEVEL_SPAN_RANGE = [0.02, 0.5];
+export const LEVEL_SPAN_TO_RANGE = [0, 0.5];
 export const POWER_RANGE = [0.1, 2]; // q of the power penalty
 export const BEND_LENGTH_RANGE = [0, 0.25]; // shaped bends' length L, fraction of the x range
 // shaped bends' prototype: the power of the region's relative width that the share toward flat is divided by
@@ -154,7 +155,10 @@ const FIELDS = {
         },
     },
     diff: int(1, 3),
-    penalty: enumOf(PENALTIES),
+    penalty: {
+        ...enumOf(PENALTIES),
+        read: s => enumOf(PENALTIES).read(LEGACY_PENALTIES[s] ?? s),
+    },
     ambitionFrom: enumOf(AMBITION_FROM),
     logRatio: num(...LOG_RATIO_RANGE),
     ambition: num(...AMBITION_RANGE),
@@ -168,13 +172,9 @@ const FIELDS = {
     q: num(...POWER_RANGE),
     fitScale: num(...FIT_SCALE_RANGE),
     dataWeight: num(...DATA_WEIGHT_RANGE),
-    taperReach: num(...TAPER_REACH_RANGE),
-    taperStraight: num(TAPER_STRAIGHT_MIN, TAPER_COST_RANGE[1]),
-    taperFlat: num(...TAPER_COST_RANGE),
-    taperLevel: num(...TAPER_LEVEL_RANGE),
-    taperInner: num(...TAPER_INNER_RANGE),
-    taperSpan: num(...TAPER_SPAN_RANGE),
-    taperSpanTo: num(...TAPER_SPAN_TO_RANGE),
+    leveling: num(...LEVELING_RANGE),
+    levelSpan: num(...LEVEL_SPAN_RANGE),
+    levelSpanTo: num(...LEVEL_SPAN_TO_RANGE),
     logKappa: num(...LOG_KAPPA_RANGE),
     epsilon: num(...EPSILON_RANGE),
     anchors: anchorList,
@@ -208,9 +208,13 @@ const FIELDS = {
         },
     },
 };
-// Keys older links used, read into today's: ε was given as log₁₀ ε until 2026-11.
+// Keys older links used, read into today's: ε was given as log₁₀ ε until 2026-11, and leveled differences'
+// fields had the names of tapered differences until 2026-12-07.
 const LEGACY = {
     logEpsilon: s => ['epsilon', FIELDS.epsilon.read(String(10 ** Number(s)))],
+    taperInner: s => ['leveling', FIELDS.leveling.read(s)],
+    taperSpan: s => ['levelSpan', FIELDS.levelSpan.read(s)],
+    taperSpanTo: s => ['levelSpanTo', FIELDS.levelSpanTo.read(s)],
 };
 const USER_ONLY = new Set(['xCol', 'yCol']);
 const SIMULATED_ONLY = new Set(['n', 'sigma', 'seed', 'showTruth']);
