@@ -278,14 +278,14 @@ listed.
 | `logKappa` | 3.5 | 3, 3.5, 4, 5, 6 | always |
 | `penalty` | shaped | shaped, sparse, power, quadratic, tapered | always |
 | `q` | 1 | 0.25, 0.5, 0.75, 1, 1.5 | the power penalty |
-| `fitScale` | 0.25 | 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6 | tapered differences |
+| `fitScale` | 0.13 | 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6 | tapered differences |
 | `dataWeight` | 0.01 | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | tapered differences |
-| `taperReach` | 0.4 | 0, 0.05, 0.1, 0.15, 0.25, 0.4, 0.5 | tapered differences |
+| `taperReach` | 0 | 0, 0.05, 0.1, 0.15, 0.25, 0.4, 0.5 | tapered differences |
 | `taperStraight` | 3 | 1, 2, 3, 10, 30 | tapered differences |
 | `taperFlat` | 0 | 0, 1, 10, 100 | tapered differences |
 | `taperLevel` | 1 | 0, 0.25, 0.5, 1, 2, 4 | tapered differences |
-| `taperInner` | 0.1 | 0, 0.05, 0.1, 0.15, 0.25, 0.5, 1 | tapered differences |
-| `taperSpan` | 0.2 | 0.1, 0.15, 0.2, 0.3, 0.4 | tapered differences |
+| `taperInner` | 0.25 | 0, 0.05, 0.1, 0.15, 0.25, 0.5, 1 | tapered differences |
+| `taperSpan` | 0.1 | 0.1, 0.15, 0.2, 0.3, 0.4 | tapered differences |
 | `taperSpanTo` | 0 | 0, 0.25, 0.4, 0.5 | tapered differences |
 | `alpha` | 0.9 | 0.7, 0.8, 0.85, 0.9, 0.95, 0.99 | always |
 | `lambdaMode` | scale | scale, gcv, aic, silverman, rot | always |
@@ -333,8 +333,9 @@ the ends (`taperLevel`) and inside (`taperInner`, on spans of length `taperSpan`
   score is jumpy from one setting to the next: the 0.111 above stands on a ridge that reads 0.12 to 0.13 beside
   it. The power penalty counts by the best of 65 scores, the sparse and the quadratic one by the best of 13,
   tapered differences by the best of 9 (their `fitScale`s), and the penalty the search stands at by its one.
-  From the defaults tapered differences so read 0.161, with `fitScale` 0.13, against 0.190 at their default
-  scale of 0.25, and that is one data set: Oklahoma's fit is outside its region by more than 1% from a scale of
+  From the defaults as they were before 2026-12-07 (a scale of 0.25, a reach of 0.4, 0.1 on spans of 0.2)
+  tapered differences so read 0.161, with `fitScale` 0.13, against 0.190 at their default scale of 0.25, and
+  that is one data set: Oklahoma's fit is outside its region by more than 1% from a scale of
   0.16 up (largest ratio 1.013 there, 1.007 at 0.13) and scores 1 there, 0.119 below. Without it the scales
   from 0.08 to 0.3 read alike (0.161 at 0.08, 0.1 and 0.13; 0.186, 0.188, 0.190 and 0.193 from 0.16 to 0.3,
   0.023 of each Oklahoma's), then worse (0.227 at 0.4, 0.311 at 0.6).
@@ -386,6 +387,56 @@ were. Before, the five were 0.15, 0.05, 1, 4 and 0.1.
   fit's bends are sharper than those readings say.
 - A search from the defaults now starts here, and a `--set` or `--add` that names only some knobs leaves the
   others at these values, not at those it had when it was written.
+
+**So are tapered differences' defaults** (2026-12-07): `fitScale` 0.13, `taperReach` 0, `taperInner` 0.25 and
+`taperSpan` 0.1, from 0.25, 0.4, 0.1 and 0.2. On the 39 reviewed targets at seeds 1 to 5 they read 0.093 + 0.2 ×
+0.250 = 0.143, from 0.151 + 0.2 × 0.197 = 0.190 (shaped bends at the defaults: 0.109).
+
+- The design was a covering array of strength 3 held at this penalty: 859 settings of thirteen knobs, the nine of
+  tapered differences with `epsilon` and `logKappa` on their grids, the fit's feature scale at 0.04, 0.06, 0.8 and
+  1 beside its grid's nine values, and the region at three values each of `featureScale` (0.06, 0.08, 0.1) and
+  `alpha` (0.85, 0.9, 0.95). `tools/covering-design.mjs` covers the committed grids with the penalty free, so a
+  script kept with the design made it (`localdata/covering/tapered3-design.mjs`: no knob is nested with the
+  penalty held), written as values and scored without `--levels`. No fit failed; 137 of 64,650 runs did not
+  settle. The travel and the bend of PLAN §1.4g were off.
+- Over the whole array the median setting reads 0.283 and the best 0.143. What separates them: a weight outside
+  the region of 10⁵ or more (at `logKappa` 3 and 3.5 a setting has 30 and 22 of its 75 runs outside their
+  regions on average, at 5 and 6 it has 6 and 2), a fit's feature scale of 0.25 or less, and some cost on the
+  spans inside (`taperInner` 0 is the worst value of any knob). Among the settings with all three the scores are
+  a plateau, 0.189 at the median, on which a knob's values have medians from 0.179 to 0.211.
+- Coordinate searches on the design's grids from its four best rows, from the defaults before and from a setting
+  picked by eye (`fitScale` 0.16, `dataWeight` 0.1, `taperReach` 0.15, `taperStraight` 2, `taperFlat` 1,
+  `taperSpan` 0.15, `taperSpanTo` 0.25: 0.184) ended at 0.136 to 0.145, each with the mean over its one-step
+  neighbors within 0.01 of it (0.140 to 0.155; 0.184 and 0.191 around the two starts named). The four best
+  (0.136 to 0.141) have a scale of 0.08 or 0.13, 0.15 to 0.25 on spans of 10% to 15% of one length, and a reach
+  of at most 0.15; the two that ended at 0.145 kept a reach of 0.4, one of them with 0.1 on spans of 20%.
+- The defaults are the best of them with the region's knobs, `epsilon` and `logKappa` as they were: all free
+  the search read 0.136 with `featureScale` 0.06, `alpha` 0.85, `epsilon` 0.03 and `logKappa` 5, of which the
+  region's two are worth 0.007 and the fit's two nothing (0.1427 with them and without). Every search moved to
+  that feature scale and that coverage, the ends of the three values tried; smaller ones were not tried, and
+  the region's defaults, which shaped bends share, stay.
+- Each knob moved alone from these defaults, the sum: `fitScale` 0.149, 0.148, 0.147, 0.145 from 0.04 to 0.1,
+  **0.143** at 0.13, 0.145 at 0.16, then 0.173, 0.177, 0.183, 0.213, 0.269, 0.351 and 0.427 from 0.2 to 1;
+  `dataWeight` 0.146 at 0, 0.144 at 0.001, **0.143** at 0.01, 0.149, 0.177, 0.182 and 0.197 from 0.03 to 1;
+  `taperReach` **0.143**, 0.142, 0.144, 0.147, 0.151, 0.156 and 0.167 from 0 to 0.5; `taperInner` 0.423, 0.265,
+  0.198 and 0.167 from 0 to 0.15, **0.143** at 0.25, 0.151 and 0.166 at 0.5 and 1; `taperSpan` **0.143**, 0.151,
+  0.164, 0.190 and 0.204 from 0.1 to 0.4; `taperSpanTo` 0.161, 0.186 and 0.196 at 0.25, 0.4 and 0.5. Spans of
+  3%, 5% and 7% with 0.25, 0.5 or 1 on them (and `epsilon` 0.03, `logKappa` 5) read 0.143 to 0.193, the best
+  with 0.5 on spans of 5% or 7%: nothing is gained below 10%.
+- Half of the gain is Oklahoma's fit coming back inside its region, where it scored 1: without that data set
+  the defaults before read 0.163 and these 0.141. Its fit leaves again from a scale of 0.2 up (0.173 there,
+  0.146 without it).
+- Against the setting picked by eye, the better: Oklahoma, two local data sets, the exponential, GISTEMP, the
+  Nile (0.256 to 0.158) and corn rainfall; the worse: ozone and wind (0.017 to 0.076), nostalgia music (0.020 to
+  0.072), gapminder, Tukey's coal and the exam pass rates. Against shaped bends the steps stay the weak place: the box 0.416 against 0.218, the
+  step 0.273 against 0.132, heavisine 0.366 against 0.144, the Nile 0.158 against 0.037.
+- With a reach of 0 the three costs at the ends (`taperStraight`, `taperFlat`, `taperLevel`) have nothing to act
+  on at the defaults. The fitter's own defaults (`fit.js` `TAPER_DEFAULTS`) are as they were, as shaped bends'
+  are: the app and the tools pass every value.
+- A link, a `--set` or an `--add` written before that leaves out one of the four knobs now reads it at the new
+  value. The setting of PLAN §1.4g's prototypes needs `taperReach` 0.15 and `taperSpan` 0.2 written out.
+- The tables are in `localdata/search-results/` (`2026-12-07-tapered3`, with `-climb` and `-probe`), on this
+  machine only.
 
 Options, after `--`: `--data`, `--seeds`, `--no-local` and `--set` (where to start) as for the scores;
 `--knobs logRatio,flat` to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain;

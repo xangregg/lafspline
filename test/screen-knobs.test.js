@@ -47,11 +47,12 @@ test('the screen\'s defaults are the app\'s', () => {
     assert.equal(KNOB_DEFAULTS.alpha, REGION_DEFAULTS.alpha);
     assert.equal(KNOB_DEFAULTS.featureScale, FEATURE_SCALE_START);
     assert.deepEqual([...KNOB_VALUES.penalty].sort(), [...PENALTIES].sort());
-    // tapered differences: the feature scale and the data term in main.js, the taper from the fitter's defaults
-    has(`fitScale: ${KNOB_DEFAULTS.fitScale},`);
-    has(`dataWeight: ${KNOB_DEFAULTS.dataWeight},`);
-    for (const [knob, key] of Object.entries({ taperReach: 'reach', taperStraight: 'straight', taperFlat: 'flat',
-        taperLevel: 'level', taperInner: 'inner', taperSpan: 'span', taperSpanTo: 'spanTo' })) {
+    // tapered differences: the feature scale, the data term, the reach and the spans inside are in main.js, where
+    // a search on the reviewed targets left them; the rest of the taper is the fitter's defaults
+    for (const knob of ['fitScale', 'dataWeight', 'taperReach', 'taperInner', 'taperSpan'])
+        has(`${knob}: ${KNOB_DEFAULTS[knob]},`);
+    for (const [knob, key] of Object.entries({ taperStraight: 'straight', taperFlat: 'flat', taperLevel: 'level',
+        taperSpanTo: 'spanTo' })) {
         has(`${knob}: TAPER_DEFAULTS.${key},`);
         assert.equal(KNOB_DEFAULTS[knob], TAPER_DEFAULTS[key], knob);
     }
@@ -143,8 +144,8 @@ test('tapered differences: the Nile as the app shows it, with the data term\'s o
     // the app's readouts (2026-12-07): the largest |g − c|/h and the effective dimension, at the defaults and at
     // a setting with every tapered knob but two off its default
     const other = { ...tapered, fitScale: 0.16, dataWeight: 0.1, taperReach: 0.15, taperStraight: 2, taperFlat: 1,
-        taperSpan: 0.15, taperSpanTo: 0.25 };
-    for (const [knobs, ratio, ed] of [[tapered, 1.0001, 2.578], [other, 1.0000, 3.432]]) {
+        taperInner: 0.1, taperSpan: 0.15, taperSpanTo: 0.25 };
+    for (const [knobs, ratio, ed] of [[tapered, 0.9575, 2.762], [other, 1.0000, 3.432]]) {
         const fit = fitAt(region, knobs, { data });
         assert.ok(Math.abs(fit.maxRatio - ratio) < 5e-5, `largest ratio ${fit.maxRatio}`);
         assert.ok(Math.abs(fit.ed - ed) < 5e-4, `ED ${fit.ed}`);
@@ -158,17 +159,27 @@ test('tapered differences: the Nile as the app shows it, with the data term\'s o
     // the knobs that do not act there change nothing, and each tapered knob changes the fit
     const at = fitAt(region, tapered, { data });
     assert.deepEqual(fitAt(region, { ...tapered, logRatio: -4, flat: 0.5, bendLength: 0.1, q: 0.5 }, { data }).g, at.g);
-    for (const [knob, value] of Object.entries({ fitScale: 0.16, dataWeight: 0.1, taperReach: 0.15, taperStraight: 10,
-        taperFlat: 10, taperLevel: 2, taperInner: 0.25, taperSpan: 0.3, taperSpanTo: 0.4, epsilon: 0.03,
-        logKappa: 3 }))
+    for (const [knob, value] of Object.entries({ fitScale: 0.16, dataWeight: 0.1, taperReach: 0.15, taperInner: 0.1,
+        taperSpan: 0.3, taperSpanTo: 0.4, epsilon: 0.03 }))
         assert.notDeepEqual(fitAt(region, { ...tapered, [knob]: value }, { data }).g, at.g, knob);
+    // the weight outside the region acts where a fit reaches the region's edge: not at the defaults, whose fit
+    // stays inside (0.9575), and at the other setting
+    assert.deepEqual(fitAt(region, { ...tapered, logKappa: 3 }, { data }).g, at.g);
+    assert.notDeepEqual(fitAt(region, { ...other, logKappa: 3 }, { data }).g, fitAt(region, other, { data }).g);
+    // the ends' three costs act where there is a reach, which the defaults have none of
+    const reached = { ...tapered, taperReach: 0.15 };
+    for (const [knob, value] of Object.entries({ taperStraight: 10, taperFlat: 10, taperLevel: 2 })) {
+        assert.deepEqual(fitAt(region, { ...tapered, [knob]: value }, { data }).g, at.g, knob);
+        assert.notDeepEqual(fitAt(region, { ...reached, [knob]: value }, { data }).g,
+            fitAt(region, reached, { data }).g, knob);
+    }
     // the two prototypes (PLAN §1.4g) are no knobs: a study passes them as proto.taper. Off, the fit is as it
     // was; the app's readouts at the study's setting (2026-12-07): largest ratio 1.0001, ED 1.957, 2 of the
     // second differences charged linearly, level before the drop and after it
     assert.deepEqual(fitAt(region, tapered, { data, taper: { bend: 0, travel: 0 } }).g, at.g);
     assert.equal(at.linearBends, null);
     const study = { ...tapered, fitScale: 0.4, dataWeight: 0.1, taperReach: 0.15, taperStraight: 2, taperFlat: 1,
-        taperInner: 0 };
+        taperInner: 0, taperSpan: 0.2 };
     const proto = fitAt(region, study, { data, taper: { bend: 0.12, travel: 0.25 } });
     assert.ok(Math.abs(proto.maxRatio - 1.0001) < 5e-5, `largest ratio ${proto.maxRatio}`);
     assert.ok(Math.abs(proto.ed - 1.957) < 5e-4, `ED ${proto.ed}`);

@@ -130,11 +130,14 @@ const state = {
     q: 1, // power penalty's exponent: 2 is 'quadratic', 1 is ℓ₁ trend filtering, toward 0 the count
     // tapered differences (fit.js taperedLambdas, fitTapered, PLAN §1.4d, §1.4e). Their ambition is not a/ε but a
     // feature scale:
-    // a = (ε + ω)·(fitScale/2π)⁴ (fit.js scaleAmbition). 0.25 is near the best mean score on the reviewed targets
-    fitScale: 0.25, // share of the x range: a sine of this period is halved, inside the region
+    // a = (ε + ω)·(fitScale/2π)⁴ (fit.js scaleAmbition). fitScale, taperReach, taperInner and taperSpan are where
+    // a search on the reviewed targets ended (targets/README.md, 2026-12-07), not the fitter's own defaults
+    // (TAPER_DEFAULTS: a reach of 0.4, 0.1 on spans of 0.2)
+    fitScale: 0.13, // share of the x range: a sine of this period is halved, inside the region
     dataWeight: 0.01, // ω: the weight of the data's least squares, in ε's units
-    // share of the x range from each end that the weights taper over, and the longest span made level
-    taperReach: TAPER_DEFAULTS.reach,
+    // share of the x range from each end that the weights taper over, and the longest span made level (0: the
+    // ends are charged as the middle is, and the three knobs of the ends have nothing to act on)
+    taperReach: 0,
     taperStraight: TAPER_DEFAULTS.straight, // cost of a slope change at an end, in the middle's
     taperFlat: TAPER_DEFAULTS.flat, // cost of a slope at an end (0: none)
     // the rise over the reach, in median half-widths, that the unsquared spans about halve (0: none); a
@@ -143,8 +146,8 @@ const state = {
     // unsquared spans inside the range (fit.js fitTapered, PLAN §1.4f): how far they move a steady trend's two
     // ends toward each other, in median half-widths (0: none); the spans' length, a share of the x range; and
     // with a value above it, every length from the span to that one
-    taperInner: TAPER_DEFAULTS.inner,
-    taperSpan: TAPER_DEFAULTS.span,
+    taperInner: 0.25,
+    taperSpan: 0.1,
     taperSpanTo: TAPER_DEFAULTS.spanTo,
     // prototypes for steps and tight bends (fit.js fitTapered, PLAN §1.4g), both off at 0 and in median
     // half-widths: the travel charged to every span inside, whatever the steepness, and the amplitude of the wave
@@ -719,7 +722,12 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
     const shownAt = fit.tapered ? 'The fit shown is at the feature scale\'s ambition.'
         : 'The fit shown is at the smallest ambition searched.';
     if (star.unreachable && fit.spansHold) {
-        const costs = [`ends: level a rise of ${fmt(st.taperLevel)}`, `inside: level spans, by ${fmt(st.taperInner)}`];
+        // only the costs that act: the ends' needs a reach, which the defaults have none of
+        const costs = [];
+        if (st.taperLevel > 0 && st.taperReach > 0)
+            costs.push(`ends: level a rise of ${fmt(st.taperLevel)}`);
+        if (st.taperInner > 0)
+            costs.push(`inside: level spans, by ${fmt(st.taperInner)}`);
         if (st.taperTravel > 0)
             costs.push(`inside: level by travel, by ${fmt(st.taperTravel)}`);
         sel.append('p').attr('class', 'warning').text(`The costs on spans (${costs.join('; ')}) hold the fit `

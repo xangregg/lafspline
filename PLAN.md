@@ -589,9 +589,9 @@ exactly, with no counting, no reweighting and no search (`fit.js` `taperedLambda
   period T is halved inside a wide region (measured 0.43–0.53 for T = 0.125 to 0.5; test), as the band's λ by
   feature scale. The a/ε slider did not reach the useful range: this penalty's best a/ε is near 3e-6, where a
   count of bends uses 0.01. a* is found as for the other penalties and stays a readout.
-- **In the app:** penalty "tapered differences, with the data", with the fit's feature scale (default 25%), ω
+- **In the app:** penalty "tapered differences, with the data", with the fit's feature scale (default 25%; 13% since 2026-12-07, §1.4f), ω
   (0.01), the reach and the two costs at the ends (15%, E = 10, F = 1 when the table below was measured; 40%,
-  E = 3, F = 0 since §1.4e, with its level knob); a/ε, decades from a* and the share toward flat are hidden. In
+  E = 3, F = 0 since §1.4e, with its level knob; no reach since 2026-12-07, §1.4f); a/ε, decades from a* and the share toward flat are hidden. In
   the tools' knobs since 2026-12-07 (targets/README.md, The knobs): `targets:score`, the search and the designs
   fit it, and give the scores of these tables' script to the digits shown.
 
@@ -801,6 +801,20 @@ Measured as §1.4e's table, from its defaults (L 1, reach 0.4, E 3, F 0, T 0.25)
   0.119 below, which is 0.023 of the mean. Apart from it the scale hardly matters below 0.3: with the unsquared
   terms in, the fits of Nile and dog ages move by at most 0.04 half-widths in all from a scale of 0.25 to 0.04
   (the sine's by up to 0.5). The default of 25% was set before M and has not been moved.
+- **Defaults by a design** (2026-12-07; targets/README.md, "So are tapered differences' defaults"): a covering
+  array of strength 3 held at this penalty (859 settings of thirteen knobs, the fit's feature scale from 0.04 to
+  1, the data term from 0, the region at three feature scales and three coverages), then coordinate searches
+  from its best rows, from the defaults and from a setting picked by eye. They end at 0.136 to 0.145 with
+  neighborhoods within 0.01 of that; the four best have a scale of 0.08 or 0.13, M of 0.15 to 0.25 on spans of
+  10% to 15% of one length and a reach of at most 15%, and the two at 0.145 kept the reach of 40%. The app's and the tools' defaults are now T 13%, a reach of 0, M 0.25 and
+  spans of 10% (ω 0.01, one length and the region as they were): 0.093 + 0.2 × 0.250 = 0.143, from 0.190, and
+  0.141 from 0.163 without Oklahoma, whose fit is inside its region again (half of the gain). The data term is best at 0.01 (0.146
+  at 0, 0.149 at 0.03, 0.177 at 0.1). With no reach E, F and L act on nothing at the defaults: the level ends of
+  §1.4e are off, and the fit's ends are leveled by the spans inside alone. The fitter's `TAPER_DEFAULTS` are as
+  they were. Shaped bends read 0.109, and the steps stay this penalty's weak place (the box 0.416, the step
+  0.273, heavisine 0.366, the Nile 0.158). The tuned plain knobs score a little better than §1.4g's two
+  prototypes did at the one setting tried for them (0.147), which was not searched and is better on the Nile
+  (0.07).
 - Open: the same windows on second differences (straight stretches, which do not telescope into a pull on the
   ends); a window norm that does not favor an even rise (the sum of |slope| is total variation: no smearing, but
   short steps come back).
@@ -1120,7 +1134,7 @@ the default fit, toward straight, is a line.
       in `fitTapered`'s reweighting; three knobs in the app and in links, and one "level stretches" row. Tests:
       the cost by hand on a line (one length and several), a slow trend leveled whole and a steep one's ends
       moved in by M, a wave leveled, the stretch between two rises tilted and the rises wider, the minimum
-      with both terms, mirrored data, at most 8 window lengths. Default on at M = 0.1 (decided 2026-12-07).
+      with both terms, mirrored data, at most 8 window lengths. Default on at M = 0.1 (decided 2026-12-07; 0.25 on spans of 10% since the design, below).
 - [x] Tapered differences in the tools (`screen-knobs.mjs` knobs and `fitAt`), so that targets, searches and
       designs score them: `penalty` takes `tapered`, with nine knobs under the app's link names (`fitScale`,
       `dataWeight`, `taperReach`, `taperStraight`, `taperFlat`, `taperLevel`, `taperInner`, `taperSpan`,
@@ -1137,6 +1151,9 @@ the default fit, toward straight, is a line.
       fit, the minimum with each and both, plain steps and a tenth of the smoothing giving the same fit, a slow
       trend leveled whole and a steep one's ends moved in by M_t, a rise kept narrow and the stretch between two
       rises level, mirrored data, the segments, units, a*; a UI check of the two knobs by a link.
+- [x] Tapered differences' defaults from a covering array and coordinate searches on the reviewed targets
+      (§1.4f, targets/README.md): `fitScale` 0.13, `taperReach` 0, `taperInner` 0.25, `taperSpan` 0.1 in the app
+      and the tools, 0.143 from 0.190; the fitter's own defaults, the region's, `epsilon` and `logKappa` stay.
 - [ ] Decide §1.4g's prototypes: whether either stays and its default, the ends' spans in the travel's form,
       and their knobs in the tools.
 

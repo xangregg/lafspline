@@ -235,7 +235,7 @@
             return Boolean(node) && node.offsetParent !== null;
         };
         const readouts = () => document.getElementById('readouts').innerText;
-        location.hash = '#penalty=tapered&taperFlat=3&taperLevel=2';
+        location.hash = '#penalty=tapered&taperReach=0.4&taperFlat=3&taperLevel=2';
         await wait(2500);
         const knobs = shown('feature scale of the fit') && shown('data term') && shown('ends: reach')
             && shown('ends: level a rise of') && shown('inside: level spans, by') && shown('inside: span')
@@ -252,7 +252,8 @@
         const level = readouts().match(/level stretches\s*i?\s*x ≤ ([\d.]+), x ≥ ([\d.]+)/);
         const placed = Boolean(level) && Number(level[1]) > 0 && Number(level[1]) <= 0.4 && Number(level[2]) >= 0.6
             && Number(level[2]) < 1;
-        location.hash = '#penalty=tapered&fitScale=0.4&taperInner=0&taperTravel=0.25&taperBend=0.12';
+        location.hash = '#penalty=tapered&fitScale=0.4&taperReach=0.4&taperInner=0&taperSpan=0.2&taperTravel=0.25'
+            + '&taperBend=0.12';
         await wait(4000);
         const protoText = readouts();
         const linear = protoText.match(/sharp bends\s*i?\s*(\d+) of (\d+) second differences charged linearly/);

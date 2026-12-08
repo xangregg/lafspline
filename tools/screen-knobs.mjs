@@ -75,14 +75,16 @@ export const KNOB_DEFAULTS = Object.freeze({
     q: 1, // the power penalty's exponent
     // tapered differences (PLAN §1.4d to §1.4f), under the names of the app's links: the ambition as a feature
     // scale, the data term, the taper at the ends of x and the unsquared spans from the ends and inside
-    fitScale: 0.25, // share of the x range: a = (ε + ω)·(fitScale/2π)⁴ in place of a/ε
+    // fitScale, taperReach, taperInner and taperSpan are where a search on the reviewed targets ended
+    // (targets/README.md, 2026-12-07), not the fitter's own defaults (0.4, 0.1 and 0.2 for the last three)
+    fitScale: 0.13, // share of the x range: a = (ε + ω)·(fitScale/2π)⁴ in place of a/ε
     dataWeight: 0.01, // ω, the weight of the observations' least squares, in ε's units
-    taperReach: TAPER_DEFAULTS.reach, // share of the x range, from each end
+    taperReach: 0, // share of the x range, from each end (0: the ends are charged as the middle is)
     taperStraight: TAPER_DEFAULTS.straight, // E: the cost on slope changes at an end, times the middle's
     taperFlat: TAPER_DEFAULTS.flat, // F: the squared cost on slopes within the reach
     taperLevel: TAPER_DEFAULTS.level, // L: a rise over the reach, median half-widths (unsquared spans from the ends)
-    taperInner: TAPER_DEFAULTS.inner, // M: median half-widths (unsquared spans inside)
-    taperSpan: TAPER_DEFAULTS.span, // the length of the spans inside, share of the x range
+    taperInner: 0.25, // M: median half-widths (unsquared spans inside)
+    taperSpan: 0.1, // the length of the spans inside, share of the x range
     taperSpanTo: TAPER_DEFAULTS.spanTo, // above taperSpan: lengths from the span to this; else the one length
     // the region, a bootstrap band throughout: its coverage, and how its P-spline's λ is chosen (main.js
     // lambdaMode: by feature scale, by GCV or AIC, or by a rule of thumb), with the feature scale or the

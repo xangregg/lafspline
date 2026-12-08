@@ -251,8 +251,10 @@ const TIPS = {
         + 'weights fall linearly from the end to the middle\'s at the reach, and the spans that can be made level '
         + 'are no longer than it. 0: the same weights everywhere, and no level ends.',
     taperStraight: 'The cost of a slope change at an end of x, in units of its cost in the middle (1: no more '
-        + 'than the middle). Bands are widest at the ends and a spline is freest there.',
-    taperFlat: 'The squared cost of a slope near an end of x (0: none), scaled so that it compares with the cost '
+        + 'than the middle). Bands are widest at the ends and a spline is freest there. With a reach of 0, the '
+        + 'default, it acts on nothing.',
+    taperFlat: 'The squared cost of a slope near an end of x (0: none; it needs a reach above 0), scaled so '
+        + 'that it compares with the cost '
         + 'of slope changes whatever the reach. It is what one squared penalty for every span that starts at an '
         + 'end adds up to: a slope near the end lies in every span. It shrinks the slope toward the end; it does '
         + 'not make the end exactly level, and it bends a real slope at an end too, as far as the region allows.',
@@ -290,7 +292,8 @@ const TIPS = {
         + 'about 0.1 with a feature scale of 30% to 40% did best on the reviewed targets.\n'
         + 'Still convex. The fit can put such a bend at a single knot, so at its sharp bends it depends on the '
         + 'number of segments. By itself it does not sharpen a step that the spans\' costs hold wide.',
-    taperLevel: 'Level ends (0: none). The fit pays for the rise of every span that starts at an end of x and is no '
+    taperLevel: 'Level ends (0: none; they need a reach above 0, and the default reach is 0). The fit pays '
+        + 'for the rise of every span that starts at an end of x and is no '
         + 'longer than the reach: for the rise itself, not its square. A small rise is then cheaper to take out '
         + 'whole than to keep, so an end can be level, over at most the reach.\n'
         + 'The number is a rise over the reach, in half-widths of the region (its median): a straight rise of that '
