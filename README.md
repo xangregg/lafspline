@@ -1,6 +1,9 @@
 # lafspline: Least Ambitious Fit using P-splines
 
 ![Least Ambitious Fits (blue) inside bootstrap bands around first P-spline fits (green), on two data sets](images/laf2.png)
+<!-- images/laf2.png: the first row of the gallery at the app's defaults, the two charts without their heads,
+     at twice the screen's resolution in a window 1155 px wide:
+     #view=gallery&panes=example:nile-flow,example:auto-mpg-horsepower,ramp,step (2026-12-07, leveled differences) -->
 
 **Live:** https://xangregg.github.io/lafspline/
 
