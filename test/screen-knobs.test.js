@@ -145,7 +145,7 @@ test('tapered differences: the Nile as the app shows it, with the data term\'s o
     // a setting with every tapered knob but two off its default
     const other = { ...tapered, fitScale: 0.16, dataWeight: 0.1, taperReach: 0.15, taperStraight: 2, taperFlat: 1,
         taperInner: 0.1, taperSpan: 0.15, taperSpanTo: 0.25 };
-    for (const [knobs, ratio, ed] of [[tapered, 0.9575, 2.762], [other, 1.0000, 3.432]]) {
+    for (const [knobs, ratio, ed] of [[tapered, 0.9693, 2.755], [other, 1.0000, 3.432]]) {
         const fit = fitAt(region, knobs, { data });
         assert.ok(Math.abs(fit.maxRatio - ratio) < 5e-5, `largest ratio ${fit.maxRatio}`);
         assert.ok(Math.abs(fit.ed - ed) < 5e-4, `ED ${fit.ed}`);
@@ -160,10 +160,18 @@ test('tapered differences: the Nile as the app shows it, with the data term\'s o
     const at = fitAt(region, tapered, { data });
     assert.deepEqual(fitAt(region, { ...tapered, logRatio: -4, flat: 0.5, bendLength: 0.1, q: 0.5 }, { data }).g, at.g);
     for (const [knob, value] of Object.entries({ fitScale: 0.16, dataWeight: 0.1, taperReach: 0.15, taperInner: 0.1,
-        taperSpan: 0.3, taperSpanTo: 0.4, epsilon: 0.03 }))
+        taperSpan: 0.3, taperSpanTo: 0.4 }))
         assert.notDeepEqual(fitAt(region, { ...tapered, [knob]: value }, { data }).g, at.g, knob);
+    // with no data term every cost is in units of ε, so ε acts through κ/ε alone, where a fit reaches the
+    // region's edge: not at the defaults, whose fit stays inside (to rounding: 1e-11 half-widths measured); with
+    // a data term it sets the share of the pull that goes to the center
+    const moved = fitAt(region, { ...tapered, epsilon: 0.03 }, { data });
+    for (let j = 0; j < at.g.length; j++)
+        assert.ok(Math.abs(moved.g[j] - at.g[j]) < 1e-9 * region.half[j], `epsilon at grid point ${j}`);
+    const weighed = { ...tapered, dataWeight: 0.01 };
+    assert.notDeepEqual(fitAt(region, { ...weighed, epsilon: 0.03 }, { data }).g, fitAt(region, weighed, { data }).g);
     // the weight outside the region acts where a fit reaches the region's edge: not at the defaults, whose fit
-    // stays inside (0.9575), and at the other setting
+    // stays inside (0.9693), and at the other setting
     assert.deepEqual(fitAt(region, { ...tapered, logKappa: 3 }, { data }).g, at.g);
     assert.notDeepEqual(fitAt(region, { ...other, logKappa: 3 }, { data }).g, fitAt(region, other, { data }).g);
     // the ends' three costs act where there is a reach, which the defaults have none of
@@ -173,10 +181,11 @@ test('tapered differences: the Nile as the app shows it, with the data term\'s o
         assert.notDeepEqual(fitAt(region, { ...reached, [knob]: value }, { data }).g,
             fitAt(region, reached, { data }).g, knob);
     }
-    // the data term needs the observations: without them a weight above 0 is refused, and none is fitted
-    assert.throws(() => fitAt(region, tapered), /need the observations/);
-    assert.throws(() => fitAt(region, tapered, { data: {} }), /need the observations/);
-    assert.equal(fitAt(region, { ...tapered, dataWeight: 0 }).leaves, false);
+    // the data term needs the observations: without them a weight above 0 is refused, and none, the default,
+    // is fitted
+    assert.throws(() => fitAt(region, weighed), /need the observations/);
+    assert.throws(() => fitAt(region, weighed, { data: {} }), /need the observations/);
+    assert.deepEqual(fitAt(region, tapered).g, at.g);
     // a feature scale beyond the top of the range is clamped, as an a/ε is
     assert.equal(fitAt(region, { ...tapered, fitScale: 100 }, { data }).clamped, true);
 });

@@ -279,7 +279,7 @@ listed.
 | `penalty` | shaped | shaped, sparse, power, quadratic, tapered | always |
 | `q` | 1 | 0.25, 0.5, 0.75, 1, 1.5 | the power penalty |
 | `fitScale` | 0.13 | 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6 | tapered differences |
-| `dataWeight` | 0.01 | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | tapered differences |
+| `dataWeight` | 0 | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | tapered differences |
 | `taperReach` | 0 | 0, 0.05, 0.1, 0.15, 0.25, 0.4, 0.5 | tapered differences |
 | `taperStraight` | 3 | 1, 2, 3, 10, 30 | tapered differences |
 | `taperFlat` | 0 | 0, 1, 10, 100 | tapered differences |
@@ -342,7 +342,9 @@ the ends (`taperLevel`) and inside (`taperInner`, on spans of length `taperSpan`
 - **`dataWeight` and `epsilon` move tapered differences' ambition too.** At a held `fitScale` the ambition is
   (ε + ω)·(fitScale/2π)⁴, so a `dataWeight` of 0.1 in place of 0.01 is 5.5 times the ambition beside the heavier
   data term. The search moves each alone, as it moves `epsilon` with a/ε held under the other penalties; no
-  link from `dataWeight` to `fitScale` has been measured to be needed.
+  link from `dataWeight` to `fitScale` has been measured to be needed. With no data term, the default, every
+  cost of tapered differences is in units of ε, and `epsilon` acts through κ/ε alone: on a fit that reaches its
+  region's edge, and by little (the reviewed targets score the same to three digits at 0.01 and 0.02).
 - **A fit is measured with the region at the defaults,** whatever region it was made in. It is made in its
   setting's own region and must stay inside that one (else it scores 1). But a target's limits are in
   half-widths, and over these grids the median half-width runs from some 0.6 to 1.3 times the default's: in its
@@ -435,8 +437,18 @@ were. Before, the five were 0.15, 0.05, 1, 4 and 0.1.
   are: the app and the tools pass every value.
 - A link, a `--set` or an `--add` written before that leaves out one of the four knobs now reads it at the new
   value.
-- The tables are in `localdata/search-results/` (`2026-12-07-tapered3`, with `-climb` and `-probe`), on this
-  machine only.
+- **The data term is off by default** (`dataWeight` 0, decided 2026-12-07 after the search: one moving part
+  fewer). The numbers above are with it at 0.01, as it was. At 0 the defaults read 0.102 + 0.2 × 0.224 = 0.146
+  (0.143 without Oklahoma, 0.133 there against 0.052), 0.003 more than with it, which is less than neighboring
+  settings differ by: the fit bends a tenth less and misses the targets a little more. What `dataWeight` sets
+  is the share of the pull that goes to the observations and not to the region's center, ω/(ε + ω): none
+  0.146, a third 0.142, a half 0.143, two thirds 0.147. The two fits lie 0.02 of a half-width apart on average
+  (the median over the bundled data sets at seed 1) and 0.1 where they differ most, mostly at an end of x; the
+  most 0.44 (the commute's right end). Better with the data term at 0.01: Oklahoma, ozone and wind (0.147 to
+  0.076), the exponential, the Nile (0.208 to 0.158), dog ages and the exam pass rates; better without: GISTEMP,
+  Montana's death rate, nostalgia music.
+- The tables are in `localdata/search-results/` (`2026-12-07-tapered3`, with `-climb`, `-probe` and `-omega`), on
+  this machine only.
 
 Options, after `--`: `--data`, `--seeds`, `--no-local` and `--set` (where to start) as for the scores;
 `--knobs logRatio,flat` to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain;

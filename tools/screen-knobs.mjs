@@ -78,7 +78,7 @@ export const KNOB_DEFAULTS = Object.freeze({
     // fitScale, taperReach, taperInner and taperSpan are where a search on the reviewed targets ended
     // (targets/README.md, 2026-12-07), not the fitter's own defaults (0.4, 0.1 and 0.2 for the last three)
     fitScale: 0.13, // share of the x range: a = (ε + ω)·(fitScale/2π)⁴ in place of a/ε
-    dataWeight: 0.01, // ω, the weight of the observations' least squares, in ε's units
+    dataWeight: 0, // ω, the weight of the observations' least squares, in ε's units (0: no data term)
     taperReach: 0, // share of the x range, from each end (0: the ends are charged as the middle is)
     taperStraight: TAPER_DEFAULTS.straight, // E: the cost on slope changes at an end, times the middle's
     taperFlat: TAPER_DEFAULTS.flat, // F: the squared cost on slopes within the reach

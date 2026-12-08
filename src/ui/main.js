@@ -134,7 +134,10 @@ const state = {
     // a search on the reviewed targets ended (targets/README.md, 2026-12-07), not the fitter's own defaults
     // (TAPER_DEFAULTS: a reach of 0.4, 0.1 on spans of 0.2)
     fitScale: 0.13, // share of the x range: a sine of this period is halved, inside the region
-    dataWeight: 0.01, // ω: the weight of the data's least squares, in ε's units
+    // ω: the weight of the data's least squares, in ε's units. Off: on the reviewed targets 0.01 read 0.143
+    // against 0.146 without it, less than neighboring settings differ by (targets/README.md, 2026-12-07), and
+    // with it off ε does not act on a fit inside its region, so there is one knob fewer
+    dataWeight: 0,
     // share of the x range from each end that the weights taper over, and the longest span made level (0: the
     // ends are charged as the middle is, and the three knobs of the ends have nothing to act on)
     taperReach: 0,

@@ -244,9 +244,9 @@ const TIPS = {
         + 'whatever the scale, and past a* the fit leaves the region.',
     dataWeight: 'ω, the weight of the least squares of the observations, in the units of ε: ω = ε pulls the fit '
         + 'toward the observations as hard as ε pulls it toward the region\'s center where the half-width is the '
-        + 'median. 0: no data term, and the data enter through the region alone. With a data term, little ambition '
-        + 'takes the fit toward the observations\' own B-spline regression, held by the region, not toward the '
-        + 'center.',
+        + 'median. 0, the default: no data term, and the data enter through the region alone. With one, little '
+        + 'ambition takes the fit toward the observations\' own B-spline regression, held by the region, not toward '
+        + 'the center.',
     taperReach: 'How far in from each end of x the ends\' costs reach, as a share of the x range: the heavier '
         + 'weights fall linearly from the end to the middle\'s at the reach, and the spans that can be made level '
         + 'are no longer than it. 0: the same weights everywhere, and no level ends.',
@@ -331,7 +331,7 @@ const TIPS = {
     kappa: 'Weight on the squared distance outside the region, per squared half-width: larger makes the region '
         + 'harder.',
     epsilon: 'Weight on the squared distance from the region\'s center: a slight pull inside the region, which also '
-        + 'makes the fit unique. 0.1 by default, from 0.01 to 1; the arrows step by 0.01 below 0.1 and by 0.1 above.',
+        + 'makes the fit unique. 0.01 by default, from 0.01 to 1; the arrows step by 0.01 below 0.1 and by 0.1 above.',
     anchors: 'Points the fit must pass through, as x, y separated by semicolons (0, 0; 16, 1). A third number '
         + 'sets the fit\'s slope there too: 0 makes it level off (10, 1, 0). They are imposed exactly in every '
         + 'solve but are not data: the region knows nothing of them, so one the data disagree with pushes the fit '

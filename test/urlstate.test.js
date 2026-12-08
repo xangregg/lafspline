@@ -10,7 +10,7 @@ const DEFAULTS = {
     alpha: 0.95, covariance: 'bayes', bootWeights: 'matched', lambdaMode: 'gcv', logLambda: 0, undersmooth: 1 / 16,
     nseg: null, diff: 2, penalty: 'quadratic', ambitionFrom: 'ratio', logRatio: -2, ambition: 0, flat: 0,
     bendLength: 0.05, extremumCost: 2, inflectionCost: 1, localMoves: false, flatWidth: 0,
-    extremeTurns: false, fitScale: 0.13, dataWeight: 0.01, taperReach: 0, taperStraight: 3, taperFlat: 0, taperLevel: 1,
+    extremeTurns: false, fitScale: 0.13, dataWeight: 0, taperReach: 0, taperStraight: 3, taperFlat: 0, taperLevel: 1,
     taperInner: 0.25, taperSpan: 0.1, taperSpanTo: 0,
     logKappa: 4, epsilon: 0.1, showData: true, showCenter: true, showBand: true, showFit: true,
     featureScale: 0.1, view: 'single', anchors: [], lower: null, upper: null,
@@ -296,10 +296,10 @@ test('only the ambition knob in use is written, and an older link\'s ambition ke
 });
 
 test('tapered differences: the penalty and its knobs round-trip, and values out of range are dropped', async () => {
-    const st = { ...DEFAULTS, penalty: 'tapered', fitScale: 0.4, dataWeight: 0, taperReach: 0.3, taperStraight: 1,
+    const st = { ...DEFAULTS, penalty: 'tapered', fitScale: 0.4, dataWeight: 0.05, taperReach: 0.3, taperStraight: 1,
         taperFlat: 25, taperLevel: 2.5, taperInner: 0.3, taperSpan: 0.15, taperSpanTo: 0.35 };
     const { hash } = await stateToHash(st, DEFAULTS);
-    assert.equal(hash, '#penalty=tapered&fitScale=0.4&dataWeight=0&taperReach=0.3&taperStraight=1&taperFlat=25'
+    assert.equal(hash, '#penalty=tapered&fitScale=0.4&dataWeight=0.05&taperReach=0.3&taperStraight=1&taperFlat=25'
         + '&taperLevel=2.5&taperInner=0.3&taperSpan=0.15&taperSpanTo=0.35');
     assert.deepEqual((await hashToState(hash, DEFAULTS)).state, st);
     // a reach beyond half the range, a cost of 0 on slope changes, a negative weight, a scale of 0 and a
