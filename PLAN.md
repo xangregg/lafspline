@@ -814,12 +814,12 @@ Measured as §1.4e's table, from its defaults (L 1, reach 0.4, E 3, F 0, T 0.25)
   they were. Shaped bends read 0.109, and the steps stay this penalty's weak place (the box 0.416, the step
   0.273, heavisine 0.366, the Nile 0.158). The tuned plain knobs score a little better than §1.4g's two
   prototypes did at the one setting tried for them (0.147), which was not searched and is better on the Nile
-  (0.07).
+  (0.07); the two were then taken out (§1.4g).
 - Open: the same windows on second differences (straight stretches, which do not telescope into a pull on the
   ends); a window norm that does not favor an even rise (the sum of |slope| is total variation: no smearing, but
   short steps come back).
 
-### 1.4g Steps and tight bends under tapered differences (two prototypes)
+### 1.4g Steps and tight bends under tapered differences (two prototypes, tried and taken out)
 
 Tapered differences round a step that shaped bends keep sharp (Nile's drop, the step, the box). A study of
 2026-12-07, with the settings of a link that reads well by eye as the base (T 0.16, ω 0.1, reach 0.15, E 2, F 1,
@@ -836,7 +836,8 @@ give 0.190 and shaped bends 0.109), found three terms that each hold a step wide
 
 So a discount on sharp bends alone does not sharpen a step, and shorter windows with a smaller scale trade the
 step against noise, the line and a kink where a target limits the bend. Two terms were built as prototypes in
-`fitTapered`, both convex and both off by default:
+`fitTapered`, both convex and both off by default, and taken out again the same day (the last point below; the
+code and its tests are in commit 7f85f07):
 
 - **Travel** (`taper.travel` = M_t, in the app "inside: level by travel, by", `taperTravel` in a link): every
   window of the span's length is charged ∫|g'| over it, the distance the fit travels up and down, at
@@ -885,9 +886,16 @@ scores 1):
   when monotone (not convex, a linear term in the solver, and no better: 0.152 against 0.147, the same on Nile);
   a discount for a pair of opposite bends at neighboring knots (in today's fit of the step the second
   differences are a run of about four one way and four the other, so the pair is not there to find).
-- Open: whether either stays and at what default; the spans from the ends in the travel's form (they hold a
-  step within the reach); the tools' knobs (the two are passed to `fitAt` as `proto.taper` for studies, and
-  none of the tools scores them); a* faster.
+- **Taken out** (2026-12-07). The search for tapered differences' defaults (§1.4f, "Defaults by a design") put
+  the plain knobs at 0.143, a little better than the 0.147 the two reached at the one setting tried for them,
+  and that did not pay for two more knobs, a slower reweighting that needed an extrapolation to settle (about
+  10 ms a fit against 5), an a* that the app waited 1.2 to 3.4 s for, and fits that follow the number of
+  segments at their sharp bends. What goes with them: the Nile at 0.07 (0.158 at the new defaults, 0.037 under shaped bends), at
+  a setting that was never searched, and stretches that are exactly level inside the range. `fitTapered` is as
+  it was before them (no `taper.travel`, `taper.bend`, `linearBends` or `opts.accelerate`; `fitAt` takes no
+  `proto.taper`), and a link with `taperTravel` or `taperBend` is reported as an invalid setting and read
+  without it. Left open should steps under this penalty be taken up again: the spans from the ends in the
+  travel's form (they hold a step within the reach), and both terms searched with the other knobs.
 
 ### 1.5 Reporting (display honesty)
 
@@ -1154,8 +1162,9 @@ the default fit, toward straight, is a line.
 - [x] Tapered differences' defaults from a covering array and coordinate searches on the reviewed targets
       (§1.4f, targets/README.md): `fitScale` 0.13, `taperReach` 0, `taperInner` 0.25, `taperSpan` 0.1 in the app
       and the tools, 0.143 from 0.190; the fitter's own defaults, the region's, `epsilon` and `logKappa` stay.
-- [ ] Decide §1.4g's prototypes: whether either stays and its default, the ends' spans in the travel's form,
-      and their knobs in the tools.
+- [x] §1.4g's prototypes decided (2026-12-07): neither stays. The travel and the bend are taken out of
+      `fitTapered`, the app, the links and `fitAt`, with their tests and UI check; §1.4g keeps the study and
+      what the removal gives up, and commit 7f85f07 the code.
 
 ### Phase 3 — Sparse ambition and the ladder report
 - [x] Adaptive-ridge option for D₁ and D₂; count the resulting flat and straight pieces and bends (§1.4).

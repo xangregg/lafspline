@@ -341,17 +341,13 @@ const TOP_AMBITION = Object.freeze({ shaped: shapedMaxAmbition, sparse: sparseMa
  *
  * @param {object} region  a band (bootstrapBand)
  * @param {typeof KNOB_DEFAULTS} knobs  its region knobs are not read: the region is given
- * @param {{local?: boolean, turns?: boolean, flatWidth?: number, data?: {x: Float64Array, y: Float64Array},
- *     taper?: {bend?: number, travel?: number}}}
+ * @param {{local?: boolean, turns?: boolean, flatWidth?: number, data?: {x: Float64Array, y: Float64Array}}}
  *     [proto]  fitShaped's prototypes: local moves, extremes by turns, and the share toward flat by the region's
  *     width (shape.flatWidth, of either sign; 0 or absent: off); data: the observations the region was made
- *     from, for tapered differences; taper: tapered differences' prototypes (fit.js TAPER_DEFAULTS' bend and
- *     travel, PLAN §1.4g), which are no knobs here: a setting's key does not see them, so none of the tools
- *     passes one
+ *     from, for tapered differences
  * @returns {{g: Float64Array, bends?: number, extremes?: number, inflections?: number, steps?: number,
  *     bendAt?: number[], terraces?: object[], flatShare: number, ed: number, maxRatio: number, leaves: boolean,
- *     clamped: boolean, settled: boolean, ms: number, reweights?: number, levelStretches?: number[][]|null,
- *     linearBends?: number|null}}  bendAt: the middle of each bend (x); terraces: shaped
+ *     clamped: boolean, settled: boolean, ms: number}}  bendAt: the middle of each bend (x); terraces: shaped
  *     bends' level stretches inside a rise or a fall (fit.js Terrace); clamped: the ambition asked for was above
  *     the top of the range; settled: the search's support stopped changing (the quadratic penalty's iteration
  *     converged; tapered differences' reweighting stopped lowering the objective and its last iteration converged)
@@ -361,7 +357,7 @@ export function fitAt(region, knobs, proto = {}) {
     if (!TOP_AMBITION[penalty])
         throw new Error(`penalty ${penalty}: one of ${Object.keys(TOP_AMBITION).join(', ')}`);
     if (penalty === 'tapered')
-        return taperedAt(region, knobs, proto.data, proto.taper);
+        return taperedAt(region, knobs, proto.data);
     const shape = penalty === 'shaped' ? { length: knobs.bendLength, extremum: knobs.extremumCost,
         inflection: knobs.inflectionCost, roundingLimit: knobs.roundingLimit,
         extremesBy: proto.turns ? 'turns' : 'sides', flatWidth: proto.flatWidth ?? 0 } : undefined;
@@ -396,15 +392,14 @@ export function fitAt(region, knobs, proto = {}) {
 }
 
 /** fitAt for tapered differences (main.js computeFit's tapered branch). */
-function taperedAt(region, knobs, data, prototypes = {}) {
+function taperedAt(region, knobs, data) {
     if (knobs.dataWeight > 0 && !(data?.x && data?.y))
         throw new Error('tapered differences with a data weight need the observations (fitAt\'s proto.data)');
     const spec = {
         ...regionSpec(region, { ambition: 0, kappa: 10 ** knobs.logKappa, epsilon: knobs.epsilon,
             data: knobs.dataWeight > 0 ? { x: data.x, y: data.y, weight: knobs.dataWeight } : undefined }),
         taper: { reach: knobs.taperReach, straight: knobs.taperStraight, flat: knobs.taperFlat,
-            level: knobs.taperLevel, inner: knobs.taperInner, span: knobs.taperSpan, spanTo: knobs.taperSpanTo,
-            ...prototypes },
+            level: knobs.taperLevel, inner: knobs.taperInner, span: knobs.taperSpan, spanTo: knobs.taperSpanTo },
     };
     const top = taperedMaxAmbition(spec);
     const wanted = scaleAmbition(knobs.fitScale, knobs.epsilon + knobs.dataWeight);
@@ -416,7 +411,6 @@ function taperedAt(region, knobs, data, prototypes = {}) {
         bendAt: undefined, terraces: undefined,
         flatShare: flatShare(region.grid, fit.g, median(region.half)), ed: fit.ed, maxRatio: fit.maxRatio,
         leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: wanted > top, settled: fit.settled && fit.converged, ms,
-        reweights: fit.reweights, levelStretches: fit.levelStretches, linearBends: fit.linearBends,
     };
 }
 

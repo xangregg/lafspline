@@ -398,7 +398,7 @@ were. Before, the five were 0.15, 0.05, 1, 4 and 0.1.
   `alpha` (0.85, 0.9, 0.95). `tools/covering-design.mjs` covers the committed grids with the penalty free, so a
   script kept with the design made it (`localdata/covering/tapered3-design.mjs`: no knob is nested with the
   penalty held), written as values and scored without `--levels`. No fit failed; 137 of 64,650 runs did not
-  settle. The travel and the bend of PLAN §1.4g were off.
+  settle. The travel and the bend of PLAN §1.4g, which the fitter then had, were off.
 - Over the whole array the median setting reads 0.283 and the best 0.143. What separates them: a weight outside
   the region of 10⁵ or more (at `logKappa` 3 and 3.5 a setting has 30 and 22 of its 75 runs outside their
   regions on average, at 5 and 6 it has 6 and 2), a fit's feature scale of 0.25 or less, and some cost on the
@@ -434,7 +434,7 @@ were. Before, the five were 0.15, 0.05, 1, 4 and 0.1.
   on at the defaults. The fitter's own defaults (`fit.js` `TAPER_DEFAULTS`) are as they were, as shaped bends'
   are: the app and the tools pass every value.
 - A link, a `--set` or an `--add` written before that leaves out one of the four knobs now reads it at the new
-  value. The setting of PLAN §1.4g's prototypes needs `taperReach` 0.15 and `taperSpan` 0.2 written out.
+  value.
 - The tables are in `localdata/search-results/` (`2026-12-07-tapered3`, with `-climb` and `-probe`), on this
   machine only.
 

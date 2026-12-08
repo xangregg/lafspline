@@ -42,11 +42,6 @@ export const TAPER_LEVEL_RANGE = [0, 100];
 export const TAPER_INNER_RANGE = [0, 100];
 export const TAPER_SPAN_RANGE = [0.02, 0.5];
 export const TAPER_SPAN_TO_RANGE = [0, 0.5];
-// prototypes (fit.js fitTapered, PLAN §1.4g; 0: off): the travel charged to every span inside, read as the
-// spans' weight is, and the amplitude of the wave beyond whose curvature a bend is charged linearly (both in
-// median half-widths)
-export const TAPER_TRAVEL_RANGE = [0, 100];
-export const TAPER_BEND_RANGE = [0, 100];
 export const POWER_RANGE = [0.1, 2]; // q of the power penalty
 export const BEND_LENGTH_RANGE = [0, 0.25]; // shaped bends' length L, fraction of the x range
 // shaped bends' prototype: the power of the region's relative width that the share toward flat is divided by
@@ -180,8 +175,6 @@ const FIELDS = {
     taperInner: num(...TAPER_INNER_RANGE),
     taperSpan: num(...TAPER_SPAN_RANGE),
     taperSpanTo: num(...TAPER_SPAN_TO_RANGE),
-    taperTravel: num(...TAPER_TRAVEL_RANGE),
-    taperBend: num(...TAPER_BEND_RANGE),
     logKappa: num(...LOG_KAPPA_RANGE),
     epsilon: num(...EPSILON_RANGE),
     anchors: anchorList,

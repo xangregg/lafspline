@@ -201,7 +201,7 @@ function anSteps(view, st) {
  */
 function preferPhrase(st) {
     if (st.penalty === 'tapered') {
-        if (st.taperInner > 0 || st.taperTravel > 0)
+        if (st.taperInner > 0)
             return 'preferring straight lines and level stretches';
         return `preferring straight lines${(st.taperFlat > 0 || st.taperLevel > 0) && st.taperReach > 0
             ? ' and level ends' : ''}`;

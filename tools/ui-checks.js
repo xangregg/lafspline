@@ -20,9 +20,6 @@
 // 7. Tapered differences, chosen by a link: the fit's own knobs take the place of a/ε and the share toward flat,
 //    the readouts name the penalty and give its ends and its data term, the fit is inside the region, and the link
 //    before brings the other knobs back.
-// 8. Tapered differences' two prototypes, chosen by a link: both knobs are shown, the readouts say how many second
-//    differences are charged linearly, there is no warning that the reweighting did not settle, and the fit is
-//    inside the region.
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -252,20 +249,6 @@
         const level = readouts().match(/level stretches\s*i?\s*x ≤ ([\d.]+), x ≥ ([\d.]+)/);
         const placed = Boolean(level) && Number(level[1]) > 0 && Number(level[1]) <= 0.4 && Number(level[2]) >= 0.6
             && Number(level[2]) < 1;
-        location.hash = '#penalty=tapered&fitScale=0.4&taperReach=0.4&taperInner=0&taperSpan=0.2&taperTravel=0.25'
-            + '&taperBend=0.12';
-        await wait(4000);
-        const protoText = readouts();
-        const linear = protoText.match(/sharp bends\s*i?\s*(\d+) of (\d+) second differences charged linearly/);
-        const proto = shown('inside: level by travel') && shown('bends: linear above') && Boolean(linear)
-            && Number(linear[1]) > 0 && Number(linear[1]) < Number(linear[2])
-            && !/not the minimizer/.test(protoText) && /fit ∈ region|fit within the region/.test(protoText);
-        if (!proto) {
-            console.error(`tapered differences' prototypes: knobs ${shown('inside: level by travel')} `
-                + `${shown('bends: linear above')}, sharp bends ${linear ? linear.slice(1).join(' of ') : 'no row'}, `
-                + `not settled ${/not the minimizer/.test(protoText)}`);
-        }
-        results.push({ key: 'tapered prototypes', ok: proto });
         location.hash = before;
         await wait(2500);
         const back = shown('ambition (a/ε)') && shown('toward flat') && !shown('feature scale of the fit')

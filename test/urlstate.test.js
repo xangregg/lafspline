@@ -11,7 +11,7 @@ const DEFAULTS = {
     nseg: null, diff: 2, penalty: 'quadratic', ambitionFrom: 'ratio', logRatio: -2, ambition: 0, flat: 0,
     bendLength: 0.05, extremumCost: 2, inflectionCost: 1, localMoves: false, flatWidth: 0,
     extremeTurns: false, fitScale: 0.13, dataWeight: 0.01, taperReach: 0, taperStraight: 3, taperFlat: 0, taperLevel: 1,
-    taperInner: 0.25, taperSpan: 0.1, taperSpanTo: 0, taperTravel: 0, taperBend: 0,
+    taperInner: 0.25, taperSpan: 0.1, taperSpanTo: 0,
     logKappa: 4, epsilon: 0.1, showData: true, showCenter: true, showBand: true, showFit: true,
     featureScale: 0.1, view: 'single', anchors: [], lower: null, upper: null,
     panes: ['example:nile-flow', 'sine', 'box', 'step', 'example:ozone-annual', 'ramp'],
@@ -309,12 +309,8 @@ test('tapered differences: the penalty and its knobs round-trip, and values out 
     assert.deepEqual(bad.state, { ...DEFAULTS, penalty: 'tapered' });
     assert.deepEqual(bad.rejected.sort(), ['dataWeight', 'fitScale', 'taperInner', 'taperLevel', 'taperReach',
         'taperSpan', 'taperSpanTo', 'taperStraight']);
-    // the two prototypes (PLAN §1.4g): off by default, so a link without them is as it was
-    const proto = { ...DEFAULTS, penalty: 'tapered', taperInner: 0, taperTravel: 0.25, taperBend: 0.12 };
-    const link = (await stateToHash(proto, DEFAULTS)).hash;
-    assert.equal(link, '#penalty=tapered&taperInner=0&taperTravel=0.25&taperBend=0.12');
-    assert.deepEqual((await hashToState(link, DEFAULTS)).state, proto);
-    const negative = await hashToState('#penalty=tapered&taperTravel=-1&taperBend=-0.1', DEFAULTS);
-    assert.deepEqual(negative.state, { ...DEFAULTS, penalty: 'tapered' });
-    assert.deepEqual(negative.rejected.sort(), ['taperBend', 'taperTravel']);
+    // the two prototypes of PLAN §1.4g were taken out: a link written with them is read without them, and says so
+    const gone = await hashToState('#penalty=tapered&taperTravel=0.25&taperBend=0.12', DEFAULTS);
+    assert.deepEqual(gone.state, { ...DEFAULTS, penalty: 'tapered' });
+    assert.deepEqual(gone.rejected.sort(), ['taperBend', 'taperTravel']);
 });

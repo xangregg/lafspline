@@ -12,7 +12,7 @@ import {
     MAX_N, MAX_SEGMENTS, LOG_KAPPA_RANGE, EPSILON_RANGE, AN_MAX_SEGMENTS, TAU_RANGE,
     BEND_LENGTH_RANGE, FLAT_WIDTH_RANGE, SHAPE_COST_RANGE, POWER_RANGE, FEATURE_SCALE_START, BOOT_REGIONS,
     DATA_WEIGHT_RANGE, TAPER_REACH_RANGE, TAPER_COST_RANGE, TAPER_STRAIGHT_MIN, TAPER_LEVEL_RANGE,
-    TAPER_INNER_RANGE, TAPER_SPAN_RANGE, TAPER_SPAN_TO_RANGE, TAPER_TRAVEL_RANGE, TAPER_BEND_RANGE,
+    TAPER_INNER_RANGE, TAPER_SPAN_RANGE, TAPER_SPAN_TO_RANGE,
 } from './urlstate.js';
 import { fmtExp } from './format.js';
 import { infoIcon, setInfo } from './info.js';
@@ -269,29 +269,9 @@ const TIPS = {
         + 'This cost does not shrink with the feature scale: a large number holds the fit outside the region '
         + 'whatever the scale, and the panel then says so.',
     taperSpan: 'The length of the spans inside, as a share of the x range. A level stretch inside is made of whole '
-        + 'spans, so it is no shorter than this. The spans charged their travel (the prototype below) have this '
-        + 'length too.',
+        + 'spans, so it is no shorter than this.',
     taperSpanTo: 'With a value above the span: spans of lengths from the span to this one, evenly spaced (at '
-        + 'most 8 of them), each length counted alike. At or below the span: the one length. The spans charged '
-        + 'their travel have the one length.',
-    taperTravel: 'A prototype (0: off). Every span inside, of the length above, is charged the distance the fit '
-        + 'travels within it, up and down: a rise costs its height however narrow it is, where "inside: level '
-        + 'spans" charges a narrow rise more than a wide one of the same height and so widens steps.\n'
-        + 'The number reads as that knob\'s does, in half-widths of the region (its median): a steady trend\'s two '
-        + 'ends move toward each other by about this much, and a trend that rises less than 0.38 of it over a span '
-        + 'of 20% is leveled whole. Wiggles are leveled, each turn costing its height. Unlike the other knob it '
-        + 'makes exactly level stretches inside: between two rises, and at a top or a bottom.\n'
-        + 'To try it in place of the other, set "inside: level spans, by" to 0: that knob holds a step wide even '
-        + 'at a small value, and so do the spans from the ends where the reach covers the step. This cost does not '
-        + 'shrink with the feature scale.',
-    taperBend: 'A prototype (0: off). A slope change is charged squared, as now, up to a curvature, and linearly '
-        + 'beyond it: a sharp bend then costs its turn, not its sharpness, so a large feature scale no longer '
-        + 'rounds the corners of a step the region asks for.\n'
-        + 'The number is a height in half-widths of the region (its median): the threshold is the curvature at the '
-        + 'crest of a wave that high whose period is the feature scale. Smaller: more bends are charged linearly; '
-        + 'about 0.1 with a feature scale of 30% to 40% did best on the reviewed targets.\n'
-        + 'Still convex. The fit can put such a bend at a single knot, so at its sharp bends it depends on the '
-        + 'number of segments. By itself it does not sharpen a step that the spans\' costs hold wide.',
+        + 'most 8 of them), each length counted alike. At or below the span: the one length.',
     taperLevel: 'Level ends (0: none; they need a reach above 0, and the default reach is 0). The fit pays '
         + 'for the rise of every span that starts at an end of x and is no '
         + 'longer than the reach: for the rise itself, not its square. A small rise is then cheaper to take out '
@@ -862,10 +842,6 @@ export function createControls(container, state, onChange, examples = [], local 
             max: TAPER_INNER_RANGE[1], step: 'any' }), TIPS.taperInner),
         field('inside: span', taperSpan.row, TIPS.taperSpan),
         field('inside: longest span', taperSpanTo.row, TIPS.taperSpanTo),
-        field('inside: level by travel, by (prototype)', numberInput('taperTravel', { min: TAPER_TRAVEL_RANGE[0],
-            max: TAPER_TRAVEL_RANGE[1], step: 'any' }), TIPS.taperTravel),
-        field('bends: linear above (prototype)', numberInput('taperBend', { min: TAPER_BEND_RANGE[0],
-            max: TAPER_BEND_RANGE[1], step: 'any' }), TIPS.taperBend),
     ]);
     const costAttrs = { min: SHAPE_COST_RANGE[0], max: SHAPE_COST_RANGE[1], step: 0.5 };
     const shapeCosts = el('div', { class: 'row' }, [

@@ -139,8 +139,7 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
 - `src/ui/urlstate.js`: `region` also takes `bootPct` and `bootCap`, the bootstrap band's two comparison
   constructions (`BOOT_REGIONS` maps each bootstrap region to its construction).
 - `src/ui/urlstate.js`: `penalty` also takes `tapered`, with its knobs `fitScale`, `dataWeight`, `taperReach`,
-  `taperStraight`, `taperFlat`, `taperLevel`, `taperInner`, `taperSpan` and `taperSpanTo` (PLAN §1.4d to §1.4f),
-  and two prototypes that are off at 0, `taperTravel` and `taperBend` (PLAN §1.4g).
+  `taperStraight`, `taperFlat`, `taperLevel`, `taperInner`, `taperSpan` and `taperSpanTo` (PLAN §1.4d to §1.4f).
 - `src/ui/chart.js`: the model's `anchors` (points the fit passes through) are drawn as diamonds in the primary
   fit's color, with a legend item; they and the fits' own x widen the x axis past the data, and their y the y axis.
 - `src/ui/urlstate.js`: `anchors` (x_y pairs joined by `*`, checked as `core/anchors.js` `makeAnchors` checks them),
