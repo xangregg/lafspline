@@ -74,6 +74,7 @@ function cleveland(t) {
 /**
  * @typedef {object} SignalSpec
  * @property {string} label
+ * @property {string} short    a few words, for where the label does not fit (under a thumbnail)
  * @property {function(number): number} f   signal on t ∈ [0, 1]
  * @property {number} n        default sample size
  * @property {number} sigma    default noise sd
@@ -82,23 +83,35 @@ function cleveland(t) {
 
 /** @type {Record<string, SignalSpec>} the app's simulated signals */
 export const SIGNALS = {
-    heavisine: { label: 'HeaviSine', f: heavisine, n: 1024, sigma: 1, sd: DJ_SD },
-    exp5: { label: 'exp(5t) (paper Fig. 3)', f: t => Math.exp(5 * t), n: 1000, sigma: 5, sd: null },
-    sine: { label: 'sin(4πt) (paper Fig. 6)', f: t => Math.sin(4 * Math.PI * t), n: 500, sigma: 0.2, sd: null },
+    heavisine: { label: 'HeaviSine', short: 'HeaviSine', f: heavisine, n: 1024, sigma: 1, sd: DJ_SD },
+    exp5: { label: 'exp(5t) (paper Fig. 3)', short: 'exp(5t)', f: t => Math.exp(5 * t), n: 1000, sigma: 5, sd: null },
+    sine: {
+        label: 'sin(4πt) (paper Fig. 6)',
+        short: 'sin(4πt)',
+        f: t => Math.sin(4 * Math.PI * t),
+        n: 500, sigma: 0.2, sd: null,
+    },
     box: {
         label: 'Narrow box (paper eq. 18)',
+        short: 'Narrow box',
         f: t => (Math.abs((t - BOX_CENTER) / BOX_HALF_WIDTH) <= 1 + BOX_EDGE_TOL ? 1 : 0),
         n: 500, sigma: 0.25, sd: null,
     },
-    step: { label: 'Step (thirds at 0, 1, ½)', f: step, n: 500, sigma: 0.25, sd: null },
-    noise: { label: 'Pure noise', f: () => 0, n: 500, sigma: 1, sd: null },
-    line: { label: 'Straight line', f: t => t, n: 500, sigma: 0.25, sd: null },
+    step: { label: 'Step (thirds at 0, 1, ½)', short: 'Step', f: step, n: 500, sigma: 0.25, sd: null },
+    noise: { label: 'Pure noise', short: 'Pure noise', f: () => 0, n: 500, sigma: 1, sd: null },
+    line: { label: 'Straight line', short: 'Straight line', f: t => t, n: 500, sigma: 0.25, sd: null },
     ramp: {
         label: 'Logistic ramp',
+        short: 'Logistic ramp',
         f: t => 1 / (1 + Math.exp(-(t - RAMP_CENTER) / RAMP_SCALE)),
         n: 500, sigma: 0.2, sd: null,
     },
-    'cleveland-curve': { label: 'Cleveland curve, three pieces', f: cleveland, n: 150, sigma: 0.2, sd: null },
+    'cleveland-curve': {
+        label: 'Cleveland curve, three pieces',
+        short: 'Cleveland curve',
+        f: cleveland,
+        n: 150, sigma: 0.2, sd: null,
+    },
 };
 
 /** @type {Record<string, SignalSpec>} signals for tests and tools only, not in the app's menu */

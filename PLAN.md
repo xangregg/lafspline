@@ -1372,6 +1372,20 @@ the default fit, toward straight, is a line.
       dependency: an exact palette up to 256 colors, else median cut; LZW) is tested against an independent decoder,
       and Chrome decodes the exports frame by frame; the animated SVG is CSS keyframes, no script, and shows the
       last step where SVG does not animate. The frames follow the page's theme, light or dark, by choice.
+- [ ] A picker for the examples in place of the menu, which 30 examples and 9 signals have outgrown: a grid of
+      thumbnails that drops down, a short label above each, the full label shown on hover or focus, a section
+      starting a new row; used in the control panel and above each gallery pane.
+  - [x] Its data (2026-12-09). Short labels: a `# short:` line in every example's file (16 characters at most,
+        in the index; a simulated example's starts with "Sim: ") and a `short` in each signal. Thumbnails:
+        `data/thumbnails.json`, written by `npm run data:thumbnails`, has each of the 39 as 96 × 72 px, the
+        pixels that hold an observation (every one drawn, none sampled; density not shown) and the fit at the
+        app's defaults as a polyline simplified to within a quarter pixel (`src/core/thumbnail.js`); 77 KB, 27 KB
+        compressed. Written ahead so that the picker asks for one file; the fits are quick (0.5 s for all 39),
+        so this is a choice, not a need. A test fails when the file is stale (pixels exactly, curves within half
+        a pixel). The local data sets' thumbnails are in localdata/, ignored by git.
+  - [ ] The picker itself (`src/ui`), with keys for the grid, a filter box, the points alone for a data set
+        without a written thumbnail, and the UI checks that drive the menu rewritten. Open: whether the
+        simulated examples are a section of their own, which would need the index to say so.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

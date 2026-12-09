@@ -170,6 +170,11 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   dashed), the turns allowed shaded as a fan, and a knob at each limit line's end; the caller gives the geometry
   as functions (`end`, `value`), since it is that of the frame the turn is read in, not the view's. Such a
   knob's `toValue` turns the pointer's x and y into the limit, in the feature's units, before `onMove` gets it.
+- `src/core/datasets.js`: an optional metadata key, `short`, a label of at most `SHORT_LABEL_MAX` (16)
+  characters for where the label does not fit (above a thumbnail in the example picker); it is in the index
+  entry when given, and a longer or empty one is an error. `src/core/signals.js`: each of `SIGNALS` has a
+  `short` label too. Additive; a page that holds an older `datasets.js` in its cache reports the new key as
+  unknown for every example until the module is fetched again.
 - `tools/check-page.mjs`: `--eval` runs only once `--until` is met, and an exception in it is listed with the other
   problems instead of ending the run, so a page that never started (modules reset by an overloaded server) reports
   why rather than an expression's TypeError. The dev server is now `tools/serve.py` (lafspline's own).

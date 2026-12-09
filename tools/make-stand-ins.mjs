@@ -210,6 +210,7 @@ export const STAND_INS = Object.freeze([
         seed: YIELD.SEED,
         meta: {
             label: 'Yield by nutrient level: a fast rise to a plateau (simulated)',
+            short: 'Sim: plateau',
             x: 'nutrient',
             y: 'yield',
             xlabel: 'Nutrient level',
@@ -233,6 +234,7 @@ export const STAND_INS = Object.freeze([
         seed: GROUPS.SEED,
         meta: {
             label: 'Marker level by age in three age groups (simulated)',
+            short: 'Sim: age groups',
             x: 'age',
             y: 'marker',
             xlabel: 'Age (years)',
@@ -256,6 +258,7 @@ export const STAND_INS = Object.freeze([
         seed: PERIODS.SEED,
         meta: {
             label: 'Scores by period: a level, a fall, a lower level (simulated)',
+            short: 'Sim: level, fall',
             x: 'period',
             y: 'score',
             xlabel: 'Period',
@@ -281,6 +284,7 @@ export const STAND_INS = Object.freeze([
         seed: SHARE.SEED,
         meta: {
             label: 'Rate by share: flat at first, then a steady rise (simulated)',
+            short: 'Sim: share rise',
             x: 'share',
             y: 'rate',
             xlabel: 'Share (%)',
@@ -299,7 +303,7 @@ export const STAND_INS = Object.freeze([
     },
 ]);
 
-const META_ORDER = ['label', 'source', 'x', 'y', 'xlabel', 'ylabel', 'note', 'intro', 'outro'];
+const META_ORDER = ['label', 'short', 'source', 'x', 'y', 'xlabel', 'ylabel', 'note', 'intro', 'outro'];
 
 /**
  * A stand-in's file, as text.

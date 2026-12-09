@@ -1,4 +1,5 @@
 # label: Daily bike rentals by temperature, Washington DC, 2011–2012
+# short: Bike rentals
 # source: Fanaee-T (2013), Bike Sharing [Dataset], UCI Machine Learning Repository, doi:10.24432/C5W894 (CC BY 4.0); Capital Bikeshare system data; Fanaee-T & Gama (2014), Prog. Artif. Intell. 2:113–127
 # x: temp_c
 # y: rentals

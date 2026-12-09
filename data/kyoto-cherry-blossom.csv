@@ -1,4 +1,5 @@
 # label: Kyoto cherry blossom full flowering, 812–2026
+# short: Kyoto blossom
 # source: Y. Aono, http://atmenv.envi.osakafu-u.ac.jp/aono/kyophenotemp4/ (© Yasuyuki Aono; Aono & Saito 2010, Int. J. Biometeorol. 54:211–219, doi:10.1007/s00484-009-0272-x; Aono & Kazui 2008, Int. J. Climatol. 28:905–914, doi:10.1002/joc.1594), via data/kyoto.csv of github.com/GMU-CherryBlossomCompetition/peak-bloom-prediction (retrieved 2026-11-04; the same 838 rows on 2026-12-09), whose content is CC BY-NC-SA 4.0 unless noted and which names Aono as this file's copyright holder without a license of its own; bundled here on that repository's terms (non-commercial, share-alike), with these citations
 # x: year
 # y: day

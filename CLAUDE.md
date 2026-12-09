@@ -37,7 +37,7 @@ src/core/               pure algorithms: pspline.js (basis, penalties, solve, λ
 src/ui/                 D3 charts, controls, state
 src/lp-worker.js        module Web Worker wrapping HiGHS (if the QP solver is used)
 vendor/highs/           highs.mjs + highs.wasm copied from node_modules/highs/build/
-data/                   example data sets (CSV with # label: / # source: lines) and index.json
+data/                   example data sets (CSV with # label: / # source: lines), index.json and thumbnails.json
 localdata/              data sets kept on this machine (git ignores all but its README); listed by the app on localhost;
                         their targets are in localdata/targets/ (ignored too). For checks by hand and for staging:
                         the scores, the search and a design's scoring leave them out unless asked (--with-local)
@@ -60,6 +60,9 @@ tools/make-stand-ins.mjs  writes the four simulated stand-ins in data/ (make-exa
                         each has the shape and scale of a data set that cannot be shared and none of its
                         measurements; set by hand in round numbers, never fitted to an original nor adjusted toward
                         a score
+tools/make-thumbnails.mjs  writes data/thumbnails.json (npm run data:thumbnails): each example and signal as a small
+                        picture, its observations and the fit at the defaults in pixels (src/core/thumbnail.js), for
+                        the example picker; localdata/thumbnails.json for the local data sets
 tools/serve.py          the dev server (http.server with a longer connection queue than python3 -m http.server); it
                         writes one thing, a target the app's editor saves (PUT targets/<id>.json or
                         localdata/targets/<id>.json, from this machine only)
@@ -77,6 +80,8 @@ package.json            "type": "module", scripts below
 - Example data sets: after adding a CSV to `data/`, `npm run data:index` (the test suite fails if
   `data/index.json` is stale). It also writes `localdata/index.json` and `localdata/targets/index.json`, which
   servers that don't list directories (WebStorm's built-in one) need to show local data sets and their targets.
+  Then `npm run data:thumbnails`, which also needs running after a change to a data file, a default or the fitter
+  (the test suite fails if `data/thumbnails.json` is stale; `-- --check` says what is).
 - Page check (server must be running): `npm run check:page -- http://localhost:8002/ --until '<js expr>'
   --eval '<js expr>' --screenshot out.png`. Exits 1 on any console error, exception, or failed load.
 - UI regression checks (server on port 8002): `npm run check:ui` (runs `tools/ui-checks.js` in the page).

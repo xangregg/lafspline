@@ -1,4 +1,5 @@
 # label: Montana traffic deaths per month, 1987–2004 (counts), around the end of its daytime speed limit
+# short: Montana, monthly
 # source: NHTSA Fatality Analysis Reporting System (FARS), national accident files 1987–2004 (https://www.nhtsa.gov/research-data/fatality-analysis-reporting-system-fars, static.nhtsa.gov/nhtsa/downloads/FARS/, retrieved 2026-11-06), STATE = 30, deaths (FATALS) summed by month; US government data, public domain
 # x: year
 # y: deaths

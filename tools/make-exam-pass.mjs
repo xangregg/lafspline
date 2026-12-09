@@ -24,29 +24,44 @@ const SLOPE = 1.5; // per hour: the log odds of passing rise by this much for ea
 const DIGITS = 2; // decimals written for hours
 const P_DIGITS = 4; // decimals written for p
 
-const rng = createRng(SEED);
-const hours = Array.from({ length: N }, () => HOURS_MIN + (HOURS_MAX - HOURS_MIN) * rng.uniform())
-    .map(h => Number(h.toFixed(DIGITS)))
-    .sort((a, b) => a - b);
-const lines = [
-    '# label: Exam pass or fail by hours of study (simulated)',
-    `# source: simulated by tools/make-exam-pass.mjs, seed ${SEED}`,
-    '# x: hours',
-    '# y: pass',
-    `# note: ${N} students, hours uniform on ${HOURS_MIN}–${HOURS_MAX}; pass is 1 or 0, drawn with probability `
-        + `p = 1/(1 + e^(−${SLOPE}(hours − ${MIDPOINT}))), a logistic curve through ½ at ${MIDPOINT} hours; column p `
-        + 'is the true probability. The noise is Bernoulli: its spread p(1 − p) is largest at the midpoint and '
-        + 'shrinks toward the ends',
-    '# intro: Pass or fail by hours of study: each dot is one student (simulated)',
-    `# outro: The truth: P(pass) = 1/(1 + e^(−${SLOPE}(hours − ${MIDPOINT}))), a logistic curve`,
-    'hours,pass,p',
-];
-let passed = 0;
-for (const h of hours) {
-    const p = 1 / (1 + Math.exp(-SLOPE * (h - MIDPOINT)));
-    const pass = rng.uniform() < p ? 1 : 0;
-    passed += pass;
-    lines.push(`${h.toFixed(DIGITS)},${pass},${p.toFixed(P_DIGITS)}`);
+/**
+ * The file's text, the same at every call: the draws are seeded.
+ *
+ * @returns {{text: string, passed: number}}  passed: how many of the N students passed
+ */
+export function examPassText() {
+    const rng = createRng(SEED);
+    const hours = Array.from({ length: N }, () => HOURS_MIN + (HOURS_MAX - HOURS_MIN) * rng.uniform())
+        .map(h => Number(h.toFixed(DIGITS)))
+        .sort((a, b) => a - b);
+    const lines = [
+        '# label: Exam pass or fail by hours of study (simulated)',
+        '# short: Sim: exam pass',
+        `# source: simulated by tools/make-exam-pass.mjs, seed ${SEED}`,
+        '# x: hours',
+        '# y: pass',
+        '# xlabel: Hours of study',
+        '# ylabel: Passed (1) or failed (0)',
+        `# note: ${N} students, hours uniform on ${HOURS_MIN}–${HOURS_MAX}; pass is 1 or 0, drawn with probability `
+            + `p = 1/(1 + e^(−${SLOPE}(hours − ${MIDPOINT}))), a logistic curve through ½ at ${MIDPOINT} hours; column p `
+            + 'is the true probability. The noise is Bernoulli: its spread p(1 − p) is largest at the midpoint and '
+            + 'shrinks toward the ends',
+        '# intro: Pass or fail by hours of study: each dot is one student (simulated)',
+        `# outro: The truth: P(pass) = 1/(1 + e^(−${SLOPE}(hours − ${MIDPOINT}))), a logistic curve`,
+        'hours,pass,p',
+    ];
+    let passed = 0;
+    for (const h of hours) {
+        const p = 1 / (1 + Math.exp(-SLOPE * (h - MIDPOINT)));
+        const pass = rng.uniform() < p ? 1 : 0;
+        passed += pass;
+        lines.push(`${h.toFixed(DIGITS)},${pass},${p.toFixed(P_DIGITS)}`);
+    }
+    return { text: lines.join('\n') + '\n', passed };
 }
-writeFileSync(OUT, lines.join('\n') + '\n');
-console.log(`wrote ${OUT} (n = ${N}, ${passed} passed)`);
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+    const { text, passed } = examPassText();
+    writeFileSync(OUT, text);
+    console.log(`wrote ${OUT} (n = ${N}, ${passed} passed)`);
+}

@@ -1,4 +1,5 @@
 # label: Actin fiber distance in Hydra aggregates, 16–115 hours after aggregation
+# short: Actin fibers
 # source: Bailles, Serafini, Andreas, Zechner, Modes & Tomancak (2025), Anisotropic stretch biases the self-organization of actin fibers in multicellular Hydra aggregates, PNAS 122(32):e2423437122, doi:10.1073/pnas.2423437122 (CC BY 4.0); points digitized from Fig. 1D, right (characteristic fibers distance, one dot per aggregate; the caption gives n = 46 aggregates, 45 points here)
 # x: time
 # y: distance

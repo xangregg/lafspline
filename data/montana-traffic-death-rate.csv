@@ -1,4 +1,5 @@
 # label: Montana traffic deaths per 100 million vehicle miles, 1980–2023
+# short: Montana, yearly
 # source: deaths: NHTSA Fatality Analysis Reporting System (FARS), national accident files 1980–2023 (https://www.nhtsa.gov/research-data/fatality-analysis-reporting-system-fars, retrieved 2026-11-06), STATE = 30, FATALS summed by year; vehicle miles: FHWA Highway Statistics table VM-2, Montana (1980–1995 from Highway Statistics Summary to 1995, vm202.xlw; 1996–2023 from each year's VM-2, https://www.fhwa.dot.gov/policyinformation/statistics.cfm); US government data, public domain
 # x: year
 # y: rate

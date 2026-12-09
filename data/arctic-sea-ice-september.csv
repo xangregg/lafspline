@@ -1,4 +1,5 @@
 # label: Arctic sea ice extent in September, 1979–2026
+# short: Arctic sea ice
 # source: NSIDC Sea Ice Index, Version 4 (G02135), N_09_extent_v4.0.csv (https://nsidc.org/data/g02135, retrieved 2026-11-06); Fetterer, Knowles, Meier, Savoie & Windnagel, doi:10.7265/a98x-0f50; US government work (NOAA@NSIDC)
 # x: year
 # y: extent

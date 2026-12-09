@@ -1,4 +1,5 @@
 # label: Scores by period: a level, a fall, a lower level (simulated)
+# short: Sim: level, fall
 # source: simulated by tools/make-stand-ins.mjs, seed 2029
 # x: period
 # y: score

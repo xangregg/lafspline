@@ -1,4 +1,5 @@
 # label: Corn yield and growing-season rain, Iowa counties, 1981–2015
+# short: Corn and rain
 # source: Agro-Climatic Data by County (ACDC) 1.0, Yun & Gramig, Purdue University Research Repository, doi:10.4231/R72F7KK2 (CC BY 3.0), retrieved 2026-11-21; yields from USDA NASS, precipitation from PRISM
 # x: ppt_mm
 # y: pct_trend

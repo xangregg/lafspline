@@ -1,4 +1,5 @@
 # label: Exam pass or fail by hours of study (simulated)
+# short: Sim: exam pass
 # source: simulated by tools/make-exam-pass.mjs, seed 2026
 # x: hours
 # y: pass

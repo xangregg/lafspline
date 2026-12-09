@@ -1,4 +1,5 @@
 # label: Annual global methane increase, 1984–2025
+# short: Methane growth
 # source: NOAA Global Monitoring Laboratory, ch4_gr_gl.txt (https://gml.noaa.gov/ccgg/trends_ch4/, retrieved 2026-11-06); Lan, Thoning & Dlugokencky, NOAA/GML; Dlugokencky et al. (1994), J. Geophys. Res. 99:17021–17043; NOAA data, freely available, citation requested
 # x: year
 # y: increase

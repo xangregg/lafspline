@@ -1,6 +1,7 @@
 // Example data sets bundled as CSV files in data/ (see data/README.md). A file may start with metadata lines
 //     # key: value
-// (keys: label and source required; x and y name the columns, default the first two; xlabel and ylabel optional,
+// (keys: label and source required; short optional, a few words for where the label does not fit, as under a
+// thumbnail; x and y name the columns, default the first two; xlabel and ylabel optional,
 // the chart's axis titles in place of the column names; note optional; intro and outro optional, the first and
 // last frames' text in the animated export), followed
 // by an ordinary CSV/TSV table that data.js parses. tools/data-index.mjs turns the files into data/index.json,
@@ -8,7 +9,8 @@
 
 import { parseTable, prepareXY } from './data.js';
 
-export const META_KEYS = ['label', 'source', 'x', 'y', 'xlabel', 'ylabel', 'note', 'intro', 'outro'];
+export const META_KEYS = ['label', 'short', 'source', 'x', 'y', 'xlabel', 'ylabel', 'note', 'intro', 'outro'];
+export const SHORT_LABEL_MAX = 16; // characters: what fits above a thumbnail (thumbnail.js THUMB_WIDTH)
 const REQUIRED = ['label', 'source'];
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const MIN_DISTINCT_X = 3;
@@ -45,6 +47,8 @@ export function splitMetadata(text) {
         if (!meta[key])
             errors.push(`missing '# ${key}: …'`);
     }
+    if (meta.short !== undefined && !(meta.short.length >= 1 && [...meta.short].length <= SHORT_LABEL_MAX))
+        errors.push(`'# short: …' is 1 to ${SHORT_LABEL_MAX} characters (has ${[...meta.short].length})`);
     return { meta, body: lines.slice(k).join('\n'), errors };
 }
 
@@ -113,6 +117,8 @@ export function indexEntry(fileName, text) {
     if (errors.length)
         return { entry: null, errors };
     const entry = { id, file: fileName, label: d.meta.label, source: d.meta.source, x: d.xName, y: d.yName, n: d.n, m: d.m };
+    if (d.meta.short)
+        entry.short = d.meta.short;
     if (d.meta.note)
         entry.note = d.meta.note;
     return { entry, errors };

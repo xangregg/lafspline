@@ -19,6 +19,9 @@ Each `.csv` file here appears in the app's dataset list under **Examples** and i
    ```
 
    - `label` (required): the name in the dataset list.
+   - `short` (required for a file here, optional in `localdata/`): a few words, 16 characters at most, for where
+     the label does not fit, as above a thumbnail in the example picker (`# short: Nile flow`). No two examples
+     or signals share one, and a simulated example's starts with `Sim: `, since it is read before the label.
    - `source` (required): where the data come from, shown with every fit, so the provenance travels with
      the data.
    - `x`, `y`: column names to use; default the first two columns.
@@ -32,6 +35,21 @@ Each `.csv` file here appears in the app's dataset list under **Examples** and i
    Rows with a missing or non-numeric x or y are dropped (and counted in the readouts). Tied x are fine.
 3. Run `npm run data:index` to regenerate `data/index.json`. It reports any problem with a file and writes
    nothing until all files are valid. `npm test` fails if the index is out of date.
+4. Run `npm run data:thumbnails` to regenerate `data/thumbnails.json`, the small pictures of the example picker.
+   `npm test` fails if they are out of date.
+
+## Thumbnails
+
+`data/thumbnails.json` has every example and every signal of the menu as a picture of 96 × 72 px: the pixels that
+hold an observation, and the fit at the app's defaults as a polyline (`src/core/thumbnail.js` has the format;
+`tools/make-thumbnails.mjs` writes it). It is one file so that the picker asks once, and neither reads every data
+file nor fits it when it opens; the fits themselves are quick (half a second for all of them). A thumbnail is what
+choosing the data set shows first: a signal at its own n and σ and seed 1, the fit at the defaults. What it does
+not show: density (observations that share a pixel are one dot), the region, and the chart's own y axis, which
+also covers the region and is rounded. It goes stale when a data file, a default or the fitter changes; the test
+compares the observations' pixels exactly and the curve within half a pixel, and `npm run data:thumbnails --
+--check` says which are stale. The data sets in `localdata/` get theirs in `localdata/thumbnails.json`, which git
+ignores.
 
 ## Keeping one local
 

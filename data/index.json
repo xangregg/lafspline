@@ -8,6 +8,7 @@
     "y": "distance",
     "n": 45,
     "m": 5,
+    "short": "Actin fibers",
     "note": "five time points, so many tied x; y ascending then level. The paper reports the distance as stable at 3.42 ± 0.15 μm (mean ± SD of all samples); these points have 3.41 ± 0.15"
   },
   {
@@ -19,6 +20,7 @@
     "y": "growth",
     "n": 67,
     "m": 67,
+    "short": "CO₂ growth",
     "note": "increase of the CO₂ mole fraction from January 1 to December 31, ppm per year (uncertainty about 0.11 ppm); rising, with large year-to-year swings from El Niño (1998, 2016, 2023–24) and the Pinatubo dip (1992)"
   },
   {
@@ -30,6 +32,7 @@
     "y": "increase",
     "n": 42,
     "m": 42,
+    "short": "Methane growth",
     "note": "increase of the globally averaged CH₄ mole fraction from January 1 to December 31, ppb per year (column sd: its uncertainty); falling from the 1980s, with spikes in 1991 and 1998, near zero 1999–2006, rising again since 2007 to a peak in 2020–21"
   },
   {
@@ -41,6 +44,7 @@
     "y": "min_ozone",
     "n": 46,
     "m": 46,
+    "short": "Antarctic ozone",
     "note": "min_ozone: mean over 21 September–16 October of the daily minimum Southern Hemisphere total ozone (DU), the yearly means of NASA's daily series; hole_area: mean ozone hole area over 7 September–13 October (million km²); no data for 1995; year-to-year changes in the polar vortex are part of the noise"
   },
   {
@@ -52,6 +56,7 @@
     "y": "extent",
     "n": 48,
     "m": 48,
+    "short": "Arctic sea ice",
     "note": "monthly mean extent of the September minimum, million km² (area: the ice-covered area); decline since the 1990s, the record low in 2012, and little net change since about 2007"
   },
   {
@@ -63,6 +68,7 @@
     "y": "temperature",
     "n": 367,
     "m": 367,
+    "short": "Central England",
     "note": "annual mean temperature, °C, of a triangle between Lancashire, London and Bristol; monthly values before 1699 are given to the whole or half degree, so less precise; nearly level for two and a half centuries (cold 1690s), warmer since about 1990"
   },
   {
@@ -74,6 +80,7 @@
     "y": "correct",
     "n": 50,
     "m": 21,
+    "short": "Chess recall",
     "note": "hump; ages from the paper's supplementary data (the paper itself reports no effect of age on a different, more involved measure of performance)"
   },
   {
@@ -85,6 +92,7 @@
     "y": "peak_cfs",
     "n": 103,
     "m": 103,
+    "short": "Colorado peaks",
     "note": "largest instantaneous flow of each water year (October–September), cubic feet per second (date: its day); Glen Canyon Dam, 15 miles upstream, began storing water in 1963 (water year 1963: 19,200 cfs, after 85,000 in 1962), which cut the spring floods to releases from the dam: a step down; the high-flow releases (1983–86 spills, the 1996 and later experiments) are visible after it; the historic 1884 peak (210,000 cfs, its date unknown) is left out"
   },
   {
@@ -96,6 +104,7 @@
     "y": "mean_commute_min",
     "n": 3132,
     "m": 824,
+    "short": "Rural commutes",
     "note": "3132 counties of the 50 states and DC; mean_commute_min is the mean one-way travel time to work of workers 16 and over who did not work at home (aggregate minutes in B08013 over the count in B08303), pct_rural the share of the 2020 population outside urban areas, log10_density people per square mile of land; 1,102 counties are entirely rural and tie at 100; Connecticut is left out (its 2023 ACS figures are by planning region, not county), as are two Texas counties with no ACS mean; small counties' means are noisy (ACS samples), and commutes are longest in fully urban and mostly rural counties, shortest in between"
   },
   {
@@ -107,6 +116,7 @@
     "y": "pct_trend",
     "n": 3461,
     "m": 2607,
+    "short": "Corn and rain",
     "note": "3461 county-years (99 counties); ppt_mm is the total precipitation from March to August over the county's farmland, mm; pct_trend is the corn yield as a percentage of Iowa's linear trend over the years (103.4 + 2.138 × (year − 1981) bu/acre, fitted here to all the county-years), which takes out the steady rise over the years; corn_bu_ac is the yield as reported, bushels per acre; yield holds near the trend over most of the range and falls in dry seasons (1988, 2012) and in the wettest (1993, the year of the Midwest floods, then 2010 and 2008); county-years in the same season share its weather, so the points are not independent"
   },
   {
@@ -118,6 +128,7 @@
     "y": "rentals",
     "n": 731,
     "m": 499,
+    "short": "Bike rentals",
     "note": "rentals per day (casual and registered) against the day's temperature, °C (UCI's normalized temp × 41); rises with temperature and falls off on the hottest days; 2012 (yr = 1) has about 65% more rentals than 2011 at the same temperature, so the noise is two clusters, and days are serially correlated"
   },
   {
@@ -129,6 +140,7 @@
     "y": "deaths",
     "n": 4748,
     "m": 196,
+    "short": "Chicago deaths",
     "note": "4748 days; deaths from all causes except accidents (cvd: cardiovascular, resp: respiratory), temperature the day's mean in °C (converted from whole °F, so many days tie); 2000 is left out to stay under the app's 5000 rows; deaths are higher in the cold and much higher in the heat, lowest at about 15–25 °C; the July 1995 heat wave gives the outliers up to 411 deaths a day; the days are serially correlated and winter deaths are also raised by influenza, so the curve is not the effect of temperature alone"
   },
   {
@@ -140,6 +152,7 @@
     "y": "human age",
     "n": 95,
     "m": 94,
+    "short": "Dog ages",
     "note": "y ascending sharply then slowly or leveling; non-decreasing; the points are dot centers found in an image of the figure, so dots that overlap closely may be slightly misplaced"
   },
   {
@@ -151,6 +164,7 @@
     "y": "pass",
     "n": 200,
     "m": 167,
+    "short": "Sim: exam pass",
     "note": "200 students, hours uniform on 0.5–6.5; pass is 1 or 0, drawn with probability p = 1/(1 + e^(−1.5(hours − 3))), a logistic curve through ½ at 3 hours; column p is the true probability. The noise is Bernoulli: its spread p(1 − p) is largest at the midpoint and shrinks toward the ends"
   },
   {
@@ -162,6 +176,7 @@
     "y": "mpg",
     "n": 392,
     "m": 93,
+    "short": "Fuel economy",
     "note": "392 models (6 without horsepower dropped); miles per gallon falls steeply and then levels off with horsepower, and spreads more at low power; weight and model year explain much of the rest"
   },
   {
@@ -173,6 +188,7 @@
     "y": "anomaly",
     "n": 146,
     "m": 146,
+    "short": "Global temp.",
     "note": "annual (January–December) mean land-ocean temperature anomaly, °C relative to 1951–1980; level or slightly falling 1880–1910 and 1940–1975, rising since; year-to-year (ENSO) variation is serially correlated"
   },
   {
@@ -184,6 +200,7 @@
     "y": "day",
     "n": 838,
     "m": 838,
+    "short": "Kyoto blossom",
     "note": "day of year of full flowering of Prunus jamasakura in Arashiyama (1 = Jan 1); 838 of the 1215 years, with long gaps before 1400; dates before 1888 from historical documents or estimated; earlier since about 1900 (half-century means 104–108 from 1500 to 1899, 94 since 2000)"
   },
   {
@@ -195,6 +212,7 @@
     "y": "life_expectancy",
     "n": 142,
     "m": 140,
+    "short": "Life expectancy",
     "note": "142 countries; GDP per capita in inflation-adjusted US dollars, x its base-10 log; life expectancy at birth, years; rises steeply at low incomes and levels off above about $20,000 (4.3), with low outliers mostly in southern Africa (HIV)"
   },
   {
@@ -206,6 +224,7 @@
     "y": "marker",
     "n": 30,
     "m": 29,
+    "short": "Sim: age groups",
     "note": "10 people in each of three groups, ages uniform on 22–30, 43–53, 60–72, with nobody between; marker = the group's mean (0.75, 0.45, 0.45) plus Gaussian noise of sd 0.18, 0.05, 0.05: the youngest group is higher and far more spread out, the other two alike; column truth is the group's mean. A stand-in: it has the shape and the scale of a data set that cannot be shared, and none of its measurements"
   },
   {
@@ -217,6 +236,7 @@
     "y": "rate",
     "n": 44,
     "m": 44,
+    "short": "Montana, yearly",
     "note": "rate: deaths per 100 million vehicle miles on all public roads; rural_interstate_rate: the same on rural interstates, from 20–59 deaths a year, so noisier (crashes coded as rural interstate: 1980 by class of trafficway and land use, 1981 by road function and land use, 1982–2014 road function 1, from 2015 functional system 1 and rural); vmt columns in millions of miles. Rural interstate speed limits: 55 mph until April 1987, then 65 mph; no numeric daytime limit from December 8, 1995 (\"reasonable and prudent\"); 75 mph from May 1999, after State v. Stanko (December 1998); 80 mph from October 1, 2015. The rate falls from 4.9 in 1980 to about 2.2–2.5 around 1990 and 1.4–1.9 in the 2010s, as nationally; 1997 is high (2.82; 2.73 on rural interstates), and 2020–21 rise, as nationally. FHWA's functional classes changed in 2009 and urban boundaries in 2013 (Montana's urban miles rose by a quarter), which moved some miles from rural to urban roads"
   },
   {
@@ -228,6 +248,7 @@
     "y": "deaths",
     "n": 216,
     "m": 216,
+    "short": "Montana, monthly",
     "note": "deaths in crashes on public roads in Montana, at mid-month (decimal year); rural_interstate: crashes on rural interstates (ROAD_FNC = 1), interstate: on interstate routes (ROUTE = 1). Montana had 65 mph on rural interstates from 1987; after the national maximum was repealed, from December 8, 1995 it had no numeric daytime limit on rural highways (\"reasonable and prudent\"), which the Montana Supreme Court found unconstitutionally vague (State v. Stanko, December 1998); a 75 mph interstate limit followed in May 1999. Yearly deaths 192–215 in 1988–1996, 265 in 1997, 220–269 after. Counts (about 18 a month), with more deaths in summer, so the noise is seasonal and grows with the level; not adjusted for miles driven (montana-traffic-death-rate has yearly rates per mile)"
   },
   {
@@ -239,6 +260,7 @@
     "y": "flow",
     "n": 100,
     "m": 100,
+    "short": "Nile flow",
     "note": "annual flow in 10⁸ m³, \"with apparent changepoint near 1898\" (Cobb 1978); the example in R's help fits ar(Nile), which selects order 2: the noise is serially correlated"
   },
   {
@@ -250,6 +272,7 @@
     "y": "count",
     "n": 432,
     "m": 432,
+    "short": "Oklahoma quakes",
     "note": "count of earthquakes per month at mid-month (decimal year); at most a few a year until 2008, then a surge to 80–116 a month in late 2015 and January 2016, linked to the disposal of wastewater by deep injection, and a decline after injection was cut back in 2016; counts, so the spread grows with the level"
   },
   {
@@ -261,6 +284,7 @@
     "y": "ozone_ppb",
     "n": 116,
     "m": 29,
+    "short": "Ozone and wind",
     "note": "116 days of May–September 1973 with ozone measured (37 missing days left out); ozone is the mean from 13:00 to 15:00 at Roosevelt Island, ppb; wind the mean from 7:00 to 10:00 at LaGuardia Airport, mph; wind takes only 29 distinct values, so many days tie; ozone falls steeply as the wind rises, then levels off, and its spread shrinks with it"
   },
   {
@@ -272,6 +296,7 @@
     "y": "rate",
     "n": 430,
     "m": 415,
+    "short": "Sim: share rise",
     "note": "430 units, share = 100 × the second smallest of 5 uniform draws, so most are at low shares; rate = 70 up to a share of 10, then 0.25 more per point of share, plus Gaussian noise of sd 5; column truth is the mean. A stand-in: it has the shape and the scale of a data set that cannot be shared, and none of its measurements"
   },
   {
@@ -283,6 +308,7 @@
     "y": "score",
     "n": 253,
     "m": 50,
+    "short": "Sim: level, fall",
     "note": "4, 5, 6 scores a period (in 25%, 50%, 25% of the periods), periods 1–50; the mean is 100 through period 27, then 40 + 60·e^(−(period − 27)/5); score = the mean × lognormal noise of mean 1, the sd of its log 0.25 at 100 and 0.5 at 40: skewed to the high side, the more so after the fall; column truth is the mean. A stand-in: it has the shape and the scale of a data set that cannot be shared, and none of its measurements"
   },
   {
@@ -294,6 +320,7 @@
     "y": "rating",
     "n": 106,
     "m": 106,
+    "short": "Song ratings",
     "note": "peak around 17 (the paper's two-lines test puts it at 16.8); song age is the listener's age when the song was in the Billboard Top 10 (negative: before birth); rating is each respondent's standardized rating, averaged by song age"
   },
   {
@@ -305,6 +332,7 @@
     "y": "coal",
     "n": 49,
     "m": 49,
+    "short": "US coal",
     "note": "sinusoidal pattern"
   },
   {
@@ -316,6 +344,7 @@
     "y": "y",
     "n": 31,
     "m": 30,
+    "short": "xkcd 2048",
     "note": "units are comic pixels from the axes' corner (the comic has no scales); two dots share an x; the comic's point is that many curves fit these data"
   },
   {
@@ -327,6 +356,7 @@
     "y": "yield",
     "n": 150,
     "m": 145,
+    "short": "Sim: plateau",
     "note": "150 plots, nutrient = 5 + an exponential draw of mean 25 (drawn again above 100), so most plots are at low levels; yield = 9000 − 4500·e^(−(nutrient − 5)/10) plus Gaussian noise of sd 800 + 1500·e^(−(nutrient − 5)/20), narrowing as the level grows; a draw below 0 is written as 0; column truth is the mean. A stand-in: it has the shape and the scale of a data set that cannot be shared, and none of its measurements"
   }
 ]

@@ -1,4 +1,5 @@
 # label: Rate by share: flat at first, then a steady rise (simulated)
+# short: Sim: share rise
 # source: simulated by tools/make-stand-ins.mjs, seed 2030
 # x: share
 # y: rate

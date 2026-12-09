@@ -1,4 +1,5 @@
 # label: Nile annual flow at Aswan, 1871–1970
+# short: Nile flow
 # source: R datasets::Nile; Durbin & Koopman (2001), Time Series Analysis by State Space Methods; Cobb (1978), Biometrika 65:243–251
 # x: year
 # y: flow

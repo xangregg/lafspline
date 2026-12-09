@@ -1,4 +1,5 @@
 # label: Central England temperature, annual means 1659–2025
+# short: Central England
 # source: Met Office Hadley Centre, HadCET v2.1 meantemp_monthly_totals.txt (https://www.metoffice.gov.uk/hadobs/hadcet/, retrieved 2026-11-06); Manley (1974), Q. J. R. Meteorol. Soc. 100:389–405; Parker, Legg & Folland (1992), Int. J. Climatol. 12:317–342; © Crown copyright, Met Office, Open Government Licence v3
 # x: year
 # y: temperature

@@ -1,4 +1,5 @@
 # label: Annual CO₂ increase at Mauna Loa, 1959–2025
+# short: CO₂ growth
 # source: NOAA Global Monitoring Laboratory, co2_gr_mlo.txt (https://gml.noaa.gov/ccgg/trends/, retrieved 2026-11-06); Lan, Tans & Thoning, NOAA/GML, with Keeling (Scripps) before 1974; NOAA data, freely available, citation requested
 # x: year
 # y: growth

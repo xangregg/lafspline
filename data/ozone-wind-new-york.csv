@@ -1,4 +1,5 @@
 # label: Ozone and wind speed, New York, summer 1973
+# short: Ozone and wind
 # source: R datasets::airquality (Chambers, Cleveland, Kleiner & Tukey 1983, Graphical Methods for Data Analysis); ozone from the New York State Department of Conservation, weather from the National Weather Service; distributed with R (GPL-2 or later)
 # x: wind_mph
 # y: ozone_ppb

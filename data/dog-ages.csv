@@ -1,4 +1,5 @@
 # label: Dog ages vs genetically closest human ages
+# short: Dog ages
 # source: Wang, Ma, Hogan, Fong, Licon, Tsui, Kreisberg, Adams, Carvunis, Bannasch, Ostrander & Ideker (2019), Quantitative translation of dog-to-human aging by conserved remodeling of epigenetic networks, bioRxiv preprint v1, doi:10.1101/829192, https://www.biorxiv.org/content/10.1101/829192v1.full; points found in its scatter plot by automated detection of its translucent dots (95, as many as a hand count)
 # x: dog age
 # y: human age

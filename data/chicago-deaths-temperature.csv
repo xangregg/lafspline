@@ -1,4 +1,5 @@
 # label: Daily deaths and temperature, Chicago, 1987–1999
+# short: Chicago deaths
 # source: NMMAPS (National Morbidity, Mortality and Air Pollution Study), via chicagoNMMAPS in the R package dlnm 2.4.10 by Antonio Gasparrini (https://CRAN.R-project.org/package=dlnm, GPL-2 or later), retrieved 2026-11-21
 # x: temp_c
 # y: deaths

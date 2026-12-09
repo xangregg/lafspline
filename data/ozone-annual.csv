@@ -1,4 +1,5 @@
 # label: Antarctic ozone minimum, annual means 1979–2025
+# short: Antarctic ozone
 # source: NASA Ozone Watch, Annual Records, table of means (https://ozonewatch.gsfc.nasa.gov/statistics/annual_data.html, last updated 2025-10-20)
 # x: year
 # y: min_ozone

@@ -1,4 +1,5 @@
 # label: xkcd 2048, Curve-Fitting
+# short: xkcd 2048
 # source: Randall Munroe, xkcd 2048 (2018-09-19), https://xkcd.com/2048/, CC BY-NC 2.5; points digitized from the comic's 2x image (the same 31 dots in every panel; LINEAR and LINEAR, NO SLOPE agree to 0.3 px)
 # x: x
 # y: y

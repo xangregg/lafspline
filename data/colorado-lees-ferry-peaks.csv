@@ -1,4 +1,5 @@
 # label: Colorado River annual peak flow at Lees Ferry, water years 1921–2023
+# short: Colorado peaks
 # source: USGS National Water Information System, peak streamflow for site 09380000, Colorado River at Lees Ferry, AZ (https://nwis.waterdata.usgs.gov/nwis/peak?site_no=09380000, retrieved 2026-11-06); USGS data, public domain
 # x: water_year
 # y: peak_cfs

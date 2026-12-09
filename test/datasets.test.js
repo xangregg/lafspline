@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { splitMetadata, readDataset, datasetId, indexEntry } from '../src/core/datasets.js';
+import { splitMetadata, readDataset, datasetId, indexEntry, SHORT_LABEL_MAX } from '../src/core/datasets.js';
+import { SIGNALS } from '../src/core/signals.js';
 import { buildIndex, indexText } from '../tools/data-index.mjs';
 
 const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
@@ -65,6 +66,38 @@ test('ids come from safe file names only', () => {
     const { entry } = indexEntry('test-set.csv', SAMPLE);
     assert.deepEqual(entry, { id: 'test-set', file: 'test-set.csv', label: 'A test set', source: 'made up for this test',
         x: 'when', y: 'level', n: 4, m: 3, note: 'tied x at 2' });
+});
+
+test('a short label is optional, of a few characters, and goes into the index entry', () => {
+    const withShort = SAMPLE.replace('# source:', '# short: Test set\n# source:');
+    assert.equal(splitMetadata(withShort).meta.short, 'Test set');
+    assert.deepEqual(splitMetadata(withShort).errors, []);
+    assert.equal(indexEntry('test-set.csv', withShort).entry.short, 'Test set');
+    // without one the entry has no such field, and what lists it falls back to the label
+    assert.equal('short' in indexEntry('test-set.csv', SAMPLE).entry, false);
+    // characters, not UTF-16 units: a subscript or an accent counts once
+    const atMax = 'CO₂ '.padEnd(SHORT_LABEL_MAX, 'x');
+    assert.deepEqual(splitMetadata(SAMPLE.replace('# source:', `# short: ${atMax}\n# source:`)).errors, []);
+    const long = splitMetadata(SAMPLE.replace('# source:', `# short: ${atMax}x\n# source:`));
+    assert.deepEqual(long.errors,
+        [`'# short: …' is 1 to ${SHORT_LABEL_MAX} characters (has ${SHORT_LABEL_MAX + 1})`]);
+    assert.match(splitMetadata(SAMPLE.replace('# source:', '# short:\n# source:')).errors[0], /is 1 to/);
+});
+
+test('every example and signal has a short label of its own, and a simulated example\'s says so', () => {
+    const { index } = buildIndex(DATA_DIR);
+    const shorts = [];
+    for (const entry of index) {
+        assert.ok(entry.short, `${entry.id}: add '# short: …' (data/README.md)`);
+        // the label says "(simulated)" where the data are: the short label, read first, must not hide it
+        assert.equal(/\(simulated\)$/.test(entry.label), entry.short.startsWith('Sim: '), entry.id);
+        shorts.push(entry.short);
+    }
+    for (const [key, signal] of Object.entries(SIGNALS)) {
+        assert.ok(signal.short && [...signal.short].length <= SHORT_LABEL_MAX, key);
+        shorts.push(signal.short);
+    }
+    assert.equal(new Set(shorts).size, shorts.length, 'two short labels are the same');
 });
 
 test('data/index.json is up to date with the CSV files and every file is valid', () => {
