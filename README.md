@@ -82,13 +82,15 @@ and the readouts say whether the iteration settled. The fit is smooth: no piece 
 is counted, so the readouts give no bends, extremes or inflections.
 
 What it gives up: a step. A sudden change of level is rounded, where shaped bends keep it sharp. On the reviewed
-targets (39 data sets, signals at five seeds; the mean score plus 0.2 × the share of the first fit's bending the
-fit keeps, lower is better) leveled differences read 0.116 at the defaults and shaped bends 0.103. They score
-worse than shaped bends by more than 0.01 on 19 of the 39 and better on 15, and the four largest losses are the
+targets (the repository's 35 data sets, signals at five seeds; the mean score plus 0.2 × the share of the first
+fit's bending the fit keeps, lower is better; `npm run targets:score -- --seeds 1,2,3,4,5`) leveled differences
+read 0.119 at the defaults and shaped bends 0.105. They score
+worse than shaped bends by more than 0.01 on 19 of the 35 and better on 14, and the four largest losses are the
 data sets with steps (the box, the Nile's drop, heavisine, the step: 0.13 to 0.18 worse each); the largest gains
 are on smooth curves (the exam pass rates, the commute by ruralness, dog ages, Chicago's deaths by temperature).
 Shaped bends were the default until 2026-12-07. (In the bootstrap band, the default region until 2026-12-09, the
-two read 0.146 and 0.109; a score is in half-widths of the default region, so those are in another unit.)
+two read 0.146 and 0.109; a score is in half-widths of the default region, so those are in another unit, and
+they were read with data sets kept on one machine, which the scores no longer count.)
 
 ### Shaped bends
 
@@ -158,7 +160,7 @@ Two kinds of known facts can be added to the fit (PLAN §1.3b):
   the noise independent Gaussian with one σ; the readouts say when the data doubt that. With the sandwich
   covariance instead, it covers the P-spline's mean, as the bootstrap band does, for independent Gaussian noise.
   It is the default since 2026-12-09: a search over the regions and their settings on the reviewed targets
-  (targets/README.md) put it ahead of the bootstrap band at 8%, the default before (0.116 against 0.125, in the
+  (targets/README.md) put it ahead of the bootstrap band at 8%, the default before (0.119 against 0.132, in the
   score above), and the Bayesian covariance is the usual one for penalized splines.
 - **Bootstrap band**: a simultaneous band around a P-spline fit, from B refits with random fractional
   weights on the observations (distributed like resampled counts in mean, variance and skewness, or Dirichlet, the

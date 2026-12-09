@@ -10,12 +10,14 @@
 //
 // The data sets in localdata/ (this machine only, ignored by git) have targets too, kept beside them in
 // localdata/targets/ so that nothing about unpublished data is committed. Here such a data set is local:<id>, as
-// in the app's links, and its file's own id is the bare one. The command line includes them (--no-local leaves
-// them out); prepareTargets does only when asked, so that tests do not depend on what is on a machine.
+// in the app's links, and its file's own id is the bare one. Scoring leaves them out, so that a score can be
+// made again from the repository alone, unless they are asked for: --with-local, or a local:<id> in --data, for a
+// check on this machine, whose number says that it has them. Drafting includes them (--no-local leaves them
+// out): a data set staged there needs its target. See wantsLocalData.
 //
 // Usage: node tools/targets.mjs draft [--data nile-flow,step,local:x] [--force] [--no-local]
 //        node tools/targets.mjs score [--data nile-flow,step] [--reviewed] [--seeds 1,2,3] [--set logRatio=-2.3]
-//            [--no-local]
+//            [--with-local]
 //   draft: write targets/<id>.json for data sets without one (--force: also replace targets not yet reviewed),
 //       and targets/index.json, the list of ids the app reads; the same in localdata/targets/ for local data;
 //   score: the fit at the app's defaults against each target, each data set 0 to 1 (scoreTarget), and the mean
@@ -214,12 +216,35 @@ export function targetIndex(dir = TARGET_DIR) {
     return JSON.stringify(ids, null, 4) + '\n';
 }
 
-function parseArgs(argv) {
+/**
+ * Whether a run includes the data sets in localdata/. Scoring, the search and the scoring of a design leave them
+ * out unless asked, so that their numbers can be made again from the repository alone; asked is --with-local, or
+ * a local:<id> named in --data. Drafting takes them unless told not to (fallback).
+ *
+ * @param {boolean|null} flag  true for --with-local, false for --no-local, null with neither
+ * @param {Set<string>|null} data  the names of --data, or null for all
+ * @param {boolean} [fallback]  with no flag and no local name
+ * @returns {boolean}
+ */
+export function wantsLocalData(flag, data, fallback = false) {
+    const named = [...(data ?? [])].filter(id => id.startsWith(LOCAL_PREFIX));
+    if (flag === false && named.length > 0)
+        throw new Error(`--no-local with ${named.join(', ')} in --data: one or the other`);
+    return flag ?? (named.length > 0 || fallback);
+}
+
+/**
+ * The command line's options.
+ *
+ * @param {string[]} argv  the arguments after the script's name: the command (draft or score), then its options
+ * @returns {object}  localData: whether the data sets of localdata/ are taken (wantsLocalData)
+ */
+export function parseArgs(argv) {
     const opts = { command: argv[0], data: null, seeds: [1], force: false, reviewed: false, set: null,
-        localData: true, bendingWeight: BENDING_WEIGHT };
+        localData: null, bendingWeight: BENDING_WEIGHT };
     if (opts.command !== 'draft' && opts.command !== 'score') {
         throw new Error('usage: node tools/targets.mjs draft|score [--data ids] [--force] [--reviewed] '
-            + '[--seeds 1,2,3] [--set knob=value,...] [--bending-weight w] [--no-local]');
+            + '[--seeds 1,2,3] [--set knob=value,...] [--bending-weight w] [--with-local] [--no-local]');
     }
     for (let i = 1; i < argv.length; i++) {
         if (argv[i] === '--data')
@@ -228,6 +253,8 @@ function parseArgs(argv) {
             opts.force = true;
         else if (argv[i] === '--no-local')
             opts.localData = false;
+        else if (argv[i] === '--with-local')
+            opts.localData = true;
         else if (argv[i] === '--reviewed')
             opts.reviewed = true;
         else if (argv[i] === '--seeds')
@@ -239,6 +266,7 @@ function parseArgs(argv) {
         else
             throw new Error(`unknown argument ${argv[i]}`);
     }
+    opts.localData = wantsLocalData(opts.localData, opts.data, opts.command === 'draft');
     return opts;
 }
 
@@ -554,9 +582,10 @@ export function parseBendingWeight(text) {
  * @param {ReturnType<typeof scoreSettings>} at
  * @param {ReturnType<typeof scoreSettings>|null} base  the defaults' scores on the same sets, to print beside
  *     them with the change, so a data set made worse shows; null to leave them out
- * @param {{reviewed?: boolean, missing?: string[], bendingWeight?: number}} [opts]  reviewed: the drafts were
- *     left out; bendingWeight: the weight of the bending share in what a search minimizes, which is printed
- *     under the scores (BENDING_WEIGHT when left out; at 0 it is the mean score, and the line is left out)
+ * @param {{reviewed?: boolean, missing?: string[], bendingWeight?: number, localLeftOut?: number}} [opts]
+ *     reviewed: the drafts were left out; bendingWeight: the weight of the bending share in what a search
+ *     minimizes, which is printed under the scores (BENDING_WEIGHT when left out; at 0 it is the mean score, and
+ *     the line is left out); localLeftOut: how many data sets of localdata/ were not scored, to say so
  */
 export function printScores(at, base, opts = {}) {
     const fmt = v => v.toFixed(SCORE_DIGITS);
@@ -609,8 +638,14 @@ export function printScores(at, base, opts = {}) {
     }
     const local = at.rows.filter(row => row.id.startsWith(LOCAL_PREFIX));
     if (local.length) {
-        console.log(`${local.length} of the data sets are local (localdata/, this machine only; --no-local leaves `
-            + `them out), ${local.filter(row => row.reviewed).length} of them reviewed.`);
+        console.log(`${local.length} of the data sets ${local.length === 1 ? 'is' : 'are'} local (localdata/, this `
+            + 'machine only, asked for with --with-local or by name), '
+            + `${local.filter(row => row.reviewed).length} of them reviewed: these numbers cannot be made again `
+            + 'from the repository.');
+    }
+    else if (opts.localLeftOut > 0) {
+        console.log(`localdata/ has ${opts.localLeftOut} data set${opts.localLeftOut === 1 ? '' : 's'}, not scored `
+            + '(--with-local scores them too, for a check on this machine).');
     }
     if (opts.missing?.length)
         console.log(`no target: ${opts.missing.join(', ')}`);
@@ -625,8 +660,10 @@ function score(opts) {
             + `${note ? `\nNote: ${note}.` : ''}\n`);
     }
     // with --set, the defaults' scores beside the settings', so a data set made worse shows
+    // what is in localdata/ and was not asked for is counted, so that a score without it says what it left out
+    const localLeftOut = !opts.localData && !opts.data ? loadLocalDataSets({ data: null }).sets.length : 0;
     printScores(at, opts.set ? scoreSettings(sets, KNOB_DEFAULTS) : null,
-        { reviewed: opts.reviewed, missing, bendingWeight: opts.bendingWeight });
+        { reviewed: opts.reviewed, missing, bendingWeight: opts.bendingWeight, localLeftOut });
 }
 
 function main() {

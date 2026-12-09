@@ -26,7 +26,7 @@
 //
 // Usage: node tools/explore-settings.mjs --design <file.csv> --out <folder> [--levels] [--jobs 4]
 //        [--add bendLength=0.02,extremumCost=1.5]... [--bending-weight 0.05] [--data ozone-annual,step]
-//        [--seeds 1,2,3] [--no-local]
+//        [--seeds 1,2,3] [--with-local]
 //   --design: a CSV file with a header line, a column per knob (those left out stay at their defaults) and, if
 //   wanted, a column `setting` numbering the rows (else they are numbered from 1); a knob that is a name (penalty,
 //   lambdaMode) has the name in its cells;
@@ -38,7 +38,8 @@
 //   share, as a search would rank them (default: the search's, BENDING_WEIGHT; 0: by the score); the tables are
 //   the same whatever it is;
 //   --jobs: worker threads; --out: the folder for settings.jsonl and settings.csv (under localdata/ when local
-//   data sets are scored: git ignores it); --data, --seeds, --no-local: as for the scores.
+//   data sets are scored: git ignores it); --data, --seeds, --with-local: as for the scores (the local data sets
+//   only when asked for).
 
 import { Worker } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
@@ -47,6 +48,7 @@ import { readFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { KNOB_DEFAULTS, KNOB_VALUES, knobApplies, settingKey, regionKey } from './screen-knobs.mjs';
 import {
     prepareTargets, parseSettings, formatSettings, parseBendingWeight, inertNote, LOCAL_PREFIX, BENDING_WEIGHT,
+    wantsLocalData,
 } from './targets.mjs';
 import { RUN_COLUMNS, runCells, knobCell, writeTables } from './search-settings.mjs';
 import { SCORING } from '../src/core/targets.js';
@@ -345,9 +347,15 @@ export function readLog(file, print) {
     return done;
 }
 
-function parseArgs(argv) {
+/**
+ * The command line's options.
+ *
+ * @param {string[]} argv  the arguments after the script's name
+ * @returns {object}  localData: whether the data sets of localdata/ are taken (wantsLocalData)
+ */
+export function parseArgs(argv) {
     const opts = { design: null, out: null, levels: false, jobs: DEFAULT_JOBS, add: [], data: null, seeds: [1],
-        localData: true, bendingWeight: BENDING_WEIGHT };
+        localData: null, bendingWeight: BENDING_WEIGHT };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--design')
             opts.design = argv[++i];
@@ -367,6 +375,8 @@ function parseArgs(argv) {
             opts.seeds = argv[++i].split(',').map(Number);
         else if (argv[i] === '--no-local')
             opts.localData = false;
+        else if (argv[i] === '--with-local')
+            opts.localData = true;
         else
             throw new Error(`unknown argument ${argv[i]}`);
     }
@@ -374,6 +384,7 @@ function parseArgs(argv) {
         throw new Error('--design <file.csv> and --out <folder> are needed');
     if (!(Number.isInteger(opts.jobs) && opts.jobs >= 1))
         throw new Error('--jobs: a whole number, 1 or more');
+    opts.localData = wantsLocalData(opts.localData, opts.data);
     return opts;
 }
 
@@ -429,6 +440,11 @@ async function main() {
         + `${design.knobs.join(', ')}${opts.levels ? '; as levels of the grids' : ''}) and `
         + `${settings.length - design.settings.length} more (the defaults, --add), on ${sets.length} reviewed `
         + `targets, ${runs} runs each${opts.seeds.length > 1 ? ` (signals at seeds ${opts.seeds.join(', ')})` : ''}.`);
+    const local = sets.filter(set => set.id.startsWith(LOCAL_PREFIX)).length;
+    if (local > 0) {
+        console.log(`${local} of the targets ${local === 1 ? 'is' : 'are'} of local data sets (localdata/, this `
+            + 'machine only, asked for): these tables cannot be made again from the repository.');
+    }
     if (distinct.size < settings.length) {
         console.log(`${settings.length - distinct.size} of them differ from another only in knobs that do not act `
             + `there (the table's inert column), so ${distinct.size} are scored.`);

@@ -12,7 +12,10 @@ import {
     targetIndex, prepareTargets, scoreSettings, regionFor, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
     directionAt, frameHeight, localHalf, outsideOf, bendingShare, weighedScore, parseBendingWeight, KINDS,
     VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, BENDING_FLOOR, BENDING_WEIGHT, DRAFT_KNOBS,
+    wantsLocalData, parseArgs,
 } from '../tools/targets.mjs';
+import { parseArgs as searchArgs } from '../tools/search-settings.mjs';
+import { parseArgs as exploreArgs } from '../tools/explore-settings.mjs';
 import { loadDataSets, defaultRegion, regionAt, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
 
@@ -698,6 +701,36 @@ test('a draft\'s link opens its data set in the app', async () => {
     assert.equal(await source('local:nile-flow'), 'local:nile-flow');
 });
 
+// Regression: the scores, the search and the scoring of a design took the data sets of localdata/ unless told not
+// to, so the number a search minimized could not be made again from the repository (0.116 on 39 targets on the
+// machine that had four more, 0.119 on the 35 of a clone).
+test('scoring, the search and a design\'s scoring leave local data sets out unless asked; drafting takes them', () => {
+    assert.equal(wantsLocalData(null, null), false);
+    assert.equal(wantsLocalData(null, new Set(['nile-flow'])), false);
+    assert.equal(wantsLocalData(true, null), true);
+    assert.equal(wantsLocalData(false, null, true), false);
+    assert.equal(wantsLocalData(null, null, true), true);
+    // a local data set asked for by name is asked for
+    assert.equal(wantsLocalData(null, new Set(['nile-flow', 'local:x'])), true);
+    assert.throws(() => wantsLocalData(false, new Set(['local:x'])), /--no-local with local:x/);
+
+    assert.equal(parseArgs(['score']).localData, false);
+    assert.equal(parseArgs(['score', '--with-local']).localData, true);
+    assert.equal(parseArgs(['score', '--no-local']).localData, false); // still read: it was the way to leave them out
+    assert.equal(parseArgs(['score', '--data', 'step,local:x']).localData, true);
+    assert.equal(parseArgs(['draft']).localData, true);
+    assert.equal(parseArgs(['draft', '--no-local']).localData, false);
+    assert.equal(searchArgs([]).localData, false);
+    assert.equal(searchArgs(['--with-local']).localData, true);
+    assert.equal(searchArgs(['--no-local']).localData, false);
+    assert.equal(searchArgs(['--data', 'local:x']).localData, true);
+    const design = ['--design', 'design.csv', '--out', 'out'];
+    assert.equal(exploreArgs(design).localData, false);
+    assert.equal(exploreArgs([...design, '--with-local']).localData, true);
+    assert.equal(exploreArgs([...design, '--no-local']).localData, false);
+    assert.equal(exploreArgs([...design, '--data', 'local:x']).localData, true);
+});
+
 test('local data sets are read from their directory and judged by the targets kept beside them', () => {
     const dir = mkdtempSync(join(tmpdir(), 'lafspline-local-'));
     const local = pathToFileURL(dir + '/');
@@ -732,8 +765,12 @@ test('local data sets are read from their directory and judged by the targets ke
         assert.equal(scores.rows[0].id, 'local:nile-flow');
         assert.equal(scores.rows[0].score, 0);
         assert.equal(targetIndex(new URL('targets/', local)), '[\n    "nile-flow"\n]\n');
-        // left out unless asked for, so that scores do not depend on the machine by default
+        // left out unless asked for, so that scores do not depend on the machine by default: with the directory
+        // there, its data set and its target, and the bundled data set of the same id asked for beside it
         assert.deepEqual(prepareTargets({ ...opts, localData: false }).sets, []);
+        const both = { ...opts, data: new Set(['nile-flow', 'local:nile-flow']) };
+        assert.deepEqual(prepareTargets({ ...both, localData: undefined }).sets.map(set => set.id), ['nile-flow']);
+        assert.deepEqual(prepareTargets(both).sets.map(set => set.id), ['nile-flow', 'local:nile-flow']);
     }
     finally {
         rmSync(dir, { recursive: true, force: true });

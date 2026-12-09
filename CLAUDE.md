@@ -39,7 +39,8 @@ src/lp-worker.js        module Web Worker wrapping HiGHS (if the QP solver is us
 vendor/highs/           highs.mjs + highs.wasm copied from node_modules/highs/build/
 data/                   example data sets (CSV with # label: / # source: lines) and index.json
 localdata/              data sets kept on this machine (git ignores all but its README); listed by the app on localhost;
-                        their targets are in localdata/targets/ (ignored too)
+                        their targets are in localdata/targets/ (ignored too). For checks by hand and for staging:
+                        the scores, the search and a design's scoring leave them out unless asked (--with-local)
 tools/check-page.mjs    headless-Chrome page check (console errors, worker exceptions, screenshot)
 tools/ui-checks.js      in-page UI regression checks, run by npm run check:ui
 tools/screen-knobs.mjs  sensitivity screen of the phase-2 settings over the examples and signals (npm run screen:knobs);

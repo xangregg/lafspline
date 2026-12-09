@@ -17,9 +17,21 @@ overwrites a reviewed file (`-- --force` replaces the others).
 The data sets in `localdata/` (this machine only, ignored by git) have targets too. They are kept beside the
 data, in `localdata/targets/<id>.json` with an `index.json` of their own, so nothing about unpublished data is
 committed; everything else here applies to them as it stands. On the command line such a data set is
-`local:<id>`, as in the app's links (`--data local:my-data`). Drafting, scoring and the search
-include the local data sets that are there, and say how many; `--no-local` leaves them out, for numbers that do
-not depend on the machine.
+`local:<id>`, as in the app's links (`--data local:my-data`).
+
+**They do not count in the scores** (since 2026-12-09): `targets:score`, `targets:search` and `targets:explore`
+leave them out, so that a score, a search and a design's tables can be made again from the repository alone,
+whatever a machine has in `localdata/`. That directory is for checks by hand and for staging a data set before
+its terms are read. To score them too, for such a check, ask: `--with-local`, or name one in `--data`; the output
+then says that its numbers have them and cannot be made again from the repository. `--no-local`, which was the
+way to leave them out when they were in by default, is still read. Drafting is not scoring and takes them
+(`targets:draft`; `--no-local` leaves them out): a data set staged there needs its target. Numbers written
+before this that say "39 reviewed targets" had the local ones among them, and the log of a design scored with
+them does not go on. On the repository's 35 reviewed targets at seeds 1 to 5 the defaults read 0.081 + 0.2 ×
+0.193 = 0.119 (0.116 with the four local ones), the defaults before, the bootstrap band at 8%, 0.095 + 0.2 ×
+0.184 = 0.132 (0.125), better than today's by more than 0.01 on 6 data sets and worse on 11, and shaped bends
+0.062 + 0.2 × 0.211 = 0.105 (0.103), which leveled differences trail by more than 0.01 on 19 and lead on 14.
+The searches behind today's defaults were run with the local data sets; none has been run again without them.
 
 Two of the six local data sets the reviewed targets had were bundled on 2026-12-09, once their terms were read:
 the actin fiber distances (`fibers-distance`, from a paper under CC BY 4.0) and Kyoto's cherry blossom dates
@@ -57,8 +69,8 @@ coverage of 0.95), original against stand-in:
 (the defaults' score, then the range over the nine). They are of the same size, and both move most under shaped
 bends on the third; the stand-in of the third is somewhat easier at the defaults, and the second's two disagree about the
 bootstrap band (0.019 against 0.130) and shaped bends (0.068 against 0.141). A stand-in is another data set of
-its shape, not a copy that scores alike. Once the stand-ins' targets are reviewed, a machine that has the
-originals counts each of these four shapes twice (`--no-local` leaves the originals out).
+its shape, not a copy that scores alike. The originals do not count in the scores (above), so once the
+stand-ins' targets are reviewed each of these four shapes counts once, through its stand-in.
 
 ## In the app
 
@@ -246,7 +258,7 @@ go after `--`:
 - `--seeds 1,2,3`: the simulated signals at these seeds;
 - `--set logRatio=-2.3,flat=0.2`: these settings instead, with the defaults' scores and the change beside them;
 - `--data ozone-annual,step`: these data sets only;
-- `--no-local`: without the data sets in `localdata/`;
+- `--with-local`: with the data sets in `localdata/` too, which are left out otherwise (Local data sets, above);
 - `--bending-weight 0.1`: the weight of the bending share in what a search minimizes, which is printed under the
   scores (0.2 unless given; see below).
 
@@ -567,7 +579,7 @@ here as `leveled`, `leveling`, `levelSpan` and `levelSpanTo`): `fitScale` 0.13, 
   differences: shaped bends' knobs, `logRatio` and `flat` never act in it and are refused, so the design of the
   eight number knobs under shaped bends (Scoring a design, below) now needs `penalty` among its knobs.
 
-Options, after `--`: `--data`, `--seeds`, `--no-local` and `--set` (where to start) as for the scores;
+Options, after `--`: `--data`, `--seeds`, `--with-local` and `--set` (where to start) as for the scores;
 `--knobs logRatio,flat` to move only those; `--rounds 20` for the most moves; `--gain 0.001` for what a move must gain;
 `--bending-weight 0.1` for another weight of the bending share than 0.2 (0: the score alone). The "score" of a
 move, of the result and of a knob's grid is the sum that is minimized, and the report says so; the table of the
@@ -617,8 +629,8 @@ How a fit went is in the last columns of `settings.csv`, empty where the fit fai
 A knob that is a name (`penalty`, `lambdaMode`) has the name in its column. A violation is as measured; a penalty
 is capped at 1 and multiplied by the feature's weight. A value that is not a
 finite number (a rounding limit of Infinity, which `--set` can give; the grids have none) is empty in its numeric
-column and spelled out in the `_label` column beside it. The tables include the local data sets unless `--no-local`
-is given, so write them where git does not look: a folder under `localdata/` is ignored
+column and spelled out in the `_label` column beside it. With `--with-local` the tables include the local data
+sets: write them where git does not look, a folder under `localdata/`, which is ignored
 (`--csv localdata/search-results/<name>`).
 
 **A search with the region's method and its own knobs** (2026-12-09; nothing was changed by it, and the tables
@@ -775,7 +787,7 @@ npm run targets:explore -- --design <file.csv> --out localdata/search-results/<n
   rows have `source` `added` and `defaults` (the design's have `design`), and tie the table to the search: the
   defaults score here what they score there.
 - `--jobs`: worker threads (4 unless given). A setting takes seconds, since every data set and seed is fitted.
-- `--out`: the folder for `settings.csv` and `settings.jsonl`. `--data`, `--seeds`, `--no-local`: as for the
+- `--out`: the folder for `settings.csv` and `settings.jsonl`. `--data`, `--seeds`, `--with-local`: as for the
   scores.
 - `--bending-weight`: the report lists the settings lowest by the score + this weight × the bending share (0.2
   unless given, as the search has it). The tables are the same whatever it is.

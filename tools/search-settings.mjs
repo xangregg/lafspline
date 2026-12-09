@@ -35,9 +35,10 @@
 // own region, and measured with the region at the defaults (targets.mjs scoreSettings).
 //
 // Usage: node tools/search-settings.mjs [--data ozone-annual,step] [--seeds 1,2,3] [--knobs logRatio,flat]
-//        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--bending-weight 0.05] [--no-local] [--csv folder]
-//   --data: the data sets (default: all with a target, those in localdata/ included as local:<id>; --no-local
-//   leaves them out); --seeds: seeds of the simulated signals;
+//        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--bending-weight 0.05] [--with-local] [--csv folder]
+//   --data: the data sets (default: all in the repository with a target; those in localdata/ only with
+//   --with-local or named as local:<id>, and then the result cannot be made again from the repository);
+//   --seeds: seeds of the simulated signals;
 //   --knobs: the knobs moved (default: all of KNOB_VALUES but which region and each region's own, METHOD_KNOBS:
 //   a move to Aₙ or within the bootstrap band's own knobs is slow, and is made when they are named); --set: where
 //   to start, in place of the defaults;
@@ -54,7 +55,7 @@ import { KNOB_DEFAULTS, KNOB_VALUES, METHOD_KNOBS, knobApplies, settingKey } fro
 import {
     prepareTargets, scoreSettings, printScores, parseSettings, formatSettings, weighedScore, parseBendingWeight,
     inertNote,
-    LOCAL_PREFIX, BENDING_WEIGHT,
+    LOCAL_PREFIX, BENDING_WEIGHT, wantsLocalData,
 } from './targets.mjs';
 
 // A move must lower the score by more than this (scores are 0 to 1): the last digit the report shows. Smaller
@@ -447,10 +448,16 @@ export function writeTables(dir, tables) {
     });
 }
 
-function parseArgs(argv) {
+/**
+ * The command line's options.
+ *
+ * @param {string[]} argv  the arguments after the script's name
+ * @returns {object}  localData: whether the data sets of localdata/ are taken (wantsLocalData)
+ */
+export function parseArgs(argv) {
     const opts = { data: null, seeds: [1], knobs: Object.keys(KNOB_VALUES).filter(knob => !METHOD_KNOBS.includes(knob)),
         set: {}, rounds: MAX_ROUNDS,
-        gain: SEARCH_GAIN, localData: true, csv: null, bendingWeight: BENDING_WEIGHT };
+        gain: SEARCH_GAIN, localData: null, csv: null, bendingWeight: BENDING_WEIGHT };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
@@ -468,6 +475,8 @@ function parseArgs(argv) {
             opts.bendingWeight = parseBendingWeight(argv[++i]);
         else if (argv[i] === '--no-local')
             opts.localData = false;
+        else if (argv[i] === '--with-local')
+            opts.localData = true;
         else if (argv[i] === '--csv')
             opts.csv = argv[++i];
         else
@@ -483,6 +492,7 @@ function parseArgs(argv) {
         throw new Error('--rounds: a number, 1 or more');
     if (!(opts.gain >= 0))
         throw new Error('--gain: a number, 0 or more');
+    opts.localData = wantsLocalData(opts.localData, opts.data);
     return opts;
 }
 
@@ -521,6 +531,11 @@ function main() {
         + (opts.seeds.length > 1 ? `, signals at seeds ${opts.seeds.join(', ')}` : ''));
     console.log(`Knobs moved: ${opts.knobs.join(', ')}. Start: ${formatSettings(start) || 'the defaults'}. A move `
         + `must lower the score by more than ${opts.gain}.`);
+    const local = reviewed.filter(set => set.id.startsWith(LOCAL_PREFIX)).length;
+    if (local > 0) {
+        console.log(`${local} of the targets ${local === 1 ? 'is' : 'are'} of local data sets (localdata/, this `
+            + 'machine only, asked for): this search cannot be made again from the repository.');
+    }
     if (opts.set && inertNote(opts.set))
         console.log(`Note, of the start: ${inertNote(opts.set)}.`);
     if (opts.bendingWeight > 0) {

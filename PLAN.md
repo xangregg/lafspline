@@ -1325,6 +1325,13 @@ the default fit, toward straight, is a line.
       test). Original against stand-in at the defaults: 0.000 and 0.000, 0.073 and 0.060, 0.120 and 0.091,
       0.040 and 0.031 (targets/README.md has eight more settings). Open: the four targets want a review, after
       which the suite a clone can run has 39 reviewed targets again; the originals stay in localdata/.
+- [x] The local data sets do not count in the scores (2026-12-09): `targets:score`, `targets:search` and
+      `targets:explore` leave what is in localdata/ out unless asked (`--with-local`, or a `local:<id>` in
+      `--data`), and then say that their numbers cannot be made again from the repository; `--no-local` is still
+      read; drafting takes them as before. So the mean a search minimizes is the repository's: 0.081 + 0.2 ×
+      0.193 = 0.119 on its 35 reviewed targets at the defaults (0.116 with the four local ones, the number
+      written until now, which `--with-local` still gives line for line). localdata/ stays, for checks by hand
+      and for staging a data set before its terms are read.
 
 ### Phase 3 — Sparse ambition and the ladder report
 - [x] Adaptive-ridge option for D₁ and D₂; count the resulting flat and straight pieces and bends (§1.4).
