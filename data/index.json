@@ -1,5 +1,16 @@
 [
   {
+    "id": "fibers-distance",
+    "file": "fibers-distance.csv",
+    "label": "Actin fiber distance in Hydra aggregates, 16–115 hours after aggregation",
+    "source": "Bailles, Serafini, Andreas, Zechner, Modes & Tomancak (2025), Anisotropic stretch biases the self-organization of actin fibers in multicellular Hydra aggregates, PNAS 122(32):e2423437122, doi:10.1073/pnas.2423437122 (CC BY 4.0); points digitized from Fig. 1D, right (characteristic fibers distance, one dot per aggregate; the caption gives n = 46 aggregates, 45 points here)",
+    "x": "time",
+    "y": "distance",
+    "n": 45,
+    "m": 5,
+    "note": "five time points, so many tied x; y ascending then level. The paper reports the distance as stable at 3.42 ± 0.15 μm (mean ± SD of all samples); these points have 3.41 ± 0.15"
+  },
+  {
     "id": "co2-growth-mauna-loa",
     "file": "co2-growth-mauna-loa.csv",
     "label": "Annual CO₂ increase at Mauna Loa, 1959–2025",
@@ -163,6 +174,17 @@
     "n": 146,
     "m": 146,
     "note": "annual (January–December) mean land-ocean temperature anomaly, °C relative to 1951–1980; level or slightly falling 1880–1910 and 1940–1975, rising since; year-to-year (ENSO) variation is serially correlated"
+  },
+  {
+    "id": "kyoto-cherry-blossom",
+    "file": "kyoto-cherry-blossom.csv",
+    "label": "Kyoto cherry blossom full flowering, 812–2026",
+    "source": "Y. Aono, http://atmenv.envi.osakafu-u.ac.jp/aono/kyophenotemp4/ (© Yasuyuki Aono; Aono & Saito 2010, Int. J. Biometeorol. 54:211–219, doi:10.1007/s00484-009-0272-x; Aono & Kazui 2008, Int. J. Climatol. 28:905–914, doi:10.1002/joc.1594), via data/kyoto.csv of github.com/GMU-CherryBlossomCompetition/peak-bloom-prediction (retrieved 2026-11-04; the same 838 rows on 2026-12-09), whose content is CC BY-NC-SA 4.0 unless noted and which names Aono as this file's copyright holder without a license of its own; bundled here on that repository's terms (non-commercial, share-alike), with these citations",
+    "x": "year",
+    "y": "day",
+    "n": 838,
+    "m": 838,
+    "note": "day of year of full flowering of Prunus jamasakura in Arashiyama (1 = Jan 1); 838 of the 1215 years, with long gaps before 1400; dates before 1888 from historical documents or estimated; earlier since about 1900 (half-century means 104–108 from 1500 to 1899, 94 since 2000)"
   },
   {
     "id": "gapminder-2007",

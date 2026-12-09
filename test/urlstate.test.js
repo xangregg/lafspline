@@ -191,14 +191,14 @@ test('bundled examples are kept in links by id; simulation settings are not writ
 });
 
 test('local data sets are kept in links by id, as bundled ones are', async () => {
-    const st = { ...DEFAULTS, source: 'local:kyoto-cherry-blossom' };
+    const st = { ...DEFAULTS, source: 'local:my-data' };
     const { hash } = await stateToHash(st, DEFAULTS);
-    assert.equal(hash, '#source=local%3Akyoto-cherry-blossom');
-    assert.equal((await hashToState(hash, DEFAULTS)).state.source, 'local:kyoto-cherry-blossom');
+    assert.equal(hash, '#source=local%3Amy-data');
+    assert.equal((await hashToState(hash, DEFAULTS)).state.source, 'local:my-data');
 });
 
 test('the gallery round-trips with its panes; the panes stay out of a single-view link', async () => {
-    const panes = ['example:nile-flow', 'local:kyoto-cherry-blossom', 'heavisine', 'step'];
+    const panes = ['example:nile-flow', 'local:my-data', 'heavisine', 'step'];
     const st = { ...DEFAULTS, source: 'example:ozone-annual', view: 'gallery', panes, seed: 7 };
     const { hash } = await stateToHash(st, DEFAULTS);
     // the seed is written for the gallery's simulated panes although the single view's source is a data file;

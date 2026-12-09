@@ -1298,6 +1298,17 @@ the default fit, toward straight, is a line.
       the claim at 6%; the tests whose numbers were read in the bootstrap band name it and keep them. UI
       check 8 reads the default region and the bootstrap band from a link. Open: the reviewed targets have
       not been looked over in the new half-widths, and the README's lead image shows bootstrap bands.
+- [x] Two of the six local data sets are bundled, with their reviewed targets (2026-12-09), after a reading of
+      each source's terms: `fibers-distance` (Bailles et al. 2025, PNAS, CC BY 4.0; 45 points digitized from
+      its Fig. 1D, whose statistics they match: 3.41 ± 0.15 μm against the paper's 3.42 ± 0.15) and
+      `kyoto-cherry-blossom` (© Yasuyuki Aono; the same 838 rows as the repository it came from, which is
+      CC BY-NC-SA 4.0 and gives the file no license of its own; Aono's own page did not answer, so his terms
+      were not read). Each `source` line has the citation and the terms. No score moved: the defaults' 75 runs
+      read the same line for line. The four that stay local are not cleared: a source whose terms forbid the
+      use, two that are silent or release no data, and one that cannot be named. Open: what stands in for
+      them in a suite others can run. A simulated stand-in with its script, as the exam pass rates are, would
+      share what such a data set is here for; a jittered copy without its labels would not (it drops the
+      credit and keeps the data).
 
 ### Phase 3 — Sparse ambition and the ladder report
 - [x] Adaptive-ridge option for D₁ and D₂; count the resulting flat and straight pieces and bends (§1.4).

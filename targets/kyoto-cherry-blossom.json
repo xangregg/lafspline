@@ -1,0 +1,14 @@
+{
+    "id": "kyoto-cherry-blossom",
+    "reviewed": true,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Akyoto-cherry-blossom",
+    "draftedFrom": "the fit at the app's defaults: 4·1·1·2 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": 812, "to": 1330, "weight": 1 },
+        { "kind": "band", "from": 2019.93, "to": 2026, "lo": 90.2, "hi": 93.6, "weight": 1 },
+        { "kind": "flat", "from": 1590, "to": 1790, "weight": 1 },
+        { "kind": "down", "from": 1830, "to": 2026, "weight": 1 },
+        { "kind": "bends", "from": 812, "to": 2026, "count": [0, 4], "weight": 0.25 }
+    ]
+}

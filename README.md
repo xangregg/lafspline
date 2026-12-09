@@ -193,7 +193,10 @@ Coverage figures from simulations (`tools/sim-band.mjs`, `tools/sim-an.mjs`) are
 ## Data
 
 The example data sets are third-party measurements, included for demonstration with their sources cited in each
-file and shown with every fit. They are not covered by lafspline's license; their own terms apply.
+file and shown with every fit. They are not covered by lafspline's license; their own terms apply. Two of them
+are bundled on non-commercial terms: the xkcd points (CC BY-NC 2.5) and Kyoto's cherry blossom dates (© Yasuyuki
+Aono, with no license stated for the file; treated here under CC BY-NC-SA 4.0, the license of the repository they
+were taken from).
 
 ## Credits
 

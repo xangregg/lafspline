@@ -1,0 +1,14 @@
+{
+    "id": "fibers-distance",
+    "reviewed": true,
+    "weight": 0.25,
+    "note": "",
+    "view": "http://localhost:8002/#source=example%3Afibers-distance",
+    "draftedFrom": "the fit at the app's defaults: 0·0·0·1 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "up", "from": 16, "to": 68.7, "weight": 1 },
+        { "kind": "bends", "from": 16, "to": 115, "count": [0, 1], "weight": 1 },
+        { "kind": "not-falling", "from": 63.4, "to": 115, "weight": 1 },
+        { "kind": "flat", "from": 95.7, "to": 115, "weight": 1 }
+    ]
+}

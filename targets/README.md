@@ -17,9 +17,18 @@ overwrites a reviewed file (`-- --force` replaces the others).
 The data sets in `localdata/` (this machine only, ignored by git) have targets too. They are kept beside the
 data, in `localdata/targets/<id>.json` with an `index.json` of their own, so nothing about unpublished data is
 committed; everything else here applies to them as it stands. On the command line such a data set is
-`local:<id>`, as in the app's links (`--data local:kyoto-cherry-blossom`). Drafting, scoring and the search
+`local:<id>`, as in the app's links (`--data local:my-data`). Drafting, scoring and the search
 include the local data sets that are there, and say how many; `--no-local` leaves them out, for numbers that do
 not depend on the machine.
+
+Two of the six local data sets the reviewed targets had were bundled on 2026-12-09, once their terms were read:
+the actin fiber distances (`fibers-distance`, from a paper under CC BY 4.0) and Kyoto's cherry blossom dates
+(`kyoto-cherry-blossom`, bundled on the non-commercial, share-alike terms of the repository it was taken from;
+its `source` line has what was read). Their targets moved here with them, unchanged but for the view link, and
+every run's score is what it was (the 75 runs of the defaults, line for line). Results written before that
+count them among the "local data sets" and have them as `local:<id>` in their tables, and a `--no-local` score
+from before has 33 reviewed targets where one from now on has 35. The log of a design scored before does not go
+on: its fingerprint holds the data sets' ids. The four that stay local are not cleared for redistribution.
 
 ## In the app
 
@@ -694,7 +703,7 @@ were, its feature scale of 0.13 among them.
   the step 0.094 to 0.220).
 - **What the band assumes, and says.** It claims f itself, if f is smooth and the noise independent Gaussian
   with one σ; the bootstrap band claimed the smoother's mean and allowed other noise. The app notes where the
-  data doubt that: its σ̂ check has a note on five of the 24 bundled examples at the defaults (Oklahoma's
+  data doubt that: its σ̂ check has a note on five of the 26 bundled examples at the defaults (Oklahoma's
   earthquakes most, σ̂ 8.3 times what neighboring observations show), and the note names the bootstrap band.
   The claim cites the coverage simulated at this scale (`npm run sim:band -- --configs bayes:s0.06`: a line, a
   sine and a logistic ramp at n = 100 and 500 held in 96.5 to 97.5% of 400 samples at the 95% level; `band.js`).
