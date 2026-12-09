@@ -283,7 +283,8 @@ export function formatSettings(knobs) {
 /**
  * What to say of the knobs a --set or an --add names that do not act at its setting ('' when all do): the default
  * penalty is leveled differences, so shaped bends' knobs, a/ε and the share toward flat named without their
- * penalty move nothing, and the setting scored would be the defaults' without a word.
+ * penalty move nothing, and the setting scored would be the defaults' without a word. So would a region's own
+ * knob named without its region (a covariance in the bootstrap band, a choice of λ under Aₙ).
  *
  * @param {Partial<typeof KNOB_DEFAULTS>} set  the knobs named
  * @returns {string}
@@ -294,7 +295,8 @@ export function inertNote(set) {
     if (idle.length === 0)
         return '';
     return `${idle.join(', ')} ${idle.length === 1 ? 'does' : 'do'} not act at this setting (penalty `
-        + `${knobs.penalty}, lambdaMode ${knobs.lambdaMode}): the fit is as without ${idle.length === 1 ? 'it' : 'them'}`;
+        + `${knobs.penalty}, region ${knobs.region}, lambdaMode ${knobs.lambdaMode}): the fit is as without `
+        + `${idle.length === 1 ? 'it' : 'them'}`;
 }
 
 /** A target's features on one line, for reading the drafts without opening the files. */
@@ -386,11 +388,12 @@ export function regionFor(run, knobs) {
     if (key === regionKey(KNOB_DEFAULTS))
         return run.region;
     run.regions ??= new Map();
+    run.nulls ??= new Map(); // Aₙ's calibration samples for this x, by its intervals (regionAt)
     let entry = run.regions.get(key);
     if (!entry) {
         try {
-            const { grid, center, half, target, rows, params } = regionAt(run.x, run.y, knobs);
-            entry = { region: { grid, center, half, target, rows,
+            const { kind, grid, center, half, target, rows, params } = regionAt(run.x, run.y, knobs, run.nulls);
+            entry = { region: { kind, grid, center, half, target, rows,
                 params: { xl: params.xl, xr: params.xr, nseg: params.nseg, fit: params.fit, ed: params.ed } } };
         }
         catch (err) {
@@ -404,9 +407,11 @@ export function regionFor(run, knobs) {
     }
     if (entry.error)
         throw entry.error;
-    // a region made in another basis could not be measured with the one at the defaults: no knob does that today
+    // a band made in another basis could not be measured with the one at the defaults: no knob does that today.
+    // Aₙ is not on a check grid at all: its fit is read as a curve on the default band's (fitAt's yardstick)
     const { grid } = run.region;
-    if (entry.region.grid.length !== grid.length || entry.region.grid.some((v, j) => v !== grid[j]))
+    if (entry.region.kind !== 'An'
+        && (entry.region.grid.length !== grid.length || entry.region.grid.some((v, j) => v !== grid[j])))
         throw new Error(`the region at ${key} is on another check grid than the one at the defaults`);
     return entry.region;
 }
@@ -477,14 +482,21 @@ export function scoreSettings(sets, knobs, proto = {}) {
             }
             try {
                 // the observations, for leveled differences' data term
-                const fit = fitAt(region, knobs, { ...proto, data: { x: run.x, y: run.y } });
+                const fit = fitAt(region, knobs, { ...proto, data: { x: run.x, y: run.y }, yardstick });
                 const result = scoreTarget(target, yardstick, fit, height);
-                const scoreOwn = region === yardstick ? result.score
-                    : scoreTarget(target, region, fit, height).score;
+                // Aₙ has no half-widths along x to measure with, nor a phase-1 fit: no score of its own, no
+                // width beside the default's and no effective dimension
+                const an = region.kind === 'An';
+                let scoreOwn = result.score;
+                if (an)
+                    scoreOwn = NaN;
+                else if (region !== yardstick)
+                    scoreOwn = scoreTarget(target, region, fit, height).score;
                 return { label, score: result.score, signature: signature(fit), items: result.items,
                     violations: result.violations, penalties: result.penalties, readings: result.readings,
                     leaves: result.leaves, scoreOwn, bending: bendingShare(yardstick, fit.g),
-                    region: { halfRatio: median(region.half) / median(yardstick.half), ed: region.params.ed },
+                    region: { halfRatio: an ? NaN : median(region.half) / median(yardstick.half),
+                        ed: an ? NaN : region.params.ed },
                     shape: { bends: fit.bends, extremes: fit.extremes,
                         inflections: fit.inflections, steps: fit.steps },
                     fit: { clamped: fit.clamped, settled: fit.settled, maxRatio: fit.maxRatio, ed: fit.ed,

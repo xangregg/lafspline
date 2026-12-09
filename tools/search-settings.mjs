@@ -38,7 +38,9 @@
 //        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--bending-weight 0.05] [--no-local] [--csv folder]
 //   --data: the data sets (default: all with a target, those in localdata/ included as local:<id>; --no-local
 //   leaves them out); --seeds: seeds of the simulated signals;
-//   --knobs: the knobs moved (default: all of KNOB_VALUES); --set: where to start, in place of the defaults;
+//   --knobs: the knobs moved (default: all of KNOB_VALUES but which region and each region's own, METHOD_KNOBS:
+//   a move to Aₙ or within the bootstrap band's own knobs is slow, and is made when they are named); --set: where
+//   to start, in place of the defaults;
 //   --rounds: moves at most; --gain: what a move must lower the score by (SEARCH_GAIN);
 //   --bending-weight: the weight of the bending share in what is minimized (default BENDING_WEIGHT; 0: the
 //   score alone).
@@ -48,7 +50,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
-import { KNOB_DEFAULTS, KNOB_VALUES, knobApplies, settingKey } from './screen-knobs.mjs';
+import { KNOB_DEFAULTS, KNOB_VALUES, METHOD_KNOBS, knobApplies, settingKey } from './screen-knobs.mjs';
 import {
     prepareTargets, scoreSettings, printScores, parseSettings, formatSettings, weighedScore, parseBendingWeight,
     inertNote,
@@ -65,7 +67,8 @@ const APP_URL = 'http://localhost:8002/';
 // the knobs a link to the app can carry (src/ui/urlstate.js); the rounding limit is not a setting of the app
 const LINK_KNOBS = Object.freeze(['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'epsilon',
     'logKappa', 'penalty', 'q', 'fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo', 'alpha',
-    'lambdaMode', 'featureScale', 'undersmooth']);
+    'lambdaMode', 'featureScale', 'undersmooth', 'region', 'bootWeights', 'covariance', 'diff', 'family',
+    'anShare']);
 // A knob moved together with another: when the search tries another value of the first, it also tries every
 // value of each of these (one at a time, where it acts), and the value counts by the best of them. The ambition
 // is on another scale under each penalty and under each exponent of the power penalty, and a choice of λ has its
@@ -445,7 +448,8 @@ export function writeTables(dir, tables) {
 }
 
 function parseArgs(argv) {
-    const opts = { data: null, seeds: [1], knobs: Object.keys(KNOB_VALUES), set: {}, rounds: MAX_ROUNDS,
+    const opts = { data: null, seeds: [1], knobs: Object.keys(KNOB_VALUES).filter(knob => !METHOD_KNOBS.includes(knob)),
+        set: {}, rounds: MAX_ROUNDS,
         gain: SEARCH_GAIN, localData: true, csv: null, bendingWeight: BENDING_WEIGHT };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--data')

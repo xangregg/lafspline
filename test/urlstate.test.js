@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stateToHash, hashToState, packText, unpackText, signalDefaults, MAX_N } from '../src/ui/urlstate.js';
+import { stateToHash, hashToState, packText, unpackText, signalDefaults, MAX_N,
+    FEATURE_SCALE_START } from '../src/ui/urlstate.js';
 import { SIGNALS } from '../src/core/signals.js';
 
 // Mirrors the initial state in src/ui/main.js.
@@ -21,6 +22,23 @@ test('defaults give an empty hash and an empty hash gives the defaults', async (
     const { state, rejected } = await hashToState('', DEFAULTS);
     assert.deepEqual(state, DEFAULTS);
     assert.deepEqual(rejected, []);
+});
+
+test('the region a link names none of is the app\'s default; the default before is written out', async () => {
+    // the app's defaults for the region since 2026-12-09 (main.js state): the P-spline band, Bayesian, λ by a
+    // feature scale of 6%; the bootstrap band at 8% before
+    assert.equal(FEATURE_SCALE_START, 0.06);
+    const defaults = { ...DEFAULTS, region: 'band', lambdaMode: 'scale', featureScale: FEATURE_SCALE_START };
+    // a link written before, when it left out what was the default then, shows the P-spline band at 6%
+    const old = await hashToState('#alpha=0.95&penalty=shaped', defaults);
+    assert.deepEqual([old.state.region, old.state.covariance, old.state.featureScale], ['band', 'bayes', 0.06]);
+    assert.deepEqual(old.rejected, []);
+    // and the bootstrap band at 8% is a link with both fields, which reads back as it was written
+    const boot = { ...defaults, region: 'boot', featureScale: 0.08 };
+    const { hash } = await stateToHash(boot, defaults);
+    assert.equal(hash, '#region=boot&featureScale=0.08');
+    assert.deepEqual((await hashToState(hash, defaults)).state, boot);
+    assert.deepEqual(await stateToHash(defaults, defaults), { hash: '', dataOmitted: 0 });
 });
 
 test('changed settings round-trip and only they are written', async () => {

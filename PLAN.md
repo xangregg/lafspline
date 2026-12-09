@@ -137,6 +137,9 @@ against 1.24–1.30 exact). `refit: 'exact'` remains for comparison (`tools/sim-
 Re-measured with it, the replicate study (B) gives about the same: at B = 2000, edges within a median 0.08–0.11 of
 the half-width and the ratio's extremes ±0.02–0.07 from seed to seed.
 
+(The default region since 2026-12-09 is the P-spline band with the Bayesian covariance, λ by a feature scale of
+6%: the Phase 2 checklist has the change. What follows is as it was decided then.)
+
 **App defaults (after the rounded bends):** the bootstrap band, λ × 1/4, rounded bends at 4 decades below a*. The
 core defaults (band.js DEFAULT_UNDERSMOOTH 1/16) are unchanged; the claims name the undersmoothing their
 simulations used. Coverage at λ × 1/4 (200 replications; line, sine, ramp, HeaviSine; n = 100, 500): the bootstrap
@@ -311,7 +314,12 @@ wanted, is κ → ∞ in the iteration (violations shrink like 1/κ).
   default 0.01), with decades from a* kept in Advanced (open question 1).
 - **region:** coverage α, undersmoothing, and the phase-1 λ (GCV or manual), the region's own long-term versus
   short-term choice. *Since:* λ by feature scale is the default (open question 7). *Defaults since 2026-11-21:*
-  α = 0.9 (was 0.95), feature scale 8% (was 10%), Aₙ's shortest interval 8% (was 5%).
+  α = 0.9 (was 0.95), feature scale 8% (was 10%), Aₙ's shortest interval 8% (was 5%). *Default region since
+  2026-12-09:* the P-spline band with the Bayesian covariance at a feature scale of 6% (the bootstrap band at 8%
+  before), from a search over the regions and their settings on the reviewed targets (targets/README.md, "A
+  search with the region's method" and "The P-spline band is the default region"). The band claims f itself
+  under Gaussian noise with one σ, where the bootstrap band claimed the smoother's mean under any independent
+  noise; the readouts' σ̂ check says where the data doubt it.
 - **advanced:** κ (how hard the region is), ε (center pull), the check-grid density.
 
 ### 1.3b Anchors and bounds
@@ -1162,6 +1170,7 @@ the default fit, toward straight, is a line.
    | bootstrap, 10% | 93–96.5% | 92.5–95.5% | 1.55/0.64 · 1.55/0.64 · 1.55/0.64 |
    | bootstrap, 20% | 85–97.5% | 84–95%; sine 80–90.5% at n = 100, 7.5–71.5% at 500 | 1.01/0.43 alike |
    | Bayesian, GCV × 1/4 | 94–98.8% | 94–98.5% | 0.47/0.20 · 1.30/0.63 · 1.05/0.54 |
+   | Bayesian, 6% (2026-12-09) | 97–97.5% | 96.5–97.5% | 1.51/0.89 alike |
    | Bayesian, 10% | 97–99.8% | 96.5–98% | 1.51/0.68 alike |
    | Bayesian, 20% | 98.3–100% | 97.5–99%; sine 90.8% at n = 500 | 1.07/0.49 alike |
 
@@ -1267,6 +1276,28 @@ the default fit, toward straight, is a line.
       read and written back under the new names, its values out of range dropped under the names it had; a
       `--set` under an old name refused; a number for the fitter's `leveling` refused. No fit moved (the
       sixteen cases to the last bit, and the five settings' 450 runs in every number).
+- [x] The region's method and its own settings as knobs of the targets' tools (2026-12-09): `region` (the
+      bootstrap band, the P-spline band, Aₙ with τ calibrated), `bootWeights`, `covariance`, `diff`, `family` and
+      `anShare` in `KNOB_DEFAULTS`, each acting in its region alone and the choice of λ in the two bands. A fit
+      in Aₙ is read as a curve on the default band's check grid. `targets:design` takes values of its own for a
+      knob (`--grid`) and leaves these six out unless named. No score moved (five settings' 450 runs in every
+      number); the Nile and the ramp in the two new regions read as in the app. A covering array of strength 3
+      over the regions with the fit near its defaults, and climbs from it, are in targets/README.md ("A search
+      with the region's method"): the P-spline band at a feature scale of 0.06 reads 0.129 against the defaults'
+      0.146, the bootstrap band 0.136 (in the bootstrap band's half-widths at 8%, the yardstick that day).
+- [x] The P-spline band, with the Bayesian covariance, at a feature scale of 6% is the default region
+      (2026-12-09; the bootstrap band at 8% before): `region` and `FEATURE_SCALE_START` in the app,
+      `KNOB_DEFAULTS` and `REGION_DEFAULTS` in the tools. The Bayesian covariance is kept as the convention
+      (the sandwich scored 0.002 to 0.006 better and claims less). The yardstick of the targets' tools moved
+      with it: the defaults read 0.078 + 0.2 × 0.186 = 0.116 in the new half-widths (0.135 in the old), the
+      defaults before 0.125 (0.146). No fit moved (both settings' 75 runs score the same in their own region
+      before and after). The band's claim cites coverage simulated at 6% (§1.2's table: 96.5–97.5% at the 95%
+      level). Tests: the default in the app and the tools, the Nile at the new defaults against the app's
+      readouts (largest ratio 0.8951, effective dimension 2.527; 0.6746 and 1.999 under shaped bends), a link
+      with no region read as the P-spline band at 6% and the bootstrap band at 8% written with both fields,
+      the claim at 6%; the tests whose numbers were read in the bootstrap band name it and keep them. UI
+      check 8 reads the default region and the bootstrap band from a link. Open: the reviewed targets have
+      not been looked over in the new half-widths, and the README's lead image shows bootstrap bands.
 
 ### Phase 3 — Sparse ambition and the ladder report
 - [x] Adaptive-ridge option for D₁ and D₂; count the resulting flat and straight pieces and bends (§1.4).

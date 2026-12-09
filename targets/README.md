@@ -285,12 +285,24 @@ listed.
 | `levelSpan` | 0.1 | 0.1, 0.15, 0.2, 0.3, 0.4 | leveled differences |
 | `levelSpanTo` | 0 | 0, 0.25, 0.4, 0.5 | leveled differences |
 | `alpha` | 0.9 | 0.7, 0.8, 0.85, 0.9, 0.95, 0.99 | always |
-| `lambdaMode` | scale | scale, gcv, aic, silverman, rot | always |
-| `featureScale` | 0.08 | 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3 | λ by feature scale |
-| `undersmooth` | 0.25 | 1/64, 1/16, 1/4, 1 | every other choice of λ |
+| `lambdaMode` | scale | scale, gcv, aic, silverman, rot | the two bands |
+| `featureScale` | 0.06 | 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3 | the two bands, λ by feature scale |
+| `undersmooth` | 0.25 | 1/64, 1/16, 1/4, 1 | the two bands, every other choice of λ |
+| `region` | band | boot, band, An | always |
+| `bootWeights` | matched | matched, dirichlet | the bootstrap band |
+| `covariance` | bayes | bayes, sandwich | the P-spline band |
+| `diff` | 2 | 1, 2, 3 | the two bands |
+| `family` | blocks | blocks, quarter, every | Aₙ |
+| `anShare` | 0.08 | 0, 0.04, 0.08, 0.15 | Aₙ |
 
-The last four make the region, a bootstrap band throughout: its coverage, and how its P-spline's λ is chosen,
-with the feature scale or the undersmoothing that goes with the choice. `penalty` is the ambition penalty and
+The last ten make the region. `region` says which: the bootstrap band, the P-spline band or Aₙ, not the two
+constructions the app has for comparison (the pointwise percentile band and the band capped at the refits).
+`alpha` is its coverage. The two bands share how their P-spline's λ is chosen, with the feature scale or the
+undersmoothing that goes with the choice, and the order of its penalty (`diff`); the bootstrap band has its
+weights and the P-spline band its covariance. Aₙ has its intervals (`family`, without the family of every
+interval, which is refused above 300 distinct x) and the shortest of them as a share of the x range (`anShare`);
+its τ is calibrated for the coverage, as in the app by default. The last six were added on 2026-12-09
+(`METHOD_KNOBS`): a design has them when its `--knobs` name them, and the search does not move them. `penalty` is the ambition penalty and
 `q` the power penalty's exponent. The five after `q` are leveled differences' (PLAN §1.4d to §1.4f): `fitScale`
 is their ambition, as the shortest features the fit keeps, in place of `logRatio`; `dataWeight` the weight ω of
 the observations' least squares; and the leveling, a cost on the rise of every span of x: `leveling`, in
@@ -306,7 +318,8 @@ reads a link written with them.
 - **A knob that does not act** at a setting (the last column) changes nothing there. Two settings that differ
   only in such knobs are one setting: the search does not move those knobs, the design tool scores the setting
   once, and the tables name them in `inert`, where their values say nothing. Whether a knob acts is read from
-  the penalty or the choice of λ alone. Among leveled differences' knobs some values leave another knob nothing
+  the penalty, the region and the choice of λ, each as it is written: under Aₙ neither the choice of λ nor
+  what goes with it acts, whatever choice is written there. Among leveled differences' knobs some values leave another knob nothing
   to act on (`leveling` 0: the two span lengths; a `levelSpanTo` at or below `levelSpan`: the one length);
   such settings are scored as the separate settings they are written as, and give the same fit.
 - **Knobs moved together.** The ambition a/ε is on another scale under each penalty, so another penalty at the
@@ -353,10 +366,20 @@ reads a link written with them.
   own half-widths a wide region's fit would miss less for no other reason than that its unit is larger. So the
   features, and the bending share and the phase-1 fit it is a share of, are read with the region at the app's
   defaults, per data set and seed. At the default region knobs the two regions are one and the scores are what
-  they were before the region had knobs. The yardstick is the region at the defaults of the day: were a region
-  knob's default changed, every limit in half-widths would be read in the new region's, and the targets should
-  be looked over again. `score_own_region` in the tables is the score in the setting's own
+  they were before the region had knobs. The yardstick is the region at the defaults of the day: when a region
+  knob's default changes, every limit in half-widths is read in the new region's, and the targets should be
+  looked over again. That happened on 2026-12-09 (below, "The P-spline band is the default region"): the
+  yardstick was the bootstrap band at a feature scale of 8% until then and is the P-spline band at 6% since,
+  and no score from before can be set beside one from after. `score_own_region` in the tables is the score in the setting's own
   half-widths, which is what the app's score panel shows at those settings.
+- **A fit in Aₙ is read as a curve.** Aₙ is not a band: its boxes are intervals of observations, each holding
+  the fit's mean there, and it has no half-widths along x and no phase-1 fit. A fit made in it stays inside or
+  leaves by its own boxes (the largest ratio is Aₙ's |w(I)|/c), and is then read from its coefficients on the
+  check grid of the band at the defaults, where its features and its bending are measured as every fit's are.
+  `score_own_region`, `half_ratio` and `region_ed` are empty for it. The leveling is in median half-widths, and
+  under Aₙ that is the median over its boxes, wide intervals and narrow ones alike: the same `leveling` is not
+  the same pull there as in a band. The calibration of τ, a simulation of the multiscale statistic on the data
+  set's x and intervals, is kept by the intervals and used at every coverage.
 - **Nothing counts what a region claims.** A lower coverage, or a stiffer first fit, gives a narrower region
   for a weaker statement about the data. The targets judge the fits made in it and nothing else does, so a
   setting that wins by a region that says less is the reader's to weigh.
@@ -559,6 +582,133 @@ column and spelled out in the `_label` column beside it. The tables include the 
 is given, so write them where git does not look: a folder under `localdata/` is ignored
 (`--csv localdata/search-results/<name>`).
 
+**A search with the region's method and its own knobs** (2026-12-09; nothing was changed by it, and the tables
+are in `localdata/search-results/2026-12-09-regions3` and `-regions3-climb`, on this machine only). The search
+for leveled differences' defaults moved two region knobs, the coverage and the feature scale at three values
+each, in the bootstrap band. This one has which region (`region`), each region's own knobs and every choice of
+λ, and holds the fit near its defaults.
+
+- **The design:** a covering array of strength 3 on fourteen knobs, 557 settings: `region` (187 bootstrap band,
+  195 P-spline band, 175 Aₙ), `alpha` at its grid's six values, `lambdaMode` at its five, `featureScale` at
+  0.04, 0.05, 0.06, 0.08, 0.1 and 0.15, `undersmooth`, `diff`, `bootWeights`, `covariance` and `family` on their
+  grids, `anShare` at 0, 0.02, 0.04, 0.08 and 0.15; and of the fit `fitScale` at 0.08, 0.1, 0.13, 0.16 and 0.2,
+  `leveling` at 0.1, 0.15, 0.25, 0.35 and 0.5, `levelSpan` at 0.07, 0.1, 0.15 and 0.2 and `logKappa` at 3, 3.5,
+  4 and 5 (`targets:design` with `--grid`). Left at their defaults: the data term and the longest span, which
+  are off, and `epsilon`, which without a data term acts through κ/ε alone. A feature scale of 0.03 was left out
+  after a pilot: it gives the region 0.04 gives, λ being at the end of its range from there down (the phase-1
+  fit's effective dimension is the basis's 43 on most data sets).
+- **Scored** on the 39 reviewed targets at seeds 1 to 5: 41,850 runs in 7 minutes on 12 threads, none failed,
+  none unsettled, 598 leaving their region (563 of them in Aₙ, 381 with every interval kept and 116 with a
+  shortest share of 0.02; 23 in the P-spline band and 12 in the bootstrap band). A setting takes a worker
+  about 24 s in the bootstrap band, 7 s in Aₙ and 1 to 2 s in the P-spline band.
+- **Over the array** (score + 0.2 × bending; the defaults 0.146): the bootstrap band's settings have a median
+  of 0.171 and a best of 0.142, the P-spline band's 0.163 and 0.131, Aₙ's 0.189 and 0.144. The rules of thumb
+  for λ are behind in both bands (medians 0.184 and 0.191 for `rot` and `silverman` in the bootstrap band, 0.165
+  by feature scale; 0.178, 0.186 and 0.157 in the P-spline band), and none of either band's six best rows has
+  one. Aₙ with
+  every interval kept (`anShare` 0) reads 0.31 at best: its fits leave it; 0.04 is its best share (median
+  0.164, against 0.190 at 0.02 and 0.176 at 0.08).
+- **Climbs** on the design's grids from the best rows of each region and from each region at the defaults, the
+  region held, a move of the choice of λ tried with every value of what goes with it
+  (`localdata/search-results/2026-12-09-regions3-climb/climb.mjs`). Where each ended, with the mean over its
+  one-step neighbors:
+
+  | region | coverage free | neighbors | coverage held at 0.9 | neighbors |
+  |---|---|---|---|---|
+  | P-spline band | 0.128: `alpha` 0.8, `featureScale` 0.06, `covariance` sandwich, `fitScale` 0.1 | 0.131 | 0.129: `featureScale` 0.06, `covariance` sandwich, `diff` 3, `fitScale` 0.1 | 0.133 |
+  | bootstrap band | 0.134: `alpha` 0.8, `featureScale` 0.06, `fitScale` 0.1 | 0.138 | 0.136: `featureScale` 0.06, `fitScale` 0.1 | 0.140 |
+  | Aₙ | 0.142: `anShare` 0.04, `leveling` 0.35 or 0.5, `levelSpan` 0.07, `fitScale` 0.08 to 0.13, `alpha` 0.9 or 0.95 | 0.146 | 0.142: the same, with `fitScale` 0.08 and `leveling` 0.5 | 0.148 |
+
+  In the P-spline band two climbs ended at the setting in the table and the three others at 0.128 to 0.130
+  (neighbors 0.132 to 0.133). The bootstrap band's two from rows of the design ended at 0.133 (`alpha` 0.7,
+  `featureScale` 0.06, `fitScale` 0.1, a leveling of 0.5 on spans of 0.07; neighbors 0.136) and 0.136 (`alpha`
+  0.85, `featureScale` 0.06, `fitScale` 0.08, 0.35 on spans of 0.07; neighbors 0.138).
+- **What moves in every region** is the fit's feature scale, 0.13 to 0.1 or 0.08, and in both bands the
+  region's, 0.08 to 0.06: the two together are the bootstrap band's whole gain at its coverage of 0.9 (0.146
+  to 0.136; the band's scale alone 0.140, the fit's alone 0.142). Only the fit's leaves the region at the
+  defaults, the yardstick, as it is: a change of the band's scale or of the region would change what every
+  target's limits are read in, the targets would want another look, and the numbers here would not be what the
+  new defaults read. The band's scale has its lowest inside its grid: in the P-spline
+  band, at the result with the coverage held, 0.137 at 0.05, 0.128 at 0.055, 0.129 at 0.06, 0.132 at 0.065,
+  0.134 at 0.07, 0.135 at 0.075 and 0.136 at 0.08. That is close to where the basis stops answering: at 0.06 the
+  phase-1 fit's effective dimension is 34 to 35 of the basis's 43 (27 at 0.08), and at 0.05 it is the basis's.
+  The region is wider there, not narrower: its median half-width is 1.16 to 1.22 times the default region's.
+- **The coverage is worth little.** With the rest at a result, 0.7 to 0.85 read alike and 0.9 is 0.002 to
+  0.003 behind (P-spline band 0.1286, 0.1276, 0.1278, 0.1309, 0.1335 and 0.1371 from 0.7 to 0.99; bootstrap
+  band 0.1342, 0.1336, 0.1351, 0.1360, 0.1406 and 0.1485). Nothing counts what a region claims, so that is a
+  gain for a weaker statement, and smaller than neighboring settings differ by.
+- **The P-spline band against the bootstrap band:** with nothing else moved it reads 0.138 against 0.146, at
+  their results with the coverage held 0.129 against 0.136. Of that, the sandwich covariance is 0.006 (0.135
+  with the Bayesian one); it covers the smoother's mean and not f, so it too says less. Per data set, the
+  P-spline band at its result against the bootstrap band at its: better by more than 0.01 on 12 (ozone and
+  wind 0.147 to 0.007, the exam pass rates 0.143 to 0.031, the commute 0.311 to 0.213, the box 0.316 to 0.247)
+  and worse on 7 (Oklahoma 0.048 to 0.134, fuel economy by horsepower 0.012 to 0.069, three local data sets).
+  Against the defaults it is better on 15 and worse on 6, the largest gains the box (0.443 to 0.247) and
+  heavisine (0.367 to 0.173). The bending share goes from 0.224 at the defaults to 0.257.
+- **What does nothing near the defaults:** the weight outside the region (`logKappa` 3 to 5 read the same to
+  four digits at every result: the fits stay inside). In the bootstrap band the weights like resampled counts
+  are 0.007 to 0.010 ahead of Dirichlet's; orders 1 and 2 of the bands' penalty read alike in the bootstrap band
+  and order 3 is 0.007 to 0.008 behind, and in the P-spline band the three are within 0.004. From the defaults
+  the leveling stays at 0.25 on spans of 0.1 in the two bands (0.15 reads 0.009 to 0.018 worse, 0.35 0.003 to
+  0.007); under Aₙ, where
+  its unit is the median of the boxes' half-widths, it goes to 0.35 or 0.5 on spans of 0.07.
+- **To weigh:** the gains are 0.010 in the bootstrap band and 0.017 with the P-spline band, where the search
+  for these defaults found 0.047 and a result's one-step neighbors read 0.003 to 0.005 above it; the fits are
+  measured with the bootstrap band at the defaults, the yardstick the targets' limits were reviewed in; and the
+  band's feature scale that wins is near the basis's limit, where the first fit is close to an unpenalized
+  spline. Every number in this section is in that yardstick, with the defaults of that day: the bootstrap band
+  at a feature scale of 8%.
+
+**The P-spline band is the default region** (2026-12-09, from the search above): `region` is `band` and
+`featureScale` 0.06 in the app's state (`main.js`, `urlstate.js` `FEATURE_SCALE_START`) and in the tools
+(`KNOB_DEFAULTS`, `REGION_DEFAULTS`); the bootstrap band at 8% before. The covariance stays the Bayesian one,
+the convention for penalized splines (mgcv's intervals; Wahba 1983, Nychka 1988, Marra & Wood 2012), though the
+sandwich scored 0.002 to 0.006 better: that one covers the smoother's mean, not f. The fit's knobs are as they
+were, its feature scale of 0.13 among them.
+
+- **The yardstick moved with it.** A fit is measured with the region at the defaults, so every limit in
+  half-widths is now read in the P-spline band's at 6%, whose median half-width is about 1.2 times the bootstrap
+  band's at 8%. The two settings in both (39 reviewed targets, seeds 1 to 5):
+
+  | setting | in the bootstrap band at 8% (until 2026-12-09) | in the P-spline band at 6% (since) |
+  |---|---|---|
+  | the bootstrap band at 8%, the defaults before | 0.102 + 0.2 × 0.224 = 0.146 | 0.090 + 0.2 × 0.176 = 0.125 |
+  | the P-spline band at 6%, the defaults | 0.087 + 0.2 × 0.239 = 0.135 | 0.078 + 0.2 × 0.186 = **0.116** |
+
+  So "the defaults" read 0.116 where they read 0.146: 0.011 of that is the change of region, in the half-widths
+  of before, and 0.019 the larger unit, which no fit earned. Every score in this file from before that day, "the defaults" among them, is of
+  the bootstrap band at 8% and in its half-widths.
+- **No fit moved.** A setting's score in its own region does not read the yardstick: for each of the two
+  settings it is the same on all 75 runs before the change and after, as are which runs leave and the fits'
+  effective dimensions; at the defaults the score is the one in its own region on all 75.
+- **Per data set,** in today's yardstick, the defaults against those before: better by more than 0.01 on 12
+  (the commute 0.232 to 0.077, the box 0.384 to 0.243, heavisine 0.320 to 0.181, ozone and wind 0.095 to 0,
+  dog ages 0.088 to 0.031) and worse on 8 (xkcd's curve fitting 0 to 0.200, methane's growth 0 to 0.077, three
+  local data sets, GISTEMP, Montana's death rate, the sine).
+- **Around the defaults,** in today's yardstick: the band's feature scale 0.123 at 0.05, **0.116** at 0.06,
+  0.119 at 0.07 and 0.121 at 0.08; the sandwich covariance 0.114; the fit's feature scale at 0.1 0.115; both
+  with a band's penalty of order 3, where the search ended with the coverage held, 0.111; the bootstrap band at
+  6% 0.120, and 0.118 with the fit's scale at 0.1. Shaped bends at the defaults read 0.064 + 0.2 × 0.198 =
+  0.103: leveled differences are worse than them by more than 0.01 on 19 of the 39 and better on 15, the
+  largest losses still the steps (the box 0.067 to 0.243, the Nile 0.037 to 0.200, heavisine 0.033 to 0.181,
+  the step 0.094 to 0.220).
+- **What the band assumes, and says.** It claims f itself, if f is smooth and the noise independent Gaussian
+  with one σ; the bootstrap band claimed the smoother's mean and allowed other noise. The app notes where the
+  data doubt that: its σ̂ check has a note on five of the 24 bundled examples at the defaults (Oklahoma's
+  earthquakes most, σ̂ 8.3 times what neighboring observations show), and the note names the bootstrap band.
+  The claim cites the coverage simulated at this scale (`npm run sim:band -- --configs bayes:s0.06`: a line, a
+  sine and a logistic ramp at n = 100 and 500 held in 96.5 to 97.5% of 400 samples at the 95% level; `band.js`).
+  On few observations the scale is floored by n (`thumb.js` `scaleLambda`): the Nile's 100 give the same band
+  at 6% as at 8%.
+- **What follows.** The targets were reviewed in the bootstrap band's half-widths and have not been looked over
+  in the new ones: a limit of so many half-widths allows about a fifth more than it did. A link that names no
+  region, the view link of every target among them, shows the P-spline band at 6%; the bootstrap band as it was
+  is `region=boot&featureScale=0.08`, in a link and in a `--set`. A design's log written before does not go on
+  (its fingerprint holds the default region). A region's own knob named where it does not act is said so
+  (`bootWeights` now, `covariance` before). A setting's region is made in 1 to 2 s for a setting's 75 runs,
+  where the bootstrap band took 24 s on a worker, so a search from the defaults is that much faster. The tables
+  are in `localdata/search-results/2026-12-09-band-default` and `-band-default-shaped`, on this machine only.
+
 ## Scoring a design
 
 The search moves one knob at a time, so its settings say nothing of what two or three knobs do together, or of
@@ -619,8 +769,16 @@ npm run targets:design -- --out localdata/covering/<name>.csv --strength 3 --see
   never act together (a bend length with `q`, a feature scale with an undersmoothing, `logRatio` with
   `fitScale`) are not asked for. A knob
   that does not act in a row has its default there, so every row is one setting and no two are the same.
-- `--knobs`: the knobs of the design (all unless given). The others stay at their defaults when it is scored, so
+- `--knobs`: the knobs of the design. Unless given, all but which region and each region's own (`region`,
+  `bootWeights`, `covariance`, `diff`, `family`, `anShare`), which are in a design that names them: the nineteen
+  there were before those. The others stay at their defaults when it is scored, so
   a knob that could never act beside them is refused (`q` without `penalty`).
+- `--grid fitScale=0.1:0.13:0.16`: the values of one of the design's knobs in place of its grid's, for a design
+  near a setting or beyond a grid; it may be repeated. The values must hold the knob's default, which a row
+  where the knob does not act has. A design with a `--grid` is written as values, not levels: score it without
+  `--levels`.
+- The region nests twice: the choice of λ acts in the two bands, and the feature scale or the undersmoothing
+  with its choice there. Under Aₙ none of the three acts, and its rows have all three at their defaults.
 - `--seed`: of the random choices; a seed gives one array. `--candidates 200`: rows tried for each row kept;
   more gives a slightly smaller array, more slowly.
 - The tool checks its result apart from the making (every combination that can act is looked for among the
@@ -639,7 +797,8 @@ npm run targets:design -- --out localdata/covering/<name>.csv --strength 3 --see
   rows with leveled differences have their knobs at the defaults, and a design made before, with four levels of
   `penalty`, is refused by `--levels` (it does not use every level). The log of a design scored before does not
   go on either: a setting now has five knobs more (its fingerprint), and one scored with the ends' four has
-  those too many.
+  those too many. Nor does one scored before 2026-12-09, when which region and each region's own became knobs,
+  six more.
 - The defaults need not be among the rows; the design tool adds them either way.
 
 A design says how the score answers to the knobs over the whole space; it does not find the best setting, and

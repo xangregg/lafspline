@@ -6,11 +6,19 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
     KNOB_DEFAULTS, KNOB_VALUES, REGION_DEFAULTS, REGION_KNOBS, SCREEN_KNOBS, SCREEN_BASE, BOOT_B_SMALL, BOOT_B_LARGE,
-    BOOT_SMALL_N, plateau, flatShare, loadDataSets, defaultRegion, regionAt, fitAt, signature, screenRegion,
-    knobApplies, effectiveKnobs, settingKey, regionKey,
+    BOOT_SMALL_N, BAND_B, AN_B, AN_LAMBDA, AN_MAX_SEGMENTS, METHOD_KNOBS, plateau, flatShare, loadDataSets,
+    defaultRegion, regionAt, fitAt, signature, screenRegion, knobApplies, effectiveKnobs, settingKey, regionKey,
 } from '../tools/screen-knobs.mjs';
-import { FEATURE_SCALE_START, PENALTIES, UNDERSMOOTH_VALUES } from '../src/ui/urlstate.js';
+import {
+    FEATURE_SCALE_START, PENALTIES, UNDERSMOOTH_VALUES, REGIONS, FAMILIES, AN_SHARE_START,
+    AN_MAX_SEGMENTS as APP_AN_MAX_SEGMENTS,
+} from '../src/ui/urlstate.js';
+import { WEIGHTS } from '../src/core/bootstrap.js';
 import { SHAPE_DEFAULTS, LEVELING_DEFAULTS } from '../src/core/fit.js';
+
+// The default region until 2026-12-09, the bootstrap band at a feature scale of 8%: the tests whose numbers were
+// read in it, and are not about what the default is, name it and keep them.
+const BOOT_08 = Object.freeze({ region: 'boot', featureScale: 0.08 });
 
 test('the screen\'s defaults are the app\'s', () => {
     // main.js imports d3, so its state is read as text
@@ -27,7 +35,12 @@ test('the screen\'s defaults are the app\'s', () => {
     has(`const BOOT_B_SMALL = ${BOOT_B_SMALL};`);
     has(`const BOOT_B_LARGE = ${BOOT_B_LARGE};`);
     has(`const BOOT_SMALL_N = ${BOOT_SMALL_N};`);
-    has('region: \'boot\',');
+    // the P-spline band, Bayesian, at a feature scale of 6%, since 2026-12-09 (the bootstrap band at 8% before)
+    has('region: \'band\',');
+    has('covariance: \'bayes\',');
+    assert.equal(FEATURE_SCALE_START, 0.06);
+    assert.deepEqual([KNOB_DEFAULTS.region, KNOB_DEFAULTS.covariance, KNOB_DEFAULTS.featureScale],
+        ['band', 'bayes', 0.06]);
     has('lambdaMode: \'scale\',');
     has('penalty: \'leveled\',');
     has('ambitionFrom: \'ratio\',');
@@ -60,6 +73,25 @@ test('the screen\'s defaults are the app\'s', () => {
         assert.equal(main.includes(knob), false, knob);
     }
     assert.deepEqual([...KNOB_VALUES.undersmooth].sort(), [...UNDERSMOOTH_VALUES].sort());
+    // which region and what each has of its own: the app's three regions that are not there for comparison, Aₙ
+    // with τ calibrated and without the family of every interval, which large data sets are refused
+    has(`region: '${KNOB_DEFAULTS.region}',`);
+    has(`covariance: '${KNOB_DEFAULTS.covariance}',`);
+    has(`family: '${KNOB_DEFAULTS.family}',`);
+    has('anShare: AN_SHARE_START,');
+    has('calibrate: true,');
+    has(`const BAND_B = ${BAND_B};`);
+    has(`const AN_B = ${AN_B};`);
+    has(`const AN_LAMBDA = ${AN_LAMBDA};`);
+    assert.equal(KNOB_DEFAULTS.anShare, AN_SHARE_START);
+    assert.equal(KNOB_DEFAULTS.bootWeights, REGION_DEFAULTS.weights);
+    assert.equal(KNOB_DEFAULTS.diff, REGION_DEFAULTS.diff);
+    assert.equal(AN_MAX_SEGMENTS, APP_AN_MAX_SEGMENTS);
+    assert.deepEqual([...KNOB_VALUES.region].sort(),
+        REGIONS.filter(region => region !== 'bootPct' && region !== 'bootCap').sort());
+    assert.deepEqual(KNOB_VALUES.family, FAMILIES.filter(family => family !== 'all'));
+    assert.deepEqual(KNOB_VALUES.bootWeights, WEIGHTS);
+    assert.ok(METHOD_KNOBS.every(knob => REGION_KNOBS.includes(knob)));
 });
 
 test('each knob\'s values hold its default once, numbers in ascending order and names each once', () => {
@@ -86,14 +118,16 @@ test('a knob that does not act at a setting does not tell two settings apart', (
     const sparse = { ...KNOB_DEFAULTS, penalty: 'sparse' };
     const gcv = { ...KNOB_DEFAULTS, lambdaMode: 'gcv' };
     const LEVELED = ['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo'];
+    // in the P-spline band with λ by feature scale: not the undersmoothing, nor the other regions' own knobs
+    const OTHERS = ['undersmooth', 'bootWeights', 'family', 'anShare'];
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, shaped)),
-        ['q', ...LEVELED, 'undersmooth']);
+        ['q', ...LEVELED, ...OTHERS]);
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, sparse)),
-        ['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...LEVELED, 'undersmooth']);
+        ['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...LEVELED, ...OTHERS]);
     // leveled differences read their own knobs, and neither a/ε nor the share toward flat
     const leveled = { ...KNOB_DEFAULTS };
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, leveled)),
-        ['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', 'undersmooth']);
+        ['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...OTHERS]);
     assert.equal(settingKey({ ...leveled, logRatio: -3, flat: 0.5 }), settingKey(leveled));
     assert.notEqual(settingKey({ ...leveled, fitScale: 0.16 }), settingKey(leveled));
     assert.equal(settingKey({ ...shaped, fitScale: 0.16, leveling: 1 }), settingKey(shaped));
@@ -111,11 +145,96 @@ test('a knob that does not act at a setting does not tell two settings apart', (
     assert.notEqual(regionKey({ ...shaped, alpha: 0.95 }), regionKey(shaped));
 });
 
+test('each region has its own knobs, and those of the others do not tell two settings apart', () => {
+    const an = { ...KNOB_DEFAULTS, region: 'An' };
+    const band = { ...KNOB_DEFAULTS, region: 'band' };
+    const boot = { ...KNOB_DEFAULTS, region: 'boot' };
+    const acting = knobs => REGION_KNOBS.filter(knob => knobApplies(knob, knobs));
+    assert.deepEqual(acting(boot), ['alpha', 'lambdaMode', 'featureScale', 'region', 'bootWeights', 'diff']);
+    assert.deepEqual(acting(band), ['alpha', 'lambdaMode', 'featureScale', 'region', 'covariance', 'diff']);
+    assert.deepEqual(acting(KNOB_DEFAULTS), acting(band)); // the default region
+    assert.deepEqual(acting({ ...band, lambdaMode: 'aic' }),
+        ['alpha', 'lambdaMode', 'undersmooth', 'region', 'covariance', 'diff']);
+    assert.deepEqual(acting(an), ['alpha', 'region', 'family', 'anShare']);
+    // regression: under Aₙ the choice of λ does not act, and neither does what goes with a choice written there.
+    // A rule that read the choice of λ alone kept the undersmoothing of an Aₙ setting written with λ by GCV, and
+    // the two settings, one region and one fit, were scored apart
+    const written = { ...an, lambdaMode: 'gcv', undersmooth: 1, featureScale: 0.2, diff: 3, covariance: 'sandwich',
+        bootWeights: 'dirichlet' };
+    assert.deepEqual(acting(written), acting(an));
+    assert.deepEqual(effectiveKnobs(written), an);
+    assert.equal(settingKey(written), settingKey(an));
+    assert.equal(regionKey(written), regionKey(an));
+    assert.notEqual(regionKey({ ...an, family: 'quarter' }), regionKey(an));
+    assert.notEqual(regionKey({ ...an, anShare: 0.04 }), regionKey(an));
+    assert.notEqual(regionKey({ ...an, alpha: 0.95 }), regionKey(an));
+    // the bands' own: the weights do not act in the P-spline band, nor the covariance in the bootstrap band
+    assert.equal(regionKey({ ...band, bootWeights: 'dirichlet', family: 'every' }), regionKey(band));
+    assert.notEqual(regionKey({ ...band, covariance: 'sandwich' }), regionKey(band));
+    assert.equal(regionKey({ ...boot, covariance: 'sandwich', anShare: 0 }), regionKey(boot));
+    assert.notEqual(regionKey({ ...boot, bootWeights: 'dirichlet' }), regionKey(boot));
+    assert.notEqual(regionKey({ ...boot, diff: 3 }), regionKey(boot));
+    assert.notEqual(regionKey(band), regionKey(boot));
+    assert.equal(regionKey(band), regionKey(KNOB_DEFAULTS));
+});
+
+test('the Nile in the P-spline band and in Aₙ, and the ramp in Aₙ, as the app shows them', () => {
+    const [nile, ramp] = loadDataSets({ data: new Set(['nile-flow', 'ramp']), seeds: [1] });
+    const yardstick = defaultRegion(nile.x, nile.y);
+    // the app's readouts (2026-12-09) under leveled differences, the fit's otherwise at the defaults: the fit's
+    // effective dimension and, for Aₙ, its calibrated τ and the number of its intervals. The Nile's 100
+    // observations hold a feature scale of 6% and one of 8% at the same λ (thumb.js scaleLambda's floor by n), so
+    // the P-spline band at the defaults is the one read at 8% before they changed
+    const cases = [
+        [nile, { region: 'band' }, 2.527],
+        [nile, { region: 'band', featureScale: 0.08 }, 2.527],
+        [nile, { region: 'band', covariance: 'sandwich', lambdaMode: 'gcv' }, 2.927],
+        [nile, { region: 'boot', bootWeights: 'dirichlet', diff: 3 }, 2.418],
+        [nile, { region: 'An' }, 3.115, 2.021, 52],
+        [nile, { region: 'An', family: 'quarter', anShare: 0.04, alpha: 0.95 }, 2.804, 3.242, 181],
+        [nile, { region: 'An', family: 'every', anShare: 0 }, 2.670, 3.170, 581],
+        [ramp, { region: 'An', family: 'every', anShare: 0 }, 3.753, 2.680, 3999],
+    ];
+    for (const [data, set, ed, tau, intervals] of cases) {
+        const knobs = { ...KNOB_DEFAULTS, ...set };
+        const region = regionAt(data.x, data.y, knobs);
+        const on = data === nile ? yardstick : defaultRegion(data.x, data.y);
+        const fit = fitAt(region, knobs, { yardstick: on });
+        assert.ok(Math.abs(fit.ed - ed) < 5e-4, `${JSON.stringify(set)}: ED ${fit.ed}`);
+        assert.equal(fit.settled, true);
+        // the curve the scoring reads is on the default band's check grid, whatever the region
+        assert.equal(fit.g.length, on.grid.length);
+        if (tau === undefined) {
+            assert.deepEqual(region.grid, on.grid);
+            continue;
+        }
+        assert.equal(region.kind, 'An');
+        assert.equal(region.center.length, intervals);
+        assert.ok(Math.abs(region.region.params.tau - tau) < 5e-4, `τ ${region.region.params.tau}`);
+        // Aₙ's boxes are not points of a curve: the fit is read from its coefficients, and stays inside its boxes
+        assert.ok(fit.maxRatio < 1 && !fit.leaves);
+        assert.throws(() => fitAt(region, knobs), /read on a band's grid/);
+    }
+    // a calibration sample depends on the intervals alone: kept by them, it gives the same region at any coverage
+    const nulls = new Map();
+    const an = { ...KNOB_DEFAULTS, region: 'An' };
+    regionAt(nile.x, nile.y, an, nulls);
+    assert.deepEqual([...nulls.keys()], ['blocks|0.08']);
+    const kept = regionAt(nile.x, nile.y, { ...an, alpha: 0.95 }, nulls);
+    assert.equal(nulls.size, 1);
+    assert.deepEqual(kept.half, regionAt(nile.x, nile.y, { ...an, alpha: 0.95 }).half);
+    assert.ok(kept.half[0] > regionAt(nile.x, nile.y, an).half[0]);
+    assert.throws(() => regionAt(nile.x, nile.y, { ...an, region: 'bootPct' }), /region bootPct: one of boot, band, An/);
+    assert.throws(() => regionAt(nile.x, nile.y, { ...an, family: 'all' }), /family all: one of/);
+});
+
 test('the Nile under each penalty, and in a region at other knobs, as the app shows them', () => {
     const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
-    const region = defaultRegion(nile.x, nile.y);
-    const at = penalty => fitAt(region, { ...KNOB_DEFAULTS, penalty });
-    // the app's readouts at the defaults (2026-12-06): the largest |g − c|/h and the effective dimension
+    const boot = { ...KNOB_DEFAULTS, ...BOOT_08 };
+    const region = regionAt(nile.x, nile.y, boot);
+    const at = penalty => fitAt(region, { ...boot, penalty });
+    // the app's readouts in the bootstrap band at 8%, the default region then (2026-12-06): the largest
+    // |g − c|/h and the effective dimension
     const shown = { shaped: [0.7666, 1.999], sparse: [0.7665, 1.999], power: [1.0001, 3.442],
         quadratic: [1.0003, 2.866] };
     for (const [penalty, [ratio, ed]] of Object.entries(shown)) {
@@ -130,27 +249,45 @@ test('the Nile under each penalty, and in a region at other knobs, as the app sh
     assert.equal(signature(at('quadratic')), 'smooth');
     assert.ok(at('shaped').bendAt.length === 2 && at('sparse').bendAt === undefined);
     assert.throws(() => fitAt(region, { ...KNOB_DEFAULTS, penalty: 'cubic' }), /penalty cubic/);
+    // and at the defaults since 2026-12-09, the P-spline band at 6%, under shaped bends (the app, that day)
+    const band = defaultRegion(nile.x, nile.y);
+    const shaped = fitAt(band, { ...KNOB_DEFAULTS, penalty: 'shaped' });
+    assert.ok(Math.abs(shaped.maxRatio - 0.6746) < 5e-5, `largest ratio ${shaped.maxRatio}`);
+    assert.ok(Math.abs(shaped.ed - 1.999) < 5e-4, `ED ${shaped.ed}`);
+    assert.equal(band.params.covariance, 'bayes');
+    assert.ok(Math.abs(band.params.ed - 22.04) < 5e-3, `the region's ED ${band.params.ed}`);
     // the region at the defaults is regionAt's, to the last bit, and its knobs change it on the same check grid
-    assert.deepEqual(regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS }).half, region.half);
-    const wide = regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS, alpha: 0.99 });
-    assert.deepEqual(wide.grid, region.grid);
-    assert.ok(wide.half.every((h, j) => h > region.half[j]));
-    const gcv = regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS, lambdaMode: 'gcv' });
-    assert.equal(gcv.params.lambdaSource, 'gcv');
-    assert.equal(gcv.params.undersmooth, KNOB_DEFAULTS.undersmooth);
-    assert.notDeepEqual(gcv.half, region.half);
-    // a feature scale says nothing under GCV
-    assert.deepEqual(regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS, lambdaMode: 'gcv', featureScale: 0.3 }).half,
-        gcv.half);
+    assert.deepEqual(regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS }).half, band.half);
+    assert.deepEqual(band.grid, region.grid);
+    assert.notDeepEqual(band.half, region.half);
+    for (const from of [KNOB_DEFAULTS, boot]) {
+        const narrow = regionAt(nile.x, nile.y, from);
+        const wide = regionAt(nile.x, nile.y, { ...from, alpha: 0.99 });
+        assert.deepEqual(wide.grid, narrow.grid);
+        assert.ok(wide.half.every((h, j) => h > narrow.half[j]));
+        const gcv = regionAt(nile.x, nile.y, { ...from, lambdaMode: 'gcv' });
+        assert.equal(gcv.params.lambdaSource, 'gcv');
+        assert.equal(gcv.params.undersmooth, KNOB_DEFAULTS.undersmooth);
+        assert.notDeepEqual(gcv.half, narrow.half);
+        // a feature scale says nothing under GCV
+        assert.deepEqual(regionAt(nile.x, nile.y, { ...from, lambdaMode: 'gcv', featureScale: 0.3 }).half, gcv.half);
+    }
 });
 
 test('leveled differences: the Nile as the app shows it, with the data term\'s observations', () => {
     const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
-    const region = defaultRegion(nile.x, nile.y);
-    const leveled = { ...KNOB_DEFAULTS, penalty: 'leveled' };
     const data = { x: nile.x, y: nile.y };
-    // the app's readouts (2026-12-07): the largest |g − c|/h and the effective dimension, at the defaults and at
-    // a setting with every leveled knob off its default
+    // at the defaults, in the P-spline band at 6% (the app, 2026-12-09): the largest |g − c|/h and the effective
+    // dimension
+    const now = fitAt(defaultRegion(nile.x, nile.y), KNOB_DEFAULTS, { data });
+    assert.ok(Math.abs(now.maxRatio - 0.8951) < 5e-5, `largest ratio ${now.maxRatio}`);
+    assert.ok(Math.abs(now.ed - 2.527) < 5e-4, `ED ${now.ed}`);
+    assert.deepEqual([now.leaves, now.settled, signature(now)], [false, true, 'smooth']);
+    // the rest in the bootstrap band at 8%, the default region when these were read
+    const region = regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS, ...BOOT_08 });
+    const leveled = { ...KNOB_DEFAULTS, ...BOOT_08, penalty: 'leveled' };
+    // the app's readouts (2026-12-07): the largest |g − c|/h and the effective dimension, at the fit's defaults
+    // and at a setting with every leveled knob off its default
     const other = { ...leveled, fitScale: 0.16, dataWeight: 0.1, leveling: 0.1, levelSpan: 0.15,
         levelSpanTo: 0.25 };
     for (const [knobs, ratio, ed] of [[leveled, 0.9693, 2.755], [other, 1.0001, 5.514]]) {
@@ -223,8 +360,9 @@ test('the screen\'s base, the Nile under shaped bends: 2 bends, 1 inflection, 1 
 test('level stretches inside a rise or a fall are read with the rise each stands in for', () => {
     const [dog, colorado] = ['dog-ages', 'colorado-lees-ferry-peaks'].map(id => {
         const [set] = loadDataSets({ data: new Set([id]), seeds: [1] });
-        return defaultRegion(set.x, set.y);
+        return regionAt(set.x, set.y, { ...KNOB_DEFAULTS, ...BOOT_08 });
     });
+    // in the bootstrap band at 8% (the default region until 2026-12-09) and
     // under shaped bends (the default penalty until 2026-12-07) dog ages' fit is level over about 1.25 to 1.63
     // years, inside the rise, where the region is nearly twice as wide as at its median; the stretch stands in
     // for 0.28 half-widths of rise
@@ -243,9 +381,10 @@ test('level stretches inside a rise or a fall are read with the rise each stands
 test('the share toward flat by the region\'s width takes dog ages\' step out of the rise and keeps Colorado\'s', () => {
     const [dog, colorado] = ['dog-ages', 'colorado-lees-ferry-peaks'].map(id => {
         const [set] = loadDataSets({ data: new Set([id]), seeds: [1] });
-        return defaultRegion(set.x, set.y);
+        return regionAt(set.x, set.y, { ...KNOB_DEFAULTS, ...BOOT_08 });
     });
-    // regression: dog ages' fit under shaped bends is level over 1.25 to 1.63 years inside the rise, where the
+    // regression, in the bootstrap band at 8% (the default region until 2026-12-09): dog ages' fit under shaped
+    // bends is level over 1.25 to 1.63 years inside the rise, where the
     // region is nearly twice its median width. With the weights (power 0.75) the rise has no level stretch and
     // no inflection: three bends that all turn the same way, and the fit stays inside the region
     assert.equal(fitAt(dog, SCREEN_BASE).terraces.length, 1);

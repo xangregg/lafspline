@@ -129,11 +129,13 @@
         </p>
         <h3>Phase 1: the region</h3>
         <ul>
-            <li><strong>Bootstrap band</strong> (the default): a simultaneous band around a P-spline fit, from refits
+            <li><strong>P-spline band</strong> (the default): a simultaneous band from the P-spline's Bayesian
+                covariance, with its critical value by Monte Carlo. It covers f itself if f is smooth and the
+                noise independent Gaussian with one σ.</li>
+            <li><strong>Bootstrap band</strong>: a simultaneous band around a P-spline fit, from refits
                 with random fractional weights on the observations, so it can be asymmetric and wider where the
-                noise is. It covers the smoothed f, f as the same penalty would smooth it.</li>
-            <li><strong>P-spline band</strong>: a simultaneous band from the P-spline's Bayesian covariance, with
-                its critical value by Monte Carlo. It covers f itself if f is smooth.</li>
+                noise is. It covers the smoothed f, f as the same penalty would smooth it, and the noise need
+                not be Gaussian.</li>
             <li><strong>Aₙ</strong> (Davies, Kovac &amp; Meise): bounds on the sums of the residuals over intervals
                 of the observations, with τ calibrated by Monte Carlo for the coverage. It assumes nothing about
                 the smoothness of f, but more than the bands about the noise: skewed or uneven noise lowers its
@@ -148,7 +150,7 @@
         </ul>
         <p>
             The bands' λ comes from a feature scale: the shortest features of interest, as a share of the x range
-            (8% by default, raised for small data sets so that a feature spans at least 10 observations). λ is set
+            (6% by default, raised for small data sets so that a feature spans at least 10 observations). λ is set
             so that a sine of that period keeps half its amplitude, so the same scale means the same on every data
             set. GCV (divided by 4, undersmoothing), AIC, two rules of thumb and a given λ are the alternatives.
             Each region states what it covers, with what probability and under which assumptions; the coverage

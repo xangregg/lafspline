@@ -3,14 +3,15 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coveringDesign, uncovered, designText, decidingKnobs } from '../tools/covering-design.mjs';
+import { coveringDesign, uncovered, designText, decidingKnobs, DEFAULT_KNOBS } from '../tools/covering-design.mjs';
 import { readDesign } from '../tools/explore-settings.mjs';
 import { KNOB_DEFAULTS, KNOB_VALUES, knobApplies, settingKey } from '../tools/screen-knobs.mjs';
 
 const ALL = Object.keys(KNOB_VALUES);
 
 test('the combinations asked for are those whose knobs can act together', () => {
-    assert.deepEqual(decidingKnobs(ALL), ['penalty', 'lambdaMode']);
+    assert.deepEqual(decidingKnobs(ALL), ['penalty', 'lambdaMode', 'region']);
+    assert.deepEqual(decidingKnobs([...DEFAULT_KNOBS]), ['penalty', 'lambdaMode']);
     assert.deepEqual(decidingKnobs(['flat', 'epsilon', 'logKappa']), []);
 
     // pairs of penalty (5), q (5, under power alone) and epsilon (5): q with penalty only at power, 5; penalty
@@ -74,10 +75,14 @@ test('a combination counts only in a row where its knobs act', () => {
 });
 
 test('pairs of all the knobs: covered, one setting a row, the same for a seed, read back by the design tool', () => {
+    // a design that names no knobs has all but which region and each region's own, as before those were knobs
     const design = coveringDesign({ strength: 2, candidates: 20 });
     const { settings } = design;
-    assert.deepEqual(design.knobs, ALL);
-    const check = uncovered(settings, ALL, 2);
+    const NAMES = ALL.filter(name => !['region', 'bootWeights', 'covariance', 'diff', 'family', 'anShare']
+        .includes(name));
+    assert.deepEqual(design.knobs, NAMES);
+    assert.deepEqual([...DEFAULT_KNOBS], NAMES);
+    const check = uncovered(settings, NAMES, 2);
     assert.equal(check.missing.length, 0);
     assert.equal(check.asked, design.combinations);
     // no fewer rows than the two longest grids ask for, and not many more
@@ -95,10 +100,10 @@ test('pairs of all the knobs: covered, one setting a row, the same for a seed, r
     assert.deepEqual(coveringDesign({ strength: 2, candidates: 20 }).settings, settings);
     assert.notDeepEqual(coveringDesign({ strength: 2, candidates: 20, seed: 2 }).settings, settings);
 
-    const text = designText(settings, ALL);
-    assert.equal(text.split('\n')[0], `setting,${ALL.join(',')}`);
+    const text = designText(settings, NAMES);
+    assert.equal(text.split('\n')[0], `setting,${NAMES.join(',')}`);
     const read = readDesign(text, { levels: true });
-    assert.deepEqual(read.knobs, ALL);
+    assert.deepEqual(read.knobs, NAMES);
     assert.deepEqual(read.settings.map(s => s.knobs), settings);
     assert.deepEqual(read.settings.map(s => s.setting), settings.map((_, k) => k + 1));
 });
@@ -115,6 +120,49 @@ test('triples of nested knobs are covered; a design of some knobs leaves the oth
     }
     const read = readDesign(designText(design.settings, names), { levels: true });
     assert.deepEqual(read.settings.map(s => s.knobs), design.settings);
+});
+
+test('each region\'s knobs are covered in its rows, a design with values of its own is written as values', () => {
+    // the choice of λ acts in the two bands, each of its companions with it there; the intervals in Aₙ alone
+    const names = ['region', 'lambdaMode', 'featureScale', 'undersmooth', 'covariance', 'family', 'anShare',
+        'fitScale'];
+    const grids = { featureScale: [0.06, 0.08], anShare: [0, 0.08], fitScale: [0.1, 0.13, 0.16] };
+    const design = coveringDesign({ knobs: names, strength: 2, candidates: 20, grids });
+    const check = uncovered(design.settings, names, 2, grids);
+    assert.equal(check.missing.length, 0);
+    assert.equal(check.asked, design.combinations);
+    // region × fitScale 9, region × the others it has: lambdaMode 2 × 5, featureScale 2 × 2, undersmooth 2 × 4,
+    // covariance 2, family 3, anShare 2
+    const pairsWithRegion = 9 + 10 + 4 + 8 + 2 + 3 + 2;
+    assert.ok(check.asked > pairsWithRegion);
+    for (const knobs of design.settings) {
+        assert.ok(grids.fitScale.includes(knobs.fitScale));
+        for (const name of names) {
+            if (!knobApplies(name, knobs))
+                assert.equal(knobs[name], KNOB_DEFAULTS[name], `${name} under ${knobs.region}, ${knobs.lambdaMode}`);
+            else if (grids[name])
+                assert.ok(grids[name].includes(knobs[name]), `${name} = ${knobs[name]}`);
+        }
+    }
+    // regression: the choice of λ decides and does not itself act under Aₙ, where the rows once differed in it alone
+    assert.ok(design.settings.filter(knobs => knobs.region === 'An').every(knobs => knobs.lambdaMode === 'scale'));
+    assert.equal(new Set(design.settings.map(knobs => settingKey(knobs))).size, design.settings.length);
+    for (const region of KNOB_VALUES.region)
+        assert.ok(design.settings.some(knobs => knobs.region === region), region);
+    // a pair that never acts together is not asked for: a family with a covariance, an Aₙ share with a choice of λ
+    assert.equal(design.settings.some(knobs => knobs.family !== 'blocks' && knobs.covariance !== 'bayes'), false);
+
+    // as values, read back without --levels
+    const text = designText(design.settings, names, { values: true });
+    const read = readDesign(text);
+    assert.deepEqual(read.settings.map(s => s.knobs), design.settings);
+    // a knob that does not act in a row has its default there, so the values given must hold it
+    assert.throws(() => coveringDesign({ knobs: names, strength: 2, grids: { fitScale: [0.1, 0.16] } }),
+        /values given for fitScale .* its default \(0\.13\) among them/);
+    assert.throws(() => coveringDesign({ knobs: names, strength: 2, grids: { epsilon: [0.01, 0.03] } }),
+        /values given for epsilon must be those of a knob in the design/);
+    assert.throws(() => coveringDesign({ knobs: names, strength: 2, grids: { region: ['boot', 'bootPct'] } }),
+        /values given for region/);
 });
 
 test('what cannot be made is refused', () => {

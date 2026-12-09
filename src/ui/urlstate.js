@@ -61,7 +61,9 @@ export const REGIONS = ['band', 'boot', 'bootPct', 'bootCap', 'An'];
 export const BOOT_REGIONS = { boot: 'band', bootPct: 'percentile', bootCap: 'capped' };
 export const VIEWS = ['single', 'gallery']; // one chart with its readouts, or several data sets at once
 export const FEATURE_SCALE_RANGE = [0.01, 1]; // λ by feature scale: a share of the x range (thumb.js scaleLambda)
-export const FEATURE_SCALE_START = 0.08; // share of the x range: the scale on choosing λ by feature scale, always
+// share of the x range: the app's default, and the scale on choosing λ by feature scale, always (0.08 until
+// 2026-12-09)
+export const FEATURE_SCALE_START = 0.06;
 export const PANE_COUNTS = [4, 6, 8, 12]; // gallery panes, two per row (12: three, main.js THREE_ACROSS)
 
 const MAX_COLUMN = 10000; // column index sanity cap

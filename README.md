@@ -1,17 +1,18 @@
 # lafspline: Least Ambitious Fit using P-splines
 
 ![Least Ambitious Fits (blue) inside bootstrap bands around first P-spline fits (green), on two data sets](images/laf2.png)
-<!-- images/laf2.png: the first row of the gallery at the app's defaults, the two charts without their heads,
-     at twice the screen's resolution in a window 1155 px wide:
-     #view=gallery&panes=example:nile-flow,example:auto-mpg-horsepower,ramp,step (2026-12-07, leveled differences) -->
+<!-- images/laf2.png: the first row of the gallery at the app's defaults of 2026-12-07 (leveled differences in
+     the bootstrap band at a feature scale of 8%, the default region until 2026-12-09), the two charts without
+     their heads, at twice the screen's resolution in a window 1155 px wide:
+     #view=gallery&region=boot&featureScale=0.08&panes=example:nile-flow,example:auto-mpg-horsepower,ramp,step -->
 
 **Live:** https://xangregg.github.io/lafspline/
 
 lafspline finds the simplest curve the data allow. It works in two phases, both with P-splines (B-splines on
 equally spaced knots with a penalty on the differences of their coefficients):
 
-1. **A confidence region** for the regression function, from the data alone: a bootstrap band (the default) or a
-   P-spline band around a first P-spline fit, or Aₙ, the multiresolution region of Davies, Kovac & Meise, which
+1. **A confidence region** for the regression function, from the data alone: a P-spline band (the default) or a
+   bootstrap band around a first P-spline fit, or Aₙ, the multiresolution region of Davies, Kovac & Meise, which
    bounds the residuals' sums over intervals at every scale.
 2. **The Least Ambitious Fit**: a second P-spline, penalized severely for leaving the region, slightly for its
    distance from the region's center, and for *ambition*, its departure from a straight line or a constant. The
@@ -82,11 +83,12 @@ is counted, so the readouts give no bends, extremes or inflections.
 
 What it gives up: a step. A sudden change of level is rounded, where shaped bends keep it sharp. On the reviewed
 targets (39 data sets, signals at five seeds; the mean score plus 0.2 × the share of the first fit's bending the
-fit keeps, lower is better) leveled differences read 0.146 at the defaults and shaped bends 0.109. They score
-worse than shaped bends by more than 0.01 on 25 of the 39 and better on 11, and the four largest losses are the
-data sets with steps (the box, heavisine, the Nile's drop, the step: 0.14 to 0.23 worse each); the largest gains
-are on smooth curves (Chicago's deaths by temperature, methane's growth, Arctic sea ice). Shaped bends were the
-default until 2026-12-07.
+fit keeps, lower is better) leveled differences read 0.116 at the defaults and shaped bends 0.103. They score
+worse than shaped bends by more than 0.01 on 19 of the 39 and better on 15, and the four largest losses are the
+data sets with steps (the box, the Nile's drop, heavisine, the step: 0.13 to 0.18 worse each); the largest gains
+are on smooth curves (the exam pass rates, the commute by ruralness, dog ages, Chicago's deaths by temperature).
+Shaped bends were the default until 2026-12-07. (In the bootstrap band, the default region until 2026-12-09, the
+two read 0.146 and 0.109; a score is in half-widths of the default region, so those are in another unit.)
 
 ### Shaped bends
 
@@ -151,14 +153,18 @@ Two kinds of known facts can be added to the fit (PLAN §1.3b):
 
 ### The regions
 
-- **Bootstrap band** (the default): a simultaneous band around a P-spline fit, from B refits with random fractional
+- **P-spline band** (the default, with λ set for features of 6% of the x range): a simultaneous band from the
+  P-spline's Bayesian covariance, with its critical value by Monte Carlo. It covers f itself if f is smooth and
+  the noise independent Gaussian with one σ; the readouts say when the data doubt that. With the sandwich
+  covariance instead, it covers the P-spline's mean, as the bootstrap band does, for independent Gaussian noise.
+  It is the default since 2026-12-09: a search over the regions and their settings on the reviewed targets
+  (targets/README.md) put it ahead of the bootstrap band at 8%, the default before (0.116 against 0.125, in the
+  score above), and the Bayesian covariance is the usual one for penalized splines.
+- **Bootstrap band**: a simultaneous band around a P-spline fit, from B refits with random fractional
   weights on the observations (distributed like resampled counts in mean, variance and skewness, or Dirichlet, the
   Bayesian bootstrap). The replicates are studentized and the band reaches below and above the fit by their lower
   and upper tails, so it can be asymmetric and wider where the noise is. It covers the P-spline's mean, f smoothed
   by the same penalty, at every grid point at once with probability about α; the noise need not be Gaussian.
-- **P-spline band**: a simultaneous band from the P-spline's Bayesian covariance, with its critical value by Monte
-  Carlo. It covers f itself if f is smooth and the noise independent Gaussian. With the sandwich covariance instead,
-  it covers the P-spline's mean, as the bootstrap band does, for independent Gaussian noise.
 - **Aₙ** (Davies, Kovac & Meise 2009): every interval I of a family must satisfy |Σ_I (y − g)| ≤ c·√|I|, with
   c = σ̂·√(τ log n), σ̂ from differences of neighboring y and τ calibrated by Monte Carlo for coverage α. The family
   is the paper's dyadic blocks with lengths doubling; by default blocks spanning less than 8% of the x range are
@@ -169,8 +175,8 @@ Two kinds of known facts can be added to the fit (PLAN §1.3b):
   band capped at the refits** (each edge pulled in to the lowest or highest refit). Both undercover badly as regions
   for the curve; their claims give the simulated figures.
 
-For both bands, λ comes from a **feature scale**, the shortest features of interest as a share of the x range (8%
-by default): λ is set so that a sine of that period keeps half its amplitude through the smoother, so the same scale
+For both bands, λ comes from a **feature scale**, the shortest features of interest as a share of the x range (6%
+by default, 8% until 2026-12-09): λ is set so that a sine of that period keeps half its amplitude through the smoother, so the same scale
 means the same on every data set. GCV (undersmoothed), AIC, two rules of thumb and a given λ are the alternatives.
 Coverage figures from simulations (`tools/sim-band.mjs`, `tools/sim-an.mjs`) are cited in each region's claim.
 

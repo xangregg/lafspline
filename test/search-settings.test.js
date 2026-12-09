@@ -231,7 +231,14 @@ test('settings are written as --set reads them, Infinity included; a link carrie
     // a knob named where it does not act is said to be so: since the default penalty is leveled differences,
     // shaped bends' knobs named without their penalty would score the defaults without a word
     assert.match(inertNote(parseSettings('bendLength=0.05,logRatio=-3')),
-        /^bendLength, logRatio do not act at this setting \(penalty leveled, lambdaMode scale\)/);
+        /^bendLength, logRatio do not act at this setting \(penalty leveled, region band, lambdaMode scale\)/);
+    // a region's own knob named without its region, and a choice of λ under Aₙ
+    assert.match(inertNote(parseSettings('bootWeights=dirichlet')), /^bootWeights does not act .*region band/);
+    assert.match(inertNote(parseSettings('region=boot,covariance=sandwich')), /^covariance does not act .*region boot/);
+    assert.match(inertNote(parseSettings('region=An,lambdaMode=gcv,undersmooth=1')),
+        /^lambdaMode, undersmooth do not act at this setting \(penalty leveled, region An, lambdaMode gcv\)/);
+    assert.equal(inertNote(parseSettings('covariance=sandwich,diff=3')), '');
+    assert.equal(inertNote(parseSettings('region=boot,bootWeights=dirichlet,featureScale=0.08')), '');
     assert.match(inertNote(parseSettings('q=0.5')), /^q does not act/);
     assert.equal(inertNote(parseSettings('penalty=shaped,bendLength=0.05,logRatio=-3')), '');
     assert.equal(inertNote(parseSettings('fitScale=0.2,leveling=0.5')), '');

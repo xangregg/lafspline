@@ -5,7 +5,8 @@
 // The knobs are nested: some act only at some values of another (screen-knobs.mjs knobApplies: the shape costs
 // under shaped bends, q under the power penalty, leveled differences' knobs under them and a/ε and the share
 // toward flat under every other penalty, the feature scale or the undersmoothing with the choice of λ it goes
-// with). A plain covering array would count a bend length as covered in a row whose penalty has no bends.
+// with, and each region's own knobs with that region, the choice of λ among the two bands'). A plain covering
+// array would count a bend length as covered in a row whose penalty has no bends.
 // Here a combination counts only in a row where all its knobs act, combinations that can never act together are
 // left out (a bend length with q, a feature scale with an undersmoothing), and a knob that does not act in a row
 // has its default there, so that every row is one setting and no two are the same (settingKey).
@@ -25,22 +26,28 @@
 // its array would have no fewer than 13 × 9 × 9 × 9 = 9,477 rows, each to be scored.
 //
 // Usage: node tools/covering-design.mjs --out <file.csv> [--strength 3] [--seed 1] [--knobs logRatio,flat,...]
-//        [--candidates 200]
+//        [--grid fitScale=0.1:0.13:0.16]... [--candidates 200]
 //   --out: the design, a CSV file with a column `setting` and a column per knob holding the 1-based level of its
 //   value on the knob's grid (KNOB_VALUES), which targets:explore reads with --levels;
-//   --strength: 2 or 3 (3); --seed: of the random choices (1); --knobs: the knobs in the design (all); the others
+//   --strength: 2 or 3 (3); --seed: of the random choices (1); --knobs: the knobs in the design (all but which
+//   region and each region's own knobs, METHOD_KNOBS, which are in a design that names them); the others
 //   stay at their defaults when the design is scored, so a knob that never acts with them there is refused (q
-//   without penalty); --candidates: rows tried for each row kept (200).
+//   without penalty); --candidates: rows tried for each row kept (200);
+//   --grid: the values of one of the design's knobs in place of its grid's, separated by colons and holding the
+//   knob's default (a row where the knob does not act has it); may be repeated. A design with one is written as
+//   values, not levels, and read by targets:explore without --levels.
 
 import { writeFileSync } from 'node:fs';
 import { createRng } from '../src/core/rng.js';
-import { KNOB_DEFAULTS, KNOB_VALUES, knobApplies, settingKey } from './screen-knobs.mjs';
+import { KNOB_DEFAULTS, KNOB_VALUES, METHOD_KNOBS, knobApplies, settingKey } from './screen-knobs.mjs';
 
 export const DEFAULT_STRENGTH = 3;
 // Rows tried for each row kept. On the fourteen knobs there were before leveled differences' five, at strength 3:
 // 50 gave 2,817 rows in 4 s, 200 gave 2,714 in 17 s, 1000 gave 2,675 in 88 s. A row costs about a second to
 // score, so 200 pays and 1000 hardly does. (Not measured again on the nineteen: 200 give 3,625 in 39 s.)
 export const DEFAULT_CANDIDATES = 200;
+// The knobs of a design that names none: all but which region and each region's own (see the usage).
+export const DEFAULT_KNOBS = Object.freeze(Object.keys(KNOB_VALUES).filter(name => !METHOD_KNOBS.includes(name)));
 const MAX_STRENGTH = 3; // an array of strength 4 has at least 9,477 rows (the four longest grids): too many to score
 const REQUIRED = 1; // a combination's state: to be covered,
 const COVERED = 2; // covered; 0: it can never act, and is not asked for
@@ -64,9 +71,22 @@ function subsets(n, k) {
 }
 
 /**
+ * The values a knob has in a design: those given for it, else its grid's (KNOB_VALUES).
+ *
+ * @param {string} name
+ * @param {Object<string, (number|string)[]>} [grids]  the values given, by knob
+ * @returns {readonly (number|string)[]}
+ */
+function gridOf(name, grids) {
+    return grids?.[name] ?? KNOB_VALUES[name];
+}
+
+/**
  * The knobs whose value decides whether another knob acts, found by trying each value of each knob at the
- * defaults. A knob that acts or not by two other knobs' values together would not be found this way; no knob
- * does (knobApplies reads one knob per rule).
+ * defaults. A knob that some other acts by only together with a second, and never by itself at the defaults,
+ * would not be found this way; none is: where two knobs decide together (a feature scale acts with λ by feature
+ * scale in a band), each also decides alone at the defaults. The values tried are the knob's whole grid, not a
+ * design's own values of it.
  *
  * @param {string[]} names  the design's knobs
  * @returns {string[]}
@@ -78,33 +98,40 @@ export function decidingKnobs(names) {
 }
 
 /**
- * The ways of setting the deciding knobs, each with which of the design's knobs act there.
+ * The ways of setting the deciding knobs, each with which of the design's knobs act there. A deciding knob may
+ * itself not act (the choice of λ under Aₙ): the ways that differ only in such a knob are one setting, and the
+ * one kept has the knob at its default.
  *
  * @param {string[]} names
+ * @param {Object<string, (number|string)[]>} [grids]
  * @returns {{values: Object<string, number|string>, acts: boolean[]}[]}  acts: per knob of names
  */
-function decidingCases(names) {
+function decidingCases(names, grids) {
     const deciding = decidingKnobs(names);
     let cases = [{}];
     for (const name of deciding)
-        cases = cases.flatMap(values => KNOB_VALUES[name].map(value => ({ ...values, [name]: value })));
+        cases = cases.flatMap(values => gridOf(name, grids).map(value => ({ ...values, [name]: value })));
     return cases.map(values => {
         const knobs = { ...KNOB_DEFAULTS, ...values };
         return { values, acts: names.map(name => knobApplies(name, knobs)) };
-    });
+    }).filter(({ values, acts }) => deciding.every(name => acts[names.indexOf(name)]
+        || values[name] === KNOB_DEFAULTS[name]));
 }
 
 /**
  * A covering array of the knobs' grids that respects their nesting (see the header).
  *
- * @param {{knobs?: string[], strength?: number, seed?: number, candidates?: number}} [opts]  knobs: those in
- *     the design (all of KNOB_VALUES)
+ * @param {{knobs?: string[], strength?: number, seed?: number, candidates?: number,
+ *     grids?: Object<string, (number|string)[]>}} [opts]  knobs: those in the design (DEFAULT_KNOBS); grids: the
+ *     values of some of them in place of their grids', each holding the knob's default, which a row where the
+ *     knob does not act has
  * @returns {{knobs: string[], strength: number, settings: (typeof KNOB_DEFAULTS)[], combinations: number}}
  *     settings: the rows, each a full setting whose knobs outside the design, and those that do not act in it,
  *     are at their defaults; combinations: how many the array covers, each at least once
  */
 export function coveringDesign(opts = {}) {
-    const names = opts.knobs ?? Object.keys(KNOB_VALUES);
+    const names = opts.knobs ?? [...DEFAULT_KNOBS];
+    const { grids } = opts;
     const strength = opts.strength ?? DEFAULT_STRENGTH;
     const candidates = opts.candidates ?? DEFAULT_CANDIDATES;
     if (!(Number.isInteger(strength) && strength >= 2 && strength <= MAX_STRENGTH))
@@ -113,12 +140,22 @@ export function coveringDesign(opts = {}) {
         throw new Error(`the knobs must be at least ${strength} of ${Object.keys(KNOB_VALUES).join(', ')}, each once`);
     if (!(Number.isInteger(candidates) && candidates >= 1))
         throw new Error('candidates: a whole number, 1 or more');
+    for (const [name, given] of Object.entries(grids ?? {})) {
+        if (!names.includes(name) || !Array.isArray(given) || new Set(given).size !== given.length
+            || !given.includes(KNOB_DEFAULTS[name])
+            || !given.every(value => (typeof KNOB_DEFAULTS[name] === 'string' ? KNOB_VALUES[name].includes(value)
+                : Number.isFinite(value)))) {
+            throw new Error(`the values given for ${name} must be those of a knob in the design, each once and of `
+                + `its kind, its default (${KNOB_DEFAULTS[name]}) among them`);
+        }
+    }
     const rng = createRng(opts.seed ?? 1);
     const pick = n => Math.min(n - 1, Math.floor(rng.uniform() * n));
     const K = names.length;
-    const sizes = names.map(name => KNOB_VALUES[name].length);
-    const defaultAt = names.map(name => KNOB_VALUES[name].indexOf(KNOB_DEFAULTS[name]));
-    const cases = decidingCases(names);
+    const values = names.map(name => gridOf(name, grids));
+    const sizes = values.map(grid => grid.length);
+    const defaultAt = names.map((name, k) => values[k].indexOf(KNOB_DEFAULTS[name]));
+    const cases = decidingCases(names, grids);
     const deciding = decidingKnobs(names).map(name => names.indexOf(name));
     // targets:explore --levels wants every level of every knob in the design, and such a knob has one
     const idle = names.filter((_, k) => !cases.some(({ acts }) => acts[k]));
@@ -156,8 +193,8 @@ export function coveringDesign(opts = {}) {
         return { set: sets[s], levels };
     };
     /** The cases of the deciding knobs under which every knob of a combination acts at its level. */
-    const casesFor = (set, levels) => cases.filter(({ values, acts }) => set.every((k, i) => acts[k]
-        && (!(names[k] in values) || values[names[k]] === KNOB_VALUES[names[k]][levels[i]])));
+    const casesFor = (set, levels) => cases.filter(({ values: way, acts }) => set.every((k, i) => acts[k]
+        && (!(names[k] in way) || way[names[k]] === values[k][levels[i]])));
 
     // a combination is asked for when some row can hold it with all its knobs acting
     let required = 0;
@@ -196,9 +233,9 @@ export function coveringDesign(opts = {}) {
         });
         // the deciding knobs, under one of the cases the combination can act in
         const fits = casesFor(seed.set, seed.levels);
-        const { values, acts } = fits[pick(fits.length)];
+        const { values: way, acts } = fits[pick(fits.length)];
         for (const k of deciding)
-            levels[k] = KNOB_VALUES[names[k]].indexOf(values[names[k]]);
+            levels[k] = values[k].indexOf(way[names[k]]);
         // the rest in random order: a knob that does not act gets its default, another its most useful level
         const rest = names.map((_, k) => k).filter(k => levels[k] < 0);
         for (let i = rest.length - 1; i > 0; i--) {
@@ -257,7 +294,7 @@ export function coveringDesign(opts = {}) {
             next++;
         const knobs = { ...KNOB_DEFAULTS };
         names.forEach((name, k) => {
-            knobs[name] = KNOB_VALUES[name][best.levels[k]];
+            knobs[name] = values[k][best.levels[k]];
         });
         settings.push(knobs);
     }
@@ -272,10 +309,11 @@ export function coveringDesign(opts = {}) {
  * @param {(typeof KNOB_DEFAULTS)[]} settings
  * @param {string[]} names  the design's knobs
  * @param {number} strength
+ * @param {Object<string, (number|string)[]>} [grids]  the values of some knobs in place of their grids'
  * @returns {{missing: Object<string, number|string>[], asked: number}}  missing: the combinations not found, each
  *     as the knobs' values; asked: how many were looked for
  */
-export function uncovered(settings, names, strength) {
+export function uncovered(settings, names, strength, grids) {
     const held = new Set();
     const keyOf = (set, values) => set.map((name, i) => `${name}=${values[i]}`).join(',');
     const sets = subsets(names.length, strength).map(set => set.map(k => names[k]));
@@ -289,13 +327,13 @@ export function uncovered(settings, names, strength) {
     const deciding = decidingKnobs(names);
     let ways = [{}];
     for (const name of deciding)
-        ways = ways.flatMap(values => KNOB_VALUES[name].map(value => ({ ...values, [name]: value })));
+        ways = ways.flatMap(values => gridOf(name, grids).map(value => ({ ...values, [name]: value })));
     const missing = [];
     let asked = 0;
     for (const set of sets) {
         let combos = [[]];
         for (const name of set)
-            combos = combos.flatMap(values => KNOB_VALUES[name].map(value => [...values, value]));
+            combos = combos.flatMap(values => gridOf(name, grids).map(value => [...values, value]));
         for (const values of combos) {
             const given = Object.fromEntries(set.map((name, i) => [name, values[i]]));
             // can the combination act: under some values of the deciding knobs that it does not itself give
@@ -315,21 +353,23 @@ export function uncovered(settings, names, strength) {
 
 /**
  * A design as CSV text for targets:explore --levels: a column `setting` numbering the rows from 1, and a column
- * per knob with the 1-based level of its value on the knob's grid.
+ * per knob with the 1-based level of its value on the knob's grid. A design made with values of its own
+ * (coveringDesign's grids) is written as values instead, for targets:explore without --levels.
  *
  * @param {(typeof KNOB_DEFAULTS)[]} settings
  * @param {string[]} names  the knobs written
+ * @param {{values?: boolean}} [opts]  values: each knob's value, not its level
  * @returns {string}
  */
-export function designText(settings, names) {
-    const lines = settings.map((knobs, k) => [k + 1, ...names.map(name => KNOB_VALUES[name].indexOf(knobs[name]) + 1)]
-        .join(','));
+export function designText(settings, names, opts = {}) {
+    const cell = (knobs, name) => (opts.values ? knobs[name] : KNOB_VALUES[name].indexOf(knobs[name]) + 1);
+    const lines = settings.map((knobs, k) => [k + 1, ...names.map(name => cell(knobs, name))].join(','));
     return `${['setting', ...names].join(',')}\n${lines.join('\n')}\n`;
 }
 
 function parseArgs(argv) {
-    const opts = { out: null, strength: DEFAULT_STRENGTH, seed: 1, knobs: Object.keys(KNOB_VALUES),
-        candidates: DEFAULT_CANDIDATES };
+    const opts = { out: null, strength: DEFAULT_STRENGTH, seed: 1, knobs: [...DEFAULT_KNOBS],
+        candidates: DEFAULT_CANDIDATES, grids: null };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--out')
             opts.out = argv[++i];
@@ -341,6 +381,14 @@ function parseArgs(argv) {
             opts.knobs = argv[++i].split(',');
         else if (argv[i] === '--candidates')
             opts.candidates = Number(argv[++i]);
+        else if (argv[i] === '--grid') {
+            const [name, list = ''] = argv[++i].split('=');
+            if (!(name in KNOB_VALUES) || list === '')
+                throw new Error(`--grid ${argv[i]}: name=value:value:..., the name a knob's`);
+            opts.grids ??= {};
+            opts.grids[name] = list.split(':').map(value => (typeof KNOB_DEFAULTS[name] === 'string' ? value
+                : Number(value)));
+        }
         else
             throw new Error(`unknown argument ${argv[i]}`);
     }
@@ -356,24 +404,24 @@ function main() {
     const began = performance.now();
     const design = coveringDesign(opts);
     const { settings } = design;
-    const check = uncovered(settings, design.knobs, design.strength);
+    const check = uncovered(settings, design.knobs, design.strength, opts.grids);
     const distinct = new Set(settings.map(knobs => settingKey(knobs))).size;
     if (check.missing.length > 0 || check.asked !== design.combinations || distinct !== settings.length) {
         throw new Error(`the design does not check: ${check.missing.length} of ${check.asked} combinations are not `
             + `covered (${design.combinations} were asked for), ${settings.length - distinct} rows repeat another`);
     }
-    writeFileSync(opts.out, designText(settings, design.knobs));
+    writeFileSync(opts.out, designText(settings, design.knobs, { values: Boolean(opts.grids) }));
     console.log(`# A covering array of strength ${design.strength} on ${design.knobs.length} knobs `
         + `(${design.knobs.join(', ')}): ${settings.length} settings, seed ${opts.seed}.`);
     console.log(`Every one of the ${check.asked} combinations of ${design.strength} knobs' values that can act `
         + 'together is in a row where they do (checked apart from the making); no two rows are one setting.');
     for (const name of decidingKnobs(design.knobs)) {
-        console.log(`${name}: ${KNOB_VALUES[name].map(value => `${value} `
+        console.log(`${name}: ${gridOf(name, opts.grids).map(value => `${value} `
             + `${settings.filter(knobs => knobs[name] === value).length}`).join(', ')}`);
     }
     // the seeds are named: the design tool scores seed 1 alone unless told, and the search five
-    console.log(`${opts.out}: levels, for npm run targets:explore -- --design ${opts.out} --levels `
-        + '--seeds 1,2,3,4,5 --out <folder>');
+    console.log(`${opts.out}: ${opts.grids ? 'values' : 'levels'}, for npm run targets:explore -- --design `
+        + `${opts.out}${opts.grids ? '' : ' --levels'} --seeds 1,2,3,4,5 --out <folder>`);
     console.log(`${((performance.now() - began) / 1000).toFixed(1)} s.`);
 }
 

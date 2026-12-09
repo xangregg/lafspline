@@ -169,6 +169,10 @@ test('a band with λ by feature scale says so, with no undersmoothing', () => {
     // at a simulated scale the claims cite its own coverage
     const at10 = { criterion: 'scale', scale: 0.1, B: 200 };
     assert.ok(bandRegion(x, y, at10).claim.includes('feature scale at 10% it contained a line'));
+    // the app's default scale (6% since 2026-12-09) is one of them: the default region's claim cites its own
+    const at6 = bandRegion(x, y, { criterion: 'scale', scale: 0.06, B: 200 }).claim;
+    assert.ok(at6.includes('in simulations at 95% with λ by feature scale at 6% it contained a line, a sine and a '
+        + 'logistic ramp in 96.5–97.5% of samples') && !at6.includes('not this scale'), at6);
     const boot = bootstrapBand(x, y, at10).claim;
     assert.ok(boot.includes('feature scale at 10% it contained E f̂ in 93.5–97.5%') && boot.includes('fixed given x'),
         boot);

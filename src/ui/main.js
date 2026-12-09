@@ -109,8 +109,10 @@ const state = {
     userText: '',
     xCol: null, // column index, −1 = row number, null = auto (first column if there are ≥ 2)
     yCol: null, // column index, null = auto (second column if there are ≥ 2, else the only one)
-    region: 'boot', // phase 1: 'band' (P-spline) | 'boot' (bootstrap band) | 'An' (Davies, Kovac & Meise's), or for
-    // comparison 'bootPct' (pointwise percentile band) | 'bootCap' (bootstrap band capped at the refits)
+    // phase 1: 'band' (P-spline) | 'boot' (bootstrap band) | 'An' (Davies, Kovac & Meise's), or for comparison
+    // 'bootPct' (pointwise percentile band) | 'bootCap' (bootstrap band capped at the refits). The P-spline band
+    // since 2026-12-09, the bootstrap band before (targets/README.md has the search that chose it)
+    region: 'band',
     family: 'blocks', // Aₙ intervals: 'blocks' | 'quarter' (¼-width steps) | 'every' (every position) | 'all'
     anShare: AN_SHARE_START, // Aₙ: the shortest interval kept, share of the x range (intervals.intervalSpan)
     calibrate: true, // Aₙ: τ calibrated for coverage alpha, instead of tau

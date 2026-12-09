@@ -3,7 +3,7 @@
 // A default in the middle of a wide plateau is defensible; one at the edge of a plateau is where to look.
 //
 // For every bundled example and every signal of the app's menu, the region is built once at the app's defaults
-// (the bootstrap band, α = 0.9, λ by feature scale 8%), and then each knob is moved alone through its values, the
+// (the P-spline band, α = 0.9, λ by feature scale 6%), and then each knob is moved alone through its values, the
 // others staying at their defaults. The region does not depend on these knobs, so each cell is one phase-2 fit.
 // The screen is of shaped bends (SCREEN_BASE): a signature is their count, and the knobs it moves are theirs.
 // They were the app's default penalty until 2026-12-07; under leveled differences, the default since, a fit is
@@ -22,8 +22,9 @@
 // The knobs listed here (KNOB_DEFAULTS, KNOB_VALUES) are also those the targets' tools score and search over
 // (targets.mjs, search-settings.mjs, explore-settings.mjs), and there are more of them than the screen moves: the
 // ambition penalty and the power penalty's q, which change what a signature means, the knobs of leveled
-// differences, which do not act under shaped bends, and the region's coverage and its choice of λ, which
-// change the region the screen holds fixed. The screen moves SCREEN_KNOBS only.
+// differences, which do not act under shaped bends, and the region's knobs (which region, its coverage, the
+// two bands' choice of λ and what each region has of its own), which change the region the screen holds fixed.
+// The screen moves SCREEN_KNOBS only.
 //
 // Usage: node tools/screen-knobs.mjs [--knobs logRatio,flat] [--data nile-flow,step] [--seeds 1,2,3]
 //            [--out screen.json] [--quiet] [--local] [--turns]
@@ -35,13 +36,19 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { bootstrapBand } from '../src/core/bootstrap.js';
+import { bandRegion } from '../src/core/band.js';
+import { anRegion, calibrateTau } from '../src/core/regions.js';
+import { tauFromSample } from '../src/core/calibrate.js';
+import { anBoxes } from '../src/core/an.js';
+import { familyIntervals } from '../src/core/intervals.js';
+import { defaultSegments } from '../src/core/pspline.js';
 import { readDataset } from '../src/core/datasets.js';
 import { simulate, SIGNALS } from '../src/core/signals.js';
 import { FLAT_RISE } from '../src/core/targets.js';
 import {
     regionSpec, fitShaped, fitSparse, fitPower, fitIterated, fitLeveled, shapedLambdas, sparseLambdas, powerLambdas,
     shapedMaxAmbition, sparseMaxAmbition, powerMaxAmbition, maxAmbition, leveledMaxAmbition, scaleAmbition,
-    LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS,
+    splineValues, LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS,
 } from '../src/core/fit.js';
 
 // The app's defaults (src/ui/main.js `state` and computeBand), repeated here because src/ui needs a browser.
@@ -53,8 +60,15 @@ export const REGION_DEFAULTS = Object.freeze({
     seed: 1,
     construction: 'band',
     criterion: 'scale',
-    scale: 0.08, // feature scale, share of the x range
+    scale: 0.06, // feature scale, share of the x range (0.08 until 2026-12-09)
 });
+// The other two regions' constants (main.js; a test holds them together): the P-spline band's Monte Carlo draws
+// and, for Aₙ, the draws of its calibration, the growth of its intervals' lengths and the cap on the phase-2
+// basis (urlstate.js AN_MAX_SEGMENTS).
+export const BAND_B = 1000; // Monte Carlo draws for the P-spline band's critical value
+export const AN_B = 1000; // Monte Carlo draws of Aₙ's multiscale statistic for a calibrated τ
+export const AN_LAMBDA = 2; // Aₙ's interval lengths grow by this factor per level
+export const AN_MAX_SEGMENTS = 100; // segments of the phase-2 basis under Aₙ, at most
 export const BOOT_B_SMALL = 2000; // bootstrap replicates for n ≤ BOOT_SMALL_N
 export const BOOT_B_LARGE = 1000; // and above
 export const BOOT_SMALL_N = 1000; // observations
@@ -86,13 +100,25 @@ export const KNOB_DEFAULTS = Object.freeze({
     leveling: 0.25, // M, the leveling: median half-widths (0: none)
     levelSpan: 0.1, // the length of the leveling's spans, share of the x range
     levelSpanTo: LEVELING_DEFAULTS.spanTo, // above levelSpan: lengths from the span to this; else the one length
-    // the region, a bootstrap band throughout: its coverage, and how its P-spline's λ is chosen (main.js
-    // lambdaMode: by feature scale, by GCV or AIC, or by a rule of thumb), with the feature scale or the
-    // undersmoothing that goes with the choice
+    // the region: its coverage, and for the two bands how their P-spline's λ is chosen (main.js lambdaMode: by
+    // feature scale, by GCV or AIC, or by a rule of thumb), with the feature scale or the undersmoothing that
+    // goes with the choice
     alpha: REGION_DEFAULTS.alpha,
     lambdaMode: REGION_DEFAULTS.criterion,
     featureScale: REGION_DEFAULTS.scale, // share of the x range
     undersmooth: UNDERSMOOTH_DEFAULT,
+    // which region (main.js region): the bootstrap band (boot), the P-spline band (band) or Aₙ (An), not the two
+    // constructions the app has for comparison; and what each has of its own: the bootstrap's weights, the
+    // P-spline band's covariance, the order of both bands' penalty, Aₙ's intervals and the shortest of them.
+    // The P-spline band at a feature scale of 6% is the default since 2026-12-09, the bootstrap band at 8% before
+    // (targets/README.md has the search, and what the change does to the scores: the region at the defaults is
+    // what every fit is measured with)
+    region: 'band',
+    bootWeights: REGION_DEFAULTS.weights,
+    covariance: 'bayes',
+    diff: REGION_DEFAULTS.diff, // the order of the differences in the bands' penalty
+    family: 'blocks',
+    anShare: 0.08, // Aₙ's shortest interval, share of the x range (0: every interval)
 });
 
 // The values each knob is moved through; each list holds the knob's default. epsilon is moved with a/ε held, so
@@ -125,10 +151,23 @@ export const KNOB_VALUES = Object.freeze({
     lambdaMode: ['scale', 'gcv', 'aic', 'silverman', 'rot'], // without 'given': one λ means nothing across data sets
     featureScale: [0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3],
     undersmooth: [1 / 64, 1 / 16, 1 / 4, 1], // the app's choices (urlstate.js UNDERSMOOTH_VALUES)
+    region: ['boot', 'band', 'An'], // without bootPct and bootCap, which the app has for comparison
+    bootWeights: ['matched', 'dirichlet'],
+    covariance: ['bayes', 'sandwich'],
+    diff: [1, 2, 3],
+    // without 'all' (every interval), which is refused above 300 distinct x
+    family: ['blocks', 'quarter', 'every'],
+    anShare: [0, 0.04, 0.08, 0.15],
 });
 
 // The knobs that make the region; the others make the fit inside it.
-export const REGION_KNOBS = Object.freeze(['alpha', 'lambdaMode', 'featureScale', 'undersmooth']);
+export const REGION_KNOBS = Object.freeze(['alpha', 'lambdaMode', 'featureScale', 'undersmooth', 'region',
+    'bootWeights', 'covariance', 'diff', 'family', 'anShare']);
+// Which region, and what each region has of its own: the knobs added on 2026-12-09. A design or a search has
+// them when they are named, and leaves them at the defaults otherwise (a fit in Aₙ takes many times a band's).
+export const METHOD_KNOBS = Object.freeze(['region', 'bootWeights', 'covariance', 'diff', 'family', 'anShare']);
+// The region knobs of the two bands' P-spline, which Aₙ does not have.
+const BAND_KNOBS = Object.freeze(['lambdaMode', 'featureScale', 'undersmooth', 'diff']);
 const SHAPE_KNOBS = Object.freeze(['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit']);
 const LEVELED_KNOBS = Object.freeze(['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo']);
 // What leveled differences do not read: their ambition comes from the feature scale, and their costs on slopes are
@@ -138,6 +177,8 @@ const NOT_LEVELED_KNOBS = Object.freeze(['logRatio', 'flat']);
 // held at (its signatures are their counts), whatever the default penalty is.
 export const SCREEN_KNOBS = Object.freeze(['logRatio', 'flat', ...SHAPE_KNOBS, 'epsilon', 'logKappa']);
 
+const REGION_NAMES = { boot: 'bootstrap band', band: 'P-spline band', An: 'Aₙ' }; // for the screen's heading
+
 // The setting the screen moves its knobs from: the defaults, under shaped bends.
 export const SCREEN_BASE = Object.freeze({ ...KNOB_DEFAULTS, penalty: 'shaped' });
 
@@ -145,9 +186,14 @@ export const SCREEN_BASE = Object.freeze({ ...KNOB_DEFAULTS, penalty: 'shaped' }
  * Whether a knob acts at a setting. The shape costs are shaped bends' alone, q the power penalty's, the
  * leveling's knobs, the fit's feature scale and the data term leveled differences', which in turn read neither
  * a/ε nor the share toward flat; the feature scale goes with λ by feature scale and the undersmoothing with every
- * other choice of λ: elsewhere the knob's value changes nothing. Each rule reads one knob (the penalty or the choice of λ),
- * which covering-design.mjs counts on (decidingKnobs): that the spans' lengths say nothing with leveling at 0
- * is not a rule here, and such settings are scored as the separate settings they are written as.
+ * other choice of λ: elsewhere the knob's value changes nothing. The region decides too: the bootstrap's weights
+ * are the bootstrap band's, the covariance the P-spline band's, the intervals and their shortest Aₙ's, and the
+ * choice of λ with what goes with it and the penalty's order are the two bands'. Every rule reads the knobs as
+ * they are written, the region among them, so that a knob that does not act is found whatever the others that do
+ * not act say (under Aₙ an undersmoothing does not act, whatever the choice of λ written there). The knobs that
+ * decide are the penalty, the region and the choice of λ (covering-design.mjs decidingKnobs): that the spans'
+ * lengths say nothing with leveling at 0 is not a rule here, and such settings are scored as the separate
+ * settings they are written as.
  *
  * @param {string} name
  * @param {typeof KNOB_DEFAULTS} knobs
@@ -162,10 +208,18 @@ export function knobApplies(name, knobs) {
         return knobs.penalty === 'leveled';
     if (NOT_LEVELED_KNOBS.includes(name))
         return knobs.penalty !== 'leveled';
+    if (BAND_KNOBS.includes(name) && knobs.region === 'An')
+        return false;
     if (name === 'featureScale')
         return knobs.lambdaMode === 'scale';
     if (name === 'undersmooth')
         return knobs.lambdaMode !== 'scale';
+    if (name === 'bootWeights')
+        return knobs.region === 'boot';
+    if (name === 'covariance')
+        return knobs.region === 'band';
+    if (name === 'family' || name === 'anShare')
+        return knobs.region === 'An';
     return true;
 }
 
@@ -264,23 +318,70 @@ export function loadDataSets(opts) {
 }
 
 /**
- * The region at a setting's region knobs, as the app computes it (main.js computeBand for the bootstrap band):
- * λ by feature scale takes the scale and no undersmoothing, every other choice of λ the undersmoothing.
+ * The region at a setting's region knobs, as the app computes it (main.js computeBand for the two bands,
+ * computeAn for Aₙ): λ by feature scale takes the scale and no undersmoothing, every other choice of λ the
+ * undersmoothing; Aₙ's τ is calibrated for the coverage, its phase-2 basis the default segments, AN_MAX_SEGMENTS
+ * at most.
  *
- * @param {Float64Array} x
+ * The two bands are on one check grid, whatever their knobs. Aₙ is not a band: its grid, center and half are
+ * its boxes', one per interval of observations (an.js anBoxes), and a fit in it is read as a curve from its
+ * coefficients (fitAt's proto.yardstick).
+ *
+ * @param {Float64Array} x  sorted
  * @param {Float64Array} y
  * @param {typeof KNOB_DEFAULTS} [knobs]  its REGION_KNOBS are read (the defaults)
- * @returns {object}  bootstrap.js bootstrapBand's region
+ * @param {Map<string, Float64Array>} [nulls]  Aₙ's calibration samples for this x, by its intervals (the family
+ *     and the shortest share): a sample depends on neither y nor the coverage, and is the costly part
+ * @returns {object}  bootstrap.js bootstrapBand's region, band.js bandRegion's, or an.js anBoxes' (kind 'An')
+ * @throws {RangeError} when the region cannot be made (too few degrees of freedom, σ̂ = 0)
  */
-export function regionAt(x, y, knobs = KNOB_DEFAULTS) {
-    const { criterion, scale, alpha, ...rest } = REGION_DEFAULTS;
-    const opts = { ...rest, alpha: knobs.alpha, criterion: knobs.lambdaMode,
-        B: y.length <= BOOT_SMALL_N ? BOOT_B_SMALL : BOOT_B_LARGE };
-    if (knobs.lambdaMode === 'scale')
-        opts.scale = knobs.featureScale;
-    else
-        opts.undersmooth = knobs.undersmooth;
-    return bootstrapBand(x, y, opts);
+export function regionAt(x, y, knobs = KNOB_DEFAULTS, nulls = new Map()) {
+    if (knobs.region === 'An')
+        return anAt(x, y, knobs, nulls);
+    if (knobs.region !== 'boot' && knobs.region !== 'band')
+        throw new Error(`region ${knobs.region}: one of ${KNOB_VALUES.region.join(', ')}`);
+    const lambda = knobs.lambdaMode === 'scale' ? { scale: knobs.featureScale } : { undersmooth: knobs.undersmooth };
+    const shared = { alpha: knobs.alpha, criterion: knobs.lambdaMode, diff: knobs.diff, seed: REGION_DEFAULTS.seed,
+        ...lambda };
+    if (knobs.region === 'band')
+        return bandRegion(x, y, { ...shared, covariance: knobs.covariance, B: BAND_B });
+    return bootstrapBand(x, y, { ...shared, weights: knobs.bootWeights, construction: REGION_DEFAULTS.construction,
+        B: y.length <= BOOT_SMALL_N ? BOOT_B_SMALL : BOOT_B_LARGE });
+}
+
+/** An Aₙ family as intervals.js takes it (main.js familyOf). */
+function anFamily(knobs) {
+    let family = { kind: 'blocks', lambda: AN_LAMBDA };
+    if (knobs.family === 'quarter' || knobs.family === 'every')
+        family = { kind: 'overlapping', lambda: AN_LAMBDA, offsets: knobs.family === 'quarter' ? 4 : Infinity };
+    else if (knobs.family !== 'blocks')
+        throw new Error(`family ${knobs.family}: one of ${KNOB_VALUES.family.join(', ')}`);
+    if (knobs.anShare > 0)
+        family.minShare = knobs.anShare;
+    return family;
+}
+
+/** regionAt for Aₙ (main.js computeAn with τ calibrated). */
+function anAt(x, y, knobs, nulls) {
+    const family = anFamily(knobs);
+    const intervals = familyIntervals(x, family);
+    const key = `${knobs.family}|${knobs.anShare}`;
+    let sample = nulls.get(key);
+    if (!sample) {
+        sample = calibrateTau(x, intervals, { alpha: knobs.alpha, B: AN_B }).sample;
+        nulls.set(key, sample);
+    }
+    const t = tauFromSample(sample, knobs.alpha, x.length);
+    const an = anRegion(x, y, { family, tau: t.tau,
+        calibration: { alpha: knobs.alpha, B: AN_B, family: 'chosen', tauLo: t.tauLo, tauHi: t.tauHi } });
+    if (!(an.params.sigma > 0))
+        throw new RangeError('σ̂ = 0: neighboring observations agree exactly, so Aₙ admits only the data themselves');
+    let distinct = 1;
+    for (let i = 1; i < x.length; i++) {
+        if (x[i] !== x[i - 1])
+            distinct++;
+    }
+    return anBoxes(an, x, { nseg: Math.min(defaultSegments(distinct), AN_MAX_SEGMENTS) });
 }
 
 /**
@@ -288,7 +389,7 @@ export function regionAt(x, y, knobs = KNOB_DEFAULTS) {
  *
  * @param {Float64Array} x
  * @param {Float64Array} y
- * @returns {object}  bootstrap.js bootstrapBand's region
+ * @returns {object}  band.js bandRegion's region
  */
 export function defaultRegion(x, y) {
     return regionAt(x, y, KNOB_DEFAULTS);
@@ -337,15 +438,22 @@ const TOP_AMBITION = Object.freeze({ shaped: shapedMaxAmbition, sparse: sparseMa
  * Leveled differences' data term reads the observations, which a region does not hold: they are given in
  * proto.data, and a data weight above 0 without them throws (a fit without the term would pass for the setting's).
  *
- * @param {object} region  a band (bootstrapBand)
+ * A band's fit is its values on the band's check grid. Aₙ has no such grid (its boxes are intervals of
+ * observations), so a fit in it is read from its coefficients on the grid of a band given in proto.yardstick,
+ * where its level share is measured by that band's half-widths; without one it throws. Its largest ratio and
+ * whether it leaves are Aₙ's own, over its boxes.
+ *
+ * @param {object} region  a band (bootstrapBand, bandRegion) or Aₙ's boxes (regionAt)
  * @param {typeof KNOB_DEFAULTS} knobs  its region knobs are not read: the region is given
- * @param {{local?: boolean, turns?: boolean, flatWidth?: number, data?: {x: Float64Array, y: Float64Array}}}
+ * @param {{local?: boolean, turns?: boolean, flatWidth?: number, data?: {x: Float64Array, y: Float64Array},
+ *     yardstick?: {grid: Float64Array, half: Float64Array}}}
  *     [proto]  fitShaped's prototypes: local moves, extremes by turns, and the share toward flat by the region's
  *     width (shape.flatWidth, of either sign; 0 or absent: off); data: the observations the region was made
- *     from, for leveled differences
+ *     from, for leveled differences; yardstick: the band a fit in Aₙ is read on
  * @returns {{g: Float64Array, bends?: number, extremes?: number, inflections?: number, steps?: number,
  *     bendAt?: number[], terraces?: object[], flatShare: number, ed: number, maxRatio: number, leaves: boolean,
- *     clamped: boolean, settled: boolean, ms: number}}  bendAt: the middle of each bend (x); terraces: shaped
+ *     clamped: boolean, settled: boolean, ms: number}}  g: on the region's grid, or under Aₙ on the yardstick's;
+ *     bendAt: the middle of each bend (x); terraces: shaped
  *     bends' level stretches inside a rise or a fall (fit.js Terrace); clamped: the ambition asked for was above
  *     the top of the range; settled: the search's support stopped changing (the quadratic penalty's iteration
  *     converged; leveled differences' reweighting stopped lowering the objective and its last iteration converged)
@@ -354,8 +462,10 @@ export function fitAt(region, knobs, proto = {}) {
     const { penalty } = knobs;
     if (!TOP_AMBITION[penalty])
         throw new Error(`penalty ${penalty}: one of ${Object.keys(TOP_AMBITION).join(', ')}`);
+    if (region.kind === 'An' && !(proto.yardstick?.grid && proto.yardstick?.half))
+        throw new Error('a fit in Aₙ is read on a band\'s grid (fitAt\'s proto.yardstick)');
     if (penalty === 'leveled')
-        return leveledAt(region, knobs, proto.data);
+        return leveledAt(region, knobs, proto);
     const shape = penalty === 'shaped' ? { length: knobs.bendLength, extremum: knobs.extremumCost,
         inflection: knobs.inflectionCost, roundingLimit: knobs.roundingLimit,
         extremesBy: proto.turns ? 'turns' : 'sides', flatWidth: proto.flatWidth ?? 0 } : undefined;
@@ -381,16 +491,29 @@ export function fitAt(region, knobs, proto = {}) {
     const ms = performance.now() - start;
     const joins = order => fit.pieces?.orders.find(o => o.order === order)?.joins.length;
     return {
-        g: fit.g, bends: fit.bends ? fit.bends.length : joins(2), extremes: fit.extremes,
+        ...curveOf(region, fit, spec, proto.yardstick), bends: fit.bends ? fit.bends.length : joins(2),
+        extremes: fit.extremes,
         inflections: fit.inflections, steps: fit.pieces ? joins(1) ?? 0 : undefined,
         bendAt: fit.bends?.map(b => b.x), terraces: fit.terraces,
-        flatShare: flatShare(region.grid, fit.g, median(region.half)), ed: fit.ed, maxRatio: fit.maxRatio,
+        ed: fit.ed, maxRatio: fit.maxRatio,
         leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: wanted > top, settled: fit.settled ?? fit.converged, ms,
     };
 }
 
+/**
+ * A fit as the curve the scoring reads, with the share of x it is level on: its values on its band's check grid,
+ * or under Aₙ, whose boxes are not points of a curve, its spline on the yardstick's grid.
+ */
+function curveOf(region, fit, spec, yardstick) {
+    if (region.kind !== 'An')
+        return { g: fit.g, flatShare: flatShare(region.grid, fit.g, median(region.half)) };
+    const g = splineValues(fit.beta, yardstick.grid, { xl: spec.xl, xr: spec.xr, nseg: spec.nseg });
+    return { g, flatShare: flatShare(yardstick.grid, g, median(yardstick.half)) };
+}
+
 /** fitAt for leveled differences (main.js computeFit's leveled branch). */
-function leveledAt(region, knobs, data) {
+function leveledAt(region, knobs, proto) {
+    const { data } = proto;
     if (knobs.dataWeight > 0 && !(data?.x && data?.y))
         throw new Error('leveled differences with a data weight need the observations (fitAt\'s proto.data)');
     const spec = {
@@ -404,9 +527,10 @@ function leveledAt(region, knobs, data) {
     const fit = fitLeveled(spec, { ambition: Math.min(wanted, top) });
     const ms = performance.now() - start;
     return {
-        g: fit.g, bends: undefined, extremes: undefined, inflections: undefined, steps: undefined,
+        ...curveOf(region, fit, spec, proto.yardstick), bends: undefined, extremes: undefined,
+        inflections: undefined, steps: undefined,
         bendAt: undefined, terraces: undefined,
-        flatShare: flatShare(region.grid, fit.g, median(region.half)), ed: fit.ed, maxRatio: fit.maxRatio,
+        ed: fit.ed, maxRatio: fit.maxRatio,
         leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: wanted > top, settled: fit.settled && fit.converged, ms,
     };
 }
@@ -606,7 +730,7 @@ function main() {
         process.stderr.write(`${id}: ${((performance.now() - t) / 1000).toFixed(1)} s\n`);
     }
     console.log(`# Knob screen: ${results.length} data sets, ${opts.knobs.length} knobs, `
-        + `${((performance.now() - start) / 1000).toFixed(0)} s. Region: bootstrap band, α = ${REGION_DEFAULTS.alpha}, `
+        + `${((performance.now() - start) / 1000).toFixed(0)} s. Region: ${REGION_NAMES[KNOB_DEFAULTS.region]}, α = ${REGION_DEFAULTS.alpha}, `
         + `feature scale ${REGION_DEFAULTS.scale}. Fit: shaped bends (the screen's own base, not the default penalty)`
         + `${opts.local ? ', local moves' : ''}${opts.turns ? ', extremes by turns' : ''}, one knob moved at a time.`);
     for (const line of skipped)

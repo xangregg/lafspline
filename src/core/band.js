@@ -208,8 +208,10 @@ export function lambdaHowText(p) {
 }
 
 // Simulated coverage of f by the Bayesian band (tools/sim-band.mjs, 400 replications per row, Gaussian noise; PLAN
-// §1.2 and open question 7)
+// §1.2 and open question 7). 6% is the app's default scale since 2026-12-09 (--configs bayes:s0.06, n = 100 and
+// 500; at n = 100 the scale's floor by n gives the λ of 10%)
 const BAYES_SIMULATED_SCALE = [
+    [0.06, 'with λ by feature scale at 6% it contained a line, a sine and a logistic ramp in 96.5–97.5% of samples'],
     [0.1, 'with λ by feature scale at 10% it contained a line, a sine and a logistic ramp in 96.5–98% of samples'],
     [0.2, 'with λ by feature scale at 20% it contained a line, a sine and a logistic ramp in 97.5–99% of samples, '
         + 'but a sine with a period of 2.5 times the scale in 91% at n = 500'],
@@ -221,7 +223,7 @@ function bayesSimulated(p) {
         ? BAYES_SIMULATED_SCALE.find(([s]) => Math.abs(s - p.rule.scale) < SAME_SCALE) : null;
     if (hit)
         return hit[1];
-    const not = p.lambdaSource === 'scale' ? ' (not this scale; at 10% and 20%, 91–99%)' : '';
+    const not = p.lambdaSource === 'scale' ? ' (not this scale; at 6%, 10% and 20%, 91–99%)' : '';
     return `with λ × 1/4 or 1/16 (λ by GCV) it contained a line, a sine and a logistic ramp in 94–98.5% of `
         + `samples${not}`;
 }

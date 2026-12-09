@@ -605,14 +605,40 @@ test('a fit made in another region is measured with the region at the defaults',
     assert.equal(dog.scoreOwn, scoreTarget(target, own, fit, run.height).score);
     assert.deepEqual(dog.bending, bendingShare(run.region, fit.g));
     assert.equal(dog.leaves, fit.leaves);
-    // regression: measured in its own, larger half-widths the same fit misses less of the target
-    assert.ok(dog.scoreOwn < dog.score - 0.01, `${dog.scoreOwn} against ${dog.score}`);
+    // regression: measured in its own, larger half-widths the same fit misses less of the target (0.029 against
+    // 0.036)
+    assert.ok(dog.scoreOwn < dog.score - 0.005, `${dog.scoreOwn} against ${dog.score}`);
     // the region is made once per setting of its knobs and kept with the run, whatever the fit's knobs
     assert.equal(regionFor(run, { ...wideKnobs, flat: 0.5 }), regionFor(run, wideKnobs));
     assert.deepEqual(regionFor(run, wideKnobs).half, own.half);
     // knobs that do not act change nothing: q without the power penalty, the undersmoothing with a feature scale
     const same = scoreSettings(sets, { ...wideKnobs, q: 0.5, undersmooth: 1 });
     assert.deepEqual(same.rows.map(row => row.score), wide.rows.map(row => row.score));
+    // the bootstrap band, the default region until 2026-12-09, is on the same check grid and is read as the
+    // P-spline band is; at the feature scale it had then it is about as wide (0.98 and 1.03 times here)
+    const bootKnobs = { ...KNOB_DEFAULTS, region: 'boot', featureScale: 0.08 };
+    const boot = scoreSettings(sets, bootKnobs);
+    assert.ok(boot.rows.every(row => row.runs[0].region.halfRatio > 0.9 && row.runs[0].region.halfRatio < 1.1
+        && row.runs[0].region.halfRatio !== 1 && row.runs[0].region.ed > 2
+        && Number.isFinite(row.runs[0].scoreOwn)));
+    // Aₙ has no half-widths along x and no phase-1 fit: its fit is read as a curve on the default band's grid
+    // and scored there, with no score of its own, no width beside the default's and no effective dimension
+    const anKnobs = { ...KNOB_DEFAULTS, region: 'An' };
+    const an = scoreSettings(sets, anKnobs);
+    const dogAn = an.rows.find(row => row.id === 'dog-ages').runs[0];
+    const boxes = regionFor(run, anKnobs);
+    assert.equal(boxes.kind, 'An');
+    const curve = fitAt(boxes, anKnobs, { yardstick: run.region });
+    assert.equal(curve.g.length, run.region.grid.length);
+    assert.equal(dogAn.score, scoreTarget(target, run.region, curve, run.height).score);
+    assert.deepEqual(dogAn.bending, bendingShare(run.region, curve.g));
+    assert.equal(dogAn.leaves, curve.leaves);
+    assert.ok(Number.isNaN(dogAn.scoreOwn) && Number.isNaN(dogAn.region.halfRatio) && Number.isNaN(dogAn.region.ed));
+    assert.ok(an.rows.every(row => row.score >= 0 && row.score <= 1));
+    // its calibration is kept with the run by its intervals, and used again at another coverage
+    assert.deepEqual([...run.nulls.keys()], ['blocks|0.08']);
+    regionFor(run, { ...anKnobs, alpha: 0.95 });
+    assert.equal(run.nulls.size, 1);
     // a penalty that counts no bends is not judged on a bends feature, and is no failed fit
     const smooth = scoreSettings(sets, { ...KNOB_DEFAULTS, penalty: 'quadratic' });
     const nile = smooth.rows.find(row => row.id === 'nile-flow').runs[0];
@@ -624,8 +650,9 @@ test('a fit made in another region is measured with the region at the defaults',
     const x = Float64Array.from({ length: 50 }, (_, i) => i / 49);
     const line = [{ id: 'line', target: { ...target, features: [{ kind: 'up', from: 0.2, to: 0.8 }] },
         runs: [{ label: '', x, y: x.map(v => 2 * v), region: run.region, height: 2 }] }];
+    // (in the bootstrap band, which refuses them; the P-spline band makes a band of no width of them)
     for (let k = 0; k < 2; k++) {
-        const failed = scoreSettings(line, wideKnobs).rows[0].runs[0];
+        const failed = scoreSettings(line, { ...wideKnobs, region: 'boot' }).rows[0].runs[0];
         assert.deepEqual([failed.score, failed.signature, failed.region, failed.bending], [1, 'failed', null, null]);
         assert.match(failed.items[0].statement, /the fit failed: .*no spread/);
     }

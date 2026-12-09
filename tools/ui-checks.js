@@ -19,6 +19,9 @@
 //    to the simulator as a signal's, which threw, and the page kept the chart of the data set before.)
 // 7. Leveled differences, chosen by a link: the fit's own knobs take the place of a/ε and the share toward flat,
 //    the readouts name the penalty and give its leveling and its data term, and the fit is inside the region.
+// 8. The default region: a link that names none shows the P-spline band (Bayesian covariance) with λ by a feature
+//    scale of 6%, the default since 2026-12-09, its claim citing the coverage simulated at that scale; the
+//    bootstrap band at 8%, the default before, is a link with both fields.
 //    A link to shaped bends brings the other knobs back, and a link that names no penalty shows leveled
 //    differences, the default (since 2026-12-07; shaped bends before).
 (async () => {
@@ -277,6 +280,29 @@
                 + `back under shaped bends ${back}, the default with no penalty in the link ${byDefault}`);
         }
         results.push({ key: 'leveled differences', ok: knobs && rows && inside && placed && back && byDefault });
+    }
+
+    {
+        const before = location.hash;
+        const readouts = () => document.getElementById('readouts').innerText;
+        const claim = () => readouts().split('\n').find(line => /^Contains /.test(line)) ?? '';
+        const claimTip = () => document.querySelector('#readouts .info')?.dataset.tip ?? '';
+        const scale = percent => new RegExp(`feature scale\\s*i?\\s*${percent}% of the x range`).test(readouts());
+        location.hash = '';
+        await wait(2500);
+        const band = /^Contains f at every check-grid point .* noise independent Gaussian/.test(claim()) && scale(6);
+        const cited = /from the Bayesian covariance/.test(claimTip())
+            && /feature scale at 6% it contained a line/.test(claimTip()) && !/not this scale/.test(claimTip());
+        location.hash = '#region=boot&featureScale=0.08';
+        await wait(4000);
+        const boot = /^Contains the P-spline's mean/.test(claim()) && scale(8);
+        location.hash = before;
+        await wait(2500);
+        if (!band || !cited || !boot) {
+            console.error(`the default region: the P-spline band at 6% with no region in the link ${band}, its claim `
+                + `citing that scale's simulated coverage ${cited}, the bootstrap band at 8% by a link ${boot}`);
+        }
+        results.push({ key: 'default region', ok: band && cited && boot });
     }
 
     return results;
