@@ -1309,6 +1309,22 @@ the default fit, toward straight, is a line.
       them in a suite others can run. A simulated stand-in with its script, as the exam pass rates are, would
       share what such a data set is here for; a jittered copy without its labels would not (it drops the
       credit and keeps the data).
+- [x] Simulated stand-ins for the four data sets that stay local (2026-12-09): `tools/make-stand-ins.mjs` writes
+      `yield-plateau-simulated` (a fast rise to a plateau, most x low, the spread narrowing), `age-groups-simulated`
+      (three groups with gaps, the first high and loose), `level-fall-simulated` (a few scores a period: a level,
+      a fall that eases out, a lower level, with skewed noise) and `share-rise-simulated` (flat, then a steady
+      rise, most x low). Each curve, noise and spread of x is set by hand, in round numbers read off a summary
+      of the original in bins of x, so a stand-in is on its original's scale; nothing is fitted or optimized, no
+      measurement is copied, and nothing was changed after scoring, with one exception. The third, whose
+      original's terms bar anything derived from it, was on its original's years and scale at first and was
+      moved once to an axis and a scale of its own (periods 1 to 50, scores near 100 falling toward 40, four
+      to six a period), for distance from it and not for a score; its target's stretches and band went along
+      by a straight-line map.
+      The labels claim nothing of the world (a yield, a marker, a score, a rate). Each target is its original's,
+      carried over to the stand-in's x range and not reviewed; every feature holds of the truth (score 0, by
+      test). Original against stand-in at the defaults: 0.000 and 0.000, 0.073 and 0.060, 0.120 and 0.091,
+      0.040 and 0.031 (targets/README.md has eight more settings). Open: the four targets want a review, after
+      which the suite a clone can run has 39 reviewed targets again; the originals stay in localdata/.
 
 ### Phase 3 — Sparse ambition and the ladder report
 - [x] Adaptive-ridge option for D₁ and D₂; count the resulting flat and straight pieces and bends (§1.4).

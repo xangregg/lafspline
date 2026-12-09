@@ -1,4 +1,5 @@
 [
+    "age-groups-simulated",
     "arctic-sea-ice-september",
     "auto-mpg-horsepower",
     "bike-sharing-temperature",
@@ -19,6 +20,7 @@
     "gistemp-global",
     "heavisine",
     "kyoto-cherry-blossom",
+    "level-fall-simulated",
     "line",
     "methane-growth-global",
     "montana-traffic-death-rate",
@@ -30,8 +32,10 @@
     "ozone-annual",
     "ozone-wind-new-york",
     "ramp",
+    "share-rise-simulated",
     "sine",
     "step",
     "tukey-coal",
-    "xkcd-curve-fitting"
+    "xkcd-curve-fitting",
+    "yield-plateau-simulated"
 ]

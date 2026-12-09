@@ -37,3 +37,12 @@ Each `.csv` file here appears in the app's dataset list under **Examples** and i
 
 A data set that should not be published (its license does not allow redistribution) goes in `localdata/` instead:
 git ignores it there, and the app lists it when run from this machine. See `localdata/README.md`.
+
+What such a data set is here for, its shape, can be shared as a simulated stand-in: `tools/make-stand-ins.mjs`
+writes four (`*-simulated.csv`), each a curve, a noise and a spread of x set by hand, in round numbers read off a
+summary of the original in bins of x, with the truth in a column beside the draw. A stand-in is on its original's
+scale (the same range of x, levels and spread of the same size) and holds none of its measurements; one, the
+scores by period, has an axis and a scale of its own, its original's terms barring anything derived from it.
+Nothing is fitted or optimized, and the script's
+settings are not adjusted to make a stand-in score like its original: that would make it a fit of the data it
+must not hold.

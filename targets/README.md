@@ -30,6 +30,36 @@ count them among the "local data sets" and have them as `local:<id>` in their ta
 from before has 33 reviewed targets where one from now on has 35. The log of a design scored before does not go
 on: its fingerprint holds the data sets' ids. The four that stay local are not cleared for redistribution.
 
+Each of those four has a simulated stand-in among the examples since 2026-12-09 (`tools/make-stand-ins.mjs`, see
+`data/README.md`): `yield-plateau-simulated`, `age-groups-simulated`, `level-fall-simulated` and
+`share-rise-simulated`. Its target is the original's, carried over with its stretches moved to the stand-in's x
+range and marked not reviewed, so the tools list it with the drafts and leave it out of the mean a search
+minimizes until it has been looked at; unlike a draft it does not describe the fit at the defaults, and like
+one it is replaced by `npm run targets:draft -- --force`. The limits in y that a target carries (a band's) are
+the original's, which the stand-in's scale makes apt. One stand-in is not on its original's scale,
+`level-fall-simulated`, whose original's terms bar anything derived from it: its axis and scale are its own
+(periods 1 to 50, scores near 100 falling toward 40), and its target's stretches and band were moved there by a
+straight-line map, the angles left as they were. The truth of each stand-in scores 0 against its target (a
+test holds that, in the half-widths of the region at today's defaults). The stand-ins were made once and not
+adjusted after scoring, with that one exception: `level-fall-simulated` was on its original's years and scale
+at first (it read 0.066 at the defaults there) and was moved once, for distance from its original and not for
+a score. At the defaults and eight settings around them (shaped bends, the fit's feature scale at 0.1 and
+0.2, a leveling of 0.5, the region's feature scale at 0.08, the bootstrap band at 8%, the sandwich covariance, a
+coverage of 0.95), original against stand-in:
+
+| | original | stand-in |
+|---|---|---|
+| a fast rise to a plateau | 0.000 at all nine | 0.000 at all nine |
+| three age groups | 0.073 (0.019 to 0.075) | 0.060 (0.056 to 0.141) |
+| a level, a fall, a lower level | 0.120 (0.066 to 0.190) | 0.091 (0.051 to 0.190) |
+| flat, then a steady rise | 0.040 (0.037 to 0.043) | 0.031 (0.020 to 0.045) |
+
+(the defaults' score, then the range over the nine). They are of the same size, and both move most under shaped
+bends on the third; the stand-in of the third is somewhat easier at the defaults, and the second's two disagree about the
+bootstrap band (0.019 against 0.130) and shaped bends (0.068 against 0.141). A stand-in is another data set of
+its shape, not a copy that scores alike. Once the stand-ins' targets are reviewed, a machine that has the
+originals counts each of these four shapes twice (`--no-local` leaves the originals out).
+
 ## In the app
 
 When a data set has a target, the app shows its score under the chart: the share of the target missed by the fit
@@ -703,8 +733,10 @@ were, its feature scale of 0.13 among them.
   the step 0.094 to 0.220).
 - **What the band assumes, and says.** It claims f itself, if f is smooth and the noise independent Gaussian
   with one σ; the bootstrap band claimed the smoother's mean and allowed other noise. The app notes where the
-  data doubt that: its σ̂ check has a note on five of the 26 bundled examples at the defaults (Oklahoma's
-  earthquakes most, σ̂ 8.3 times what neighboring observations show), and the note names the bootstrap band.
+  data doubt that: its σ̂ check has a note on five of the 26 examples bundled before the stand-ins, at the defaults
+  (Oklahoma's earthquakes most, σ̂ 8.3 times what neighboring observations show), and the note names the
+  bootstrap band. Of the four stand-ins bundled since, one is flagged, the scores by period, for residuals that
+  alternate around the band's fit; its original is flagged too.
   The claim cites the coverage simulated at this scale (`npm run sim:band -- --configs bayes:s0.06`: a line, a
   sine and a logistic ramp at n = 100 and 500 held in 96.5 to 97.5% of 400 samples at the 95% level; `band.js`).
   On few observations the scale is floored by n (`thumb.js` `scaleLambda`): the Nile's 100 give the same band

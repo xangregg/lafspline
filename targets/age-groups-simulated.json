@@ -1,0 +1,14 @@
+{
+    "id": "age-groups-simulated",
+    "reviewed": false,
+    "weight": 0.5,
+    "note": "carried over from the reviewed target of the data set this one stands in for, its stretches moved to this x range; every feature holds of the truth; not yet reviewed against this data",
+    "view": "http://localhost:8002/#source=example%3Aage-groups-simulated",
+    "draftedFrom": "a reviewed target of another data set of this shape",
+    "features": [
+        { "kind": "down", "from": 22.6, "to": 49.9, "weight": 1 },
+        { "kind": "flat", "from": 49.9, "to": 70.5, "weight": 1 },
+        { "kind": "bends", "from": 22.6, "to": 70.5, "count": [0, 2], "weight": 1 },
+        { "kind": "flat", "from": 22.6, "to": 28, "weight": 0.5 }
+    ]
+}

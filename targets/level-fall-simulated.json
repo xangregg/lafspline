@@ -1,0 +1,15 @@
+{
+    "id": "level-fall-simulated",
+    "reviewed": false,
+    "note": "carried over from the reviewed target of the data set this one stands in for, its stretches and its band moved to this axis and scale by a straight-line map (the angles as they were); every feature holds of the truth; not yet reviewed against this data",
+    "view": "http://localhost:8002/#source=example%3Alevel-fall-simulated",
+    "draftedFrom": "a reviewed target of another data set of this shape",
+    "features": [
+        { "kind": "flat", "from": 6.7, "to": 25.3, "weight": 1 },
+        { "kind": "down", "from": 25.3, "to": 37.6, "weight": 1 },
+        { "kind": "sharpest", "from": 24.7, "to": 30.9, "lo": 50, "hi": 132, "weight": 0.25 },
+        { "kind": "flat", "from": 44.7, "to": 50, "weight": 1 },
+        { "kind": "sharpest", "from": 30.9, "to": 39.7, "hi": 21, "weight": 1 },
+        { "kind": "band", "from": 36.7, "to": 39.5, "lo": 29.2, "hi": 52, "weight": 1 }
+    ]
+}

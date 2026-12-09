@@ -55,6 +55,10 @@ tools/explore-settings.mjs  scores a design of settings (a covering array, a spa
 tools/covering-design.mjs  makes such a design: a covering array of the knobs' grids (every pair or triple of
                         values that can act together, given the knobs' nesting), as levels (npm run targets:design)
 targets/                what a good fit shows on each data set: weighted features per stretch of x (JSON, see its README); drafts until reviewed
+tools/make-stand-ins.mjs  writes the four simulated stand-ins in data/ (make-exam-pass.mjs writes the fifth simulated example):
+                        each has the shape and scale of a data set that cannot be shared and none of its
+                        measurements; set by hand in round numbers, never fitted to an original nor adjusted toward
+                        a score
 tools/serve.py          the dev server (http.server with a longer connection queue than python3 -m http.server); it
                         writes one thing, a target the app's editor saves (PUT targets/<id>.json or
                         localdata/targets/<id>.json, from this machine only)

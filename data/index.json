@@ -198,6 +198,17 @@
     "note": "142 countries; GDP per capita in inflation-adjusted US dollars, x its base-10 log; life expectancy at birth, years; rises steeply at low incomes and levels off above about $20,000 (4.3), with low outliers mostly in southern Africa (HIV)"
   },
   {
+    "id": "age-groups-simulated",
+    "file": "age-groups-simulated.csv",
+    "label": "Marker level by age in three age groups (simulated)",
+    "source": "simulated by tools/make-stand-ins.mjs, seed 2028",
+    "x": "age",
+    "y": "marker",
+    "n": 30,
+    "m": 29,
+    "note": "10 people in each of three groups, ages uniform on 22–30, 43–53, 60–72, with nobody between; marker = the group's mean (0.75, 0.45, 0.45) plus Gaussian noise of sd 0.18, 0.05, 0.05: the youngest group is higher and far more spread out, the other two alike; column truth is the group's mean. A stand-in: it has the shape and the scale of a data set that cannot be shared, and none of its measurements"
+  },
+  {
     "id": "montana-traffic-death-rate",
     "file": "montana-traffic-death-rate.csv",
     "label": "Montana traffic deaths per 100 million vehicle miles, 1980–2023",
@@ -253,6 +264,28 @@
     "note": "116 days of May–September 1973 with ozone measured (37 missing days left out); ozone is the mean from 13:00 to 15:00 at Roosevelt Island, ppb; wind the mean from 7:00 to 10:00 at LaGuardia Airport, mph; wind takes only 29 distinct values, so many days tie; ozone falls steeply as the wind rises, then levels off, and its spread shrinks with it"
   },
   {
+    "id": "share-rise-simulated",
+    "file": "share-rise-simulated.csv",
+    "label": "Rate by share: flat at first, then a steady rise (simulated)",
+    "source": "simulated by tools/make-stand-ins.mjs, seed 2030",
+    "x": "share",
+    "y": "rate",
+    "n": 430,
+    "m": 415,
+    "note": "430 units, share = 100 × the second smallest of 5 uniform draws, so most are at low shares; rate = 70 up to a share of 10, then 0.25 more per point of share, plus Gaussian noise of sd 5; column truth is the mean. A stand-in: it has the shape and the scale of a data set that cannot be shared, and none of its measurements"
+  },
+  {
+    "id": "level-fall-simulated",
+    "file": "level-fall-simulated.csv",
+    "label": "Scores by period: a level, a fall, a lower level (simulated)",
+    "source": "simulated by tools/make-stand-ins.mjs, seed 2029",
+    "x": "period",
+    "y": "score",
+    "n": 253,
+    "m": 50,
+    "note": "4, 5, 6 scores a period (in 25%, 50%, 25% of the periods), periods 1–50; the mean is 100 through period 27, then 40 + 60·e^(−(period − 27)/5); score = the mean × lognormal noise of mean 1, the sd of its log 0.25 at 100 and 0.5 at 40: skewed to the high side, the more so after the fall; column truth is the mean. A stand-in: it has the shape and the scale of a data set that cannot be shared, and none of its measurements"
+  },
+  {
     "id": "nostalgia-music",
     "file": "nostalgia-music.csv",
     "label": "Song ratings by relative age",
@@ -284,5 +317,16 @@
     "n": 31,
     "m": 30,
     "note": "units are comic pixels from the axes' corner (the comic has no scales); two dots share an x; the comic's point is that many curves fit these data"
+  },
+  {
+    "id": "yield-plateau-simulated",
+    "file": "yield-plateau-simulated.csv",
+    "label": "Yield by nutrient level: a fast rise to a plateau (simulated)",
+    "source": "simulated by tools/make-stand-ins.mjs, seed 2027",
+    "x": "nutrient",
+    "y": "yield",
+    "n": 150,
+    "m": 145,
+    "note": "150 plots, nutrient = 5 + an exponential draw of mean 25 (drawn again above 100), so most plots are at low levels; yield = 9000 − 4500·e^(−(nutrient − 5)/10) plus Gaussian noise of sd 800 + 1500·e^(−(nutrient − 5)/20), narrowing as the level grows; a draw below 0 is written as 0; column truth is the mean. A stand-in: it has the shape and the scale of a data set that cannot be shared, and none of its measurements"
   }
 ]
