@@ -1,5 +1,6 @@
 // In-page UI regression checks, run by `npm run check:ui` (tools/check-page.mjs --eval-file). Each failed check calls
-// console.error, which check-page reports as a problem (exit status 1). Returns one {key, ok} per check.
+// console.error, which check-page reports as a problem (exit status 1). Returns one {key, ok} per check (the 11th
+// adds the gallery's columns at 8 and 12 panes).
 //
 // 1. A chart narrower than its margins draws no rect of negative width (an SVG error in the console). (Regression:
 //    the plot's clip and hover rects got width −38 when the charts were squeezed below the margins, as they are for
@@ -36,6 +37,11 @@
 //    −577 to 560 over data from 1 to 168, which left the data and the fit in a strip.) The numbers checked
 //    are that band's at today's default region: a change of the default can move them, and then the check is
 //    what to look at.
+// 11. Every gallery pane's chart is drawn as wide as its container after the panes change width without a window resize: when
+//    the gallery's grid is narrowed by itself, and when 8 panes go to 12 and back. (Regression: twelve panes are
+//    three across and eight two across, and the panes whose fit was kept were not drawn again, so they kept the
+//    old width, wider or narrower than the pane.) Whether 12 panes are three across depends on the viewport; the
+//    narrowed grid checks the redraw at any width, and the message says whether the columns changed.
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -408,6 +414,56 @@
                 + `${whole} (${wlo} to ${whi}), Reset axes comes back ${reset}`);
         }
         results.push({ key: 'tall band', ok });
+    }
+
+    {
+        const before = location.hash;
+        const grid = document.getElementById('gallery-grid');
+        const ready = async () => {
+            await wait(100);
+            for (let t = 0; t < 600 && document.body.dataset.ready !== 'true'; t++)
+                await wait(100);
+            await wait(200);
+        };
+        const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        // the panes whose chart is not drawn as wide as its container, as "pane: drawn/room" (empty when all are)
+        const misfits = () => [...grid.querySelectorAll('.pane')].map((pane, i) => {
+            const chart = pane.querySelector('.chart');
+            const drawn = Number(chart.querySelector('.plot > svg:not(.grid-layer)')?.getAttribute('width'));
+            return chart.hidden || drawn === chart.clientWidth ? '' : `${i + 1}: ${drawn}/${chart.clientWidth}`;
+        }).filter(Boolean).join(', ');
+        const columns = () => getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+        const setPanes = async k => {
+            const select = document.getElementById('pane-count');
+            select.value = String(k);
+            select.dispatchEvent(new Event('change'));
+            await ready();
+        };
+        location.hash = '#view=gallery';
+        await ready();
+        await setPanes(8);
+        const eight = misfits();
+        grid.style.width = `${Math.round(grid.clientWidth / 2)}px`;
+        await frames();
+        const narrowed = misfits();
+        grid.style.width = '';
+        await frames();
+        const widened = misfits();
+        const columnsAt8 = columns();
+        await setPanes(12);
+        const twelve = misfits();
+        const columnsAt12 = columns();
+        await setPanes(8);
+        const back = misfits();
+        location.hash = before;
+        await wait(2500);
+        const ok = !eight && !narrowed && !widened && !twelve && !back;
+        if (!ok) {
+            console.error(`gallery charts drawn at another width (pane: drawn/room): 8 panes [${eight}], the grid `
+                + `narrowed [${narrowed}] and widened again [${widened}], 12 panes [${twelve}], 8 again [${back}]; `
+                + `${columnsAt8} columns at 8 panes, ${columnsAt12} at 12`);
+        }
+        results.push({ key: 'pane widths', ok, columns: `${columnsAt8} → ${columnsAt12}` });
     }
 
     return results;

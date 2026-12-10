@@ -1456,6 +1456,11 @@ the default fit, toward straight, is a line.
       list them as such. The four stand-ins stay examples: the reason given when the exam pass rates moved, that
       uneven x and changing noise were more than a signal carries, no longer holds, and whether they move is not
       decided here.
+- [x] Gallery panes drawn at the width they had (2026-12-10). Going from 8 panes to 12 or back moves the grid
+      between two and three across, and the panes whose fit was kept were not drawn again: at 1440 px, 8 → 12
+      left eight charts drawn 543 px wide where their pane had room for 352, and 12 → 8 left them 352 px wide
+      in room for 543. A chart now draws itself again when its container's width changes (`ResizeObserver` in
+      `chart.js`). UI check 11 narrows the gallery's grid and switches 8 → 12 → 8, and fails without the fix.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

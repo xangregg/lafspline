@@ -1188,6 +1188,16 @@ export function createMainChart(container, opts = {}) {
             });
     }
 
+    // Redraw when the container's width changes by itself, not only on a window resize: a gallery going from two
+    // panes across to three (or back) narrows every pane, and the panes whose fit is kept are not rendered again.
+    // A hidden container (width 0) waits until it is shown, and a change of height alone (the legend wrapping) or
+    // a width already drawn does nothing.
+    new ResizeObserver(() => {
+        const w = container.clientWidth;
+        if (model && w > 0 && w !== width)
+            draw();
+    }).observe(container);
+
     return { render, highlight, setBoxes, setTargets, toSvg, legendItems: () => legendItems,
         // the band's y range where the y axis as drawn leaves part of it out, else null (a gallery pane says so)
         bandBeyond: () => (model && !(model.hidden ?? new Set()).has('band') && cutsBand(sy.domain(), bandY)

@@ -177,6 +177,10 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   under the plot when its axis leaves part of the band out, with a button that zooms out to all of it; the widest
   view is measured from the range with the whole band, and `bandBeyond()` gives a gallery pane the band's range
   where its axis cuts it. Tests added.
+- `src/ui/chart.js`: a chart draws itself again when its container's width changes (a `ResizeObserver`), not only
+  when the page calls `render` on a window resize. In the gallery, 12 panes are three across and 8 two across, and
+  the panes whose fit was kept were not drawn again, so they kept the old width. A hidden container (width 0), a
+  change of height alone and a width already drawn do nothing. UI check 11 covers it.
 - `src/core/datasets.js`: an optional metadata key, `short`, a label of at most `SHORT_LABEL_MAX` (16)
   characters for where the label does not fit (above a thumbnail in the example picker); it is in the index
   entry when given, and a longer or empty one is an error. `src/core/signals.js`: each of `SIGNALS` has a
