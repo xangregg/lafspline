@@ -1,8 +1,8 @@
 {
-    "id": "yield-plateau-simulated",
+    "id": "yield-plateau",
     "reviewed": false,
     "note": "carried over from the reviewed target of the data set this one stands in for, its stretches moved to this x range; every feature holds of the truth; not yet reviewed against this data",
-    "view": "http://localhost:8002/#source=example%3Ayield-plateau-simulated",
+    "view": "http://localhost:8002/#source=yield-plateau",
     "draftedFrom": "a reviewed target of another data set of this shape",
     "features": [
         { "kind": "up", "from": 5.15, "to": 40, "weight": 1 },

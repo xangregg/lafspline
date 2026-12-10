@@ -17,8 +17,12 @@
 // ozone readings by wind speed do. The decline draws counts (noise: 'negbin'): whole numbers from 0 up with the
 // curve as their mean and more variance than a Poisson count has, so that no value is below zero and the
 // variance falls with the mean by itself; σ is not read for it either.
+//
+// Last, a signal may give its whole draw (draw) and its truth in x (truth), where its x and its noise are more
+// than place and spread say: the four stand-ins (standins.js), which were files of one draw each.
 
 import { createRng } from './rng.js';
+import { STAND_IN_SIGNALS } from './standins.js';
 
 const DJ_POS = [0.10, 0.13, 0.15, 0.23, 0.25, 0.40, 0.44, 0.65, 0.76, 0.78, 0.81];
 const BLOCKS_HGT = [4, -5, 3, -4, 5, -4.2, 2.1, 4.3, -3.1, 2.1, -4.2];
@@ -129,16 +133,22 @@ function declineHeight(t) {
  * @property {function(number): number} f   signal on t ∈ [0, 1]
  * @property {number} n        default sample size
  * @property {number} sigma    default noise sd (not read where the signal names its noise: readsSigma)
- * @property {'bernoulli'|'negbin'} [noise]  'bernoulli': y is 1 with probability f and else 0. 'negbin': y is a
- *     count, negative binomial with mean f and the signal's size. The others add σ·Z to f
+ * @property {'bernoulli'|'negbin'|'own'} [noise]  'bernoulli': y is 1 with probability f and else 0. 'negbin': y
+ *     is a count, negative binomial with mean f and the signal's size. 'own': the signal's draw makes it. The
+ *     others add σ·Z to f
+ * @property {function(number, object): {x: Float64Array, y: Float64Array}} [draw]  the signal's own draw of n
+ *     observations from a generator of rng.js, x increasing and in the signal's own units; then f, place, spread
+ *     and sd are not read, and truth is
+ * @property {function(number): number} [truth]  with draw: the mean of y at x
  * @property {number} [size]  under 'negbin', a whole number: the counts' variance is f + f²/size
  * @property {[number, number]} [x]  the range of x, the design points being xl + (xr − xl)·tᵢ; [0, 1] without
  * @property {{x: string, y: string}} [axes]  axis titles, with units; t and y without
  * @property {function(number): number} [place]  x drawn by the seed: tᵢ = place(Uᵢ) for uniform Uᵢ, sorted, in
  *     place of i/n. Nondecreasing from [0, 1] to [0, 1], the quantile function of the density of x. Not with sd
  * @property {function(number): number} [spread]  the noise's sd at t as a multiple of σ, positive; 1 without
- * @property {{x?: string, noise?: string}} [says]  place and spread as formulas, for the data's note: x in U
- *     (uniform), the noise's sd in σ and t as a factor that Z multiplies
+ * @property {{x?: string, noise?: string, recipe?: string}} [says]  place and spread as formulas, for the data's
+ *     note: x in U (uniform), the noise's sd in σ and t as a factor that Z multiplies; with draw, the whole
+ *     recipe in words
  * @property {number|null} sd  if set, f is rescaled so its sd over the design points equals this
  */
 
@@ -241,6 +251,7 @@ export const SIGNALS = {
         says: { x: TRIANGULAR_SAYS },
         axes: { x: 't', y: 'Count' },
     },
+    ...STAND_IN_SIGNALS,
 };
 
 /** @type {Record<string, SignalSpec>} signals for tests and tools only, not in the app's menu */
@@ -332,6 +343,11 @@ export function signalX(name, n, seed = null) {
     const spec = specOf(name);
     if (!spec)
         throw new RangeError(`unknown signal '${name}'`);
+    if (spec.draw) {
+        if (seed === null)
+            throw new RangeError('this signal\'s x are drawn by the seed: give the seed');
+        return spec.draw(n, createRng(seed)).x;
+    }
     return inX(spec, positions(spec, n, spec.place && seed !== null ? createRng(seed) : null));
 }
 
@@ -357,6 +373,8 @@ export function signalValues(name, n, sd = specOf(name)?.sd ?? null, at = null) 
     const spec = specOf(name);
     if (!spec)
         throw new RangeError(`unknown signal '${name}'`);
+    if (spec.draw)
+        throw new RangeError('this signal has a draw of its own: simulate it, or read its truth (signalFunction)');
     const t = at ?? positions(spec, n, null);
     const f = new Float64Array(n);
     for (let i = 0; i < n; i++)
@@ -392,6 +410,8 @@ export function signalFunction(name, n) {
     const spec = specOf(name);
     if (!spec)
         throw new RangeError(`unknown signal '${name}'`);
+    if (spec.truth)
+        return spec.truth;
     if (spec.x) {
         const [xl, xr] = spec.x;
         const inT = signalFunctionOfT(spec, name, n);
@@ -434,6 +454,10 @@ export function simulate(name, n, sigma, seed, opts = {}) {
     const spec = specOf(name);
     const sd = 'sd' in opts ? opts.sd : spec?.sd ?? null;
     const rng = createRng(seed);
+    if (spec.draw) {
+        const { x, y } = spec.draw(n, rng);
+        return { x, f: x.map(spec.truth), y };
+    }
     const t = positions(spec, n, rng);
     const f = signalValues(name, n, sd, t);
     const y = new Float64Array(n);

@@ -206,6 +206,14 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   inversion), which `decline-flat` has. `readsSigma(name)` says whether a signal's noise has a σ; the controls,
   the link (`src/ui/urlstate.js`) and the animated export's first step (`src/ui/story.js`) go by it and by the
   kind of noise, where they asked for Bernoulli noise by name.
+- `src/core/standins.js` (new, lafspline's own) and `src/core/signals.js`: a signal may give its whole draw
+  (`draw(n, rng)`, x increasing and in its own units) and its truth in x (`truth`), with `noise: 'own'`, its
+  recipe in words for the data's note (`says.recipe`) and its intro and outro for the animated export (`story`);
+  `simulate`, `signalFunction` and `signalX` go by them, and `signalValues` refuses such a signal. The four
+  stand-ins are such signals, last in `SIGNALS`: `yield-plateau`, `age-groups`, `level-fall` and `share-rise`, in
+  place of the four files `data/*-simulated.csv`, their script `tools/make-stand-ins.mjs` and its `STAND_INS`.
+  Every draw of one has the same x range (the lowest and highest x placed at its ends), since a target's stretches
+  may not reach outside the data.
 - `tools/check-page.mjs`: `--eval` runs only once `--until` is met, and an exception in it is listed with the other
   problems instead of ending the run, so a page that never started (modules reset by an overloaded server) reports
   why rather than an expression's TypeError. The dev server is now `tools/serve.py` (lafspline's own).

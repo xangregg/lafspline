@@ -307,7 +307,7 @@ function deriveData(st, exampleTexts, examples) {
         const spec = SIGNALS[st.source];
         label = spec.label;
         axes = spec.axes ?? { x: 't', y: 'y' };
-        story = SIGNAL_STORIES[st.source] ?? {};
+        story = SIGNAL_STORIES[st.source] ?? spec.story ?? {};
         noise = spec.noise ?? 'gaussian';
         dataKey = `${st.source}|${st.n}|${st.sigma}|${st.seed}`;
         // a signal with an x range of its own has its design points there, evenly spaced as the others' are; one
@@ -323,7 +323,9 @@ function deriveData(st, exampleTexts, examples) {
             draw = `y = a count, negative binomial with mean f(t) and variance f + f²/${spec.size}`;
         else if (spec.spread)
             draw = `y = f(t) + ${spec.says.noise}·Z with σ = ${fmt(st.sigma)}`;
-        notes.push(`${design}; ${draw}, seed ${st.seed}`);
+        // a signal with a draw of its own says the whole of it in words
+        notes.push(spec.draw ? `${fmtInt(st.n)} observations, seed ${st.seed}: ${spec.says.recipe}`
+            : `${design}; ${draw}, seed ${st.seed}`);
     }
     const n = y.length;
     const m = distinctCount(x);

@@ -1481,6 +1481,26 @@ the default fit, toward straight, is a line.
       decline's level stretch that band has a half-width of 5 or more about a mean of 2 (5.4 to 28 from 0.7 to
       0.9), so it reaches below zero where no count can be; a lower bound of 0 on the fit is the user's to set.
       Neither has a target.
+- [x] The four stand-ins are signals (2026-12-10), so that the next search scores their targets on several draws
+      and not on one draw's noise: `yield-plateau`, `age-groups`, `level-fall` and `share-rise`
+      (`src/core/standins.js`), last among the simulated signals, in place of the examples `*-simulated`, their
+      files and `tools/make-stand-ins.mjs`. A signal may give its whole draw and its truth in x, which these
+      need: an exponential cut at a limit and yields cut at 0, three groups with gaps, several scores at each
+      whole period with lognormal noise, the second smallest of five uniforms. The recipes are the files' but
+      for what a target needs: its stretches may not reach outside the data's x range, so every draw has one
+      range, whatever the seed and the n (by decision): nutrient levels 5 to 95 (cut at 95, where it was 100),
+      ages 22 to 72, periods 1 to 50, shares 1 to 90 (drawn again outside), with the lowest and the highest x
+      drawn placed at the ends. For the scores by period n is shared out over the fifty periods, one score each
+      and the rest by the periods' weights of 4, 5 or 6, so a larger n is more scores a period; under 50, one
+      score in each of n periods from the first to the last. The files' rounding is gone and the draws are not
+      the files'. The targets are the files', renamed, still not reviewed, so the suite of 35 reads 0.121 as
+      before. Each truth scores 0 against its target at seeds 1 to 5; the fit at the defaults reads 0.000, 0.095
+      (0.000 to 0.232 by seed), 0.042 and 0.040. They have no σ to set, their labels no longer say
+      "(simulated)", which their section does, and the data's note gives the recipe in words. A link to one of
+      the old examples shows the default with its note. 25 examples and 20 signals. Scoring stays at each
+      signal's own n: a target says what a good fit shows there, and at a much smaller n some of it cannot be
+      seen. The six signals with drawn x from before have no targets; one drafted for them must keep its
+      stretches inside what every seed's x cover, or they need their ends placed as these are.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

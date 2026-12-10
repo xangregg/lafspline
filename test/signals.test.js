@@ -135,10 +135,10 @@ test('the exam pass rates are 1 or 0 by hours of study, drawn with a logistic pr
     const mean = many.f.reduce((a, b) => a + b, 0) / 4000;
     const se = Math.sqrt(many.f.reduce((a, p) => a + p * (1 - p), 0)) / 4000;
     assert.ok(Math.abs(passed - mean) < 4 * se, `${passed} against ${mean} ± ${se}`);
-    // it is after the signals that were there before it, which keep their places among the gallery's spare panes,
-    // and the signals with drawn x and changing noise are after it
-    assert.deepEqual(Object.keys(SIGNALS).slice(-7), ['exam-pass', 'sine-skewed', 'ramp-gap', 'line-fan',
-        'plateau-sparse', 'arch-edges', 'decline-flat']);
+    // it is after the signals that were there before it, which keep their places among the gallery's spare panes;
+    // the signals with drawn x and changing noise are after it, and the stand-ins last
+    assert.deepEqual(Object.keys(SIGNALS).slice(-11), ['exam-pass', 'sine-skewed', 'ramp-gap', 'line-fan',
+        'plateau-sparse', 'arch-edges', 'decline-flat', 'yield-plateau', 'age-groups', 'level-fall', 'share-rise']);
 });
 
 test('a signal without an x range has its design points and its truth in t, as before', () => {
@@ -165,7 +165,7 @@ test('a signal without drawn x or a spread draws what it did before these were a
     assert.equal(Array.from(simulate('exam-pass', 200, 0, 1).y.slice(60, 90)).join(''),
         '010010110010111000000000111110');
     for (const [name, spec] of Object.entries(SIGNALS)) {
-        if (spec.place)
+        if (spec.place || spec.draw)
             continue;
         // x is the even design in the signal's range, whatever the seed
         assert.deepEqual(Array.from(simulate(name, 50, spec.sigma, 1).x), Array.from(signalX(name, 50)), name);

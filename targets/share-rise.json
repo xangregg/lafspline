@@ -1,8 +1,8 @@
 {
-    "id": "share-rise-simulated",
+    "id": "share-rise",
     "reviewed": false,
     "note": "carried over from the reviewed target of the data set this one stands in for, its stretches moved to this x range; every feature holds of the truth; not yet reviewed against this data",
-    "view": "http://localhost:8002/#source=example%3Ashare-rise-simulated",
+    "view": "http://localhost:8002/#source=share-rise",
     "draftedFrom": "a reviewed target of another data set of this shape",
     "features": [
         { "kind": "up", "from": 1.9, "to": 88.14, "weight": 1 },

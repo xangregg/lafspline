@@ -1,9 +1,9 @@
 {
-    "id": "age-groups-simulated",
+    "id": "age-groups",
     "reviewed": false,
     "weight": 0.5,
     "note": "carried over from the reviewed target of the data set this one stands in for, its stretches moved to this x range; every feature holds of the truth; not yet reviewed against this data",
-    "view": "http://localhost:8002/#source=example%3Aage-groups-simulated",
+    "view": "http://localhost:8002/#source=age-groups",
     "draftedFrom": "a reviewed target of another data set of this shape",
     "features": [
         { "kind": "down", "from": 22.6, "to": 49.9, "weight": 1 },

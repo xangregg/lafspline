@@ -110,6 +110,22 @@ bootstrap band (0.019 against 0.130) and shaped bends (0.068 against 0.141). A s
 its shape, not a copy that scores alike. The originals do not count in the scores (above), so once the
 stand-ins' targets are reviewed each of these four shapes counts once, through its stand-in.
 
+**The stand-ins are signals since 2026-12-10** (`src/core/standins.js`): `yield-plateau`, `age-groups`,
+`level-fall` and `share-rise`, in place of the four files, their script and the `-simulated` ids, so a target is
+scored on several draws and not on one draw's noise; the numbers above are the files', on their one draw. The
+targets are the same, renamed, and still not reviewed. A target's stretches may not reach outside the data's x
+range, so every draw of a stand-in has one range, whatever the seed and the n: nutrient levels 5 to 95 (the
+exponential was cut at 100 and is cut at 95), ages 22 to 72, periods 1 to 50 (every period at any n of 50 or
+more, one score each and the rest by the periods' weights), shares 1 to 90 (drawn again outside); the lowest and
+the highest x drawn are placed at the ends. The recipes are otherwise the files': the same curves, noise and
+densities of x, without the files' rounding. The draws are not the files'. Each truth scores 0 against its
+target at seeds 1 to 5 (the test, as before in the region at today's defaults), and the fit at the defaults
+reads, as a mean over those seeds: `yield-plateau` 0.000 (0 on each), `age-groups` 0.095 (0.000 to 0.232),
+`level-fall` 0.042 (0.007 to 0.073), `share-rise` 0.040 (0.011 to 0.090). The age groups, 30 people, move most
+from draw to draw, which one file could not show. The suite of 35 reviewed targets does not hold them and
+reads 0.121 as before. A link to one of the old examples shows the default with the note that the data set is
+not in this version.
+
 ## In the app
 
 When a data set has a target, the app shows its score under the chart: the share of the target missed by the fit

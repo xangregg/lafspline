@@ -1,8 +1,8 @@
 {
-    "id": "level-fall-simulated",
+    "id": "level-fall",
     "reviewed": false,
     "note": "carried over from the reviewed target of the data set this one stands in for, its stretches and its band moved to this axis and scale by a straight-line map (the angles as they were); every feature holds of the truth; not yet reviewed against this data",
-    "view": "http://localhost:8002/#source=example%3Alevel-fall-simulated",
+    "view": "http://localhost:8002/#source=level-fall",
     "draftedFrom": "a reviewed target of another data set of this shape",
     "features": [
         { "kind": "flat", "from": 6.7, "to": 25.3, "weight": 1 },

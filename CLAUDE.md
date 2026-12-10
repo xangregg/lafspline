@@ -33,6 +33,9 @@ as work is completed. Code copied from the earlier project (some of it originall
 index.html              import map, layout, loads src/ui/main.js as a module
 styles.css
 src/core/               pure algorithms: pspline.js (basis, penalties, solve, λ choice), band.js (phase-1 region),
+                        signals.js (the simulated signals) and standins.js (four of them: each has the shape and
+                        scale of a data set that cannot be shared and none of its measurements; set by hand in
+                        round numbers, never fitted to an original nor adjusted toward a score),
                         fit.js (phase-2 fit); modules copied from the earlier project (see VENDORED.md)
 src/ui/                 D3 charts, controls, state; picker.js is the grid of thumbnails a data set is chosen from
 src/lp-worker.js        module Web Worker wrapping HiGHS (if the QP solver is used)
@@ -56,10 +59,6 @@ tools/explore-settings.mjs  scores a design of settings (a covering array, a spa
 tools/covering-design.mjs  makes such a design: a covering array of the knobs' grids (every pair or triple of
                         values that can act together, given the knobs' nesting), as levels (npm run targets:design)
 targets/                what a good fit shows on each data set: weighted features per stretch of x (JSON, see its README); drafts until reviewed
-tools/make-stand-ins.mjs  writes the four simulated stand-ins in data/:
-                        each has the shape and scale of a data set that cannot be shared and none of its
-                        measurements; set by hand in round numbers, never fitted to an original nor adjusted toward
-                        a score
 tools/make-thumbnails.mjs  writes data/thumbnails.json (npm run data:thumbnails): each example and signal as a small
                         picture, its observations and the fit at the defaults in pixels (src/core/thumbnail.js), for
                         the example picker; localdata/thumbnails.json for the local data sets

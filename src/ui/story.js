@@ -21,6 +21,7 @@ const FIRST_STEP = {
     gaussian: 'y = f(t) + noise, with f unknown',
     bernoulli: 'each 1 or 0, with an unknown probability f of 1',
     negbin: 'each a count, with an unknown mean f',
+    own: 'scattered about an unknown curve f',
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
