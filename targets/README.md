@@ -33,6 +33,24 @@ them does not go on. On the repository's 35 reviewed targets at seeds 1 to 5 the
 0.062 + 0.2 × 0.211 = 0.105 (0.103), which leveled differences trail by more than 0.01 on 19 and lead on 14.
 The searches behind today's defaults were run with the local data sets; none has been run again without them.
 
+**The exam pass rates are a signal** (since 2026-12-09): `exam-pass`, 1 or 0 by hours of study drawn with the
+probability 1/(1 + e^(−1.5(hours − 3))) at 200 evenly spaced hours from 0.5 to 6.5 (`src/core/signals.js`), in
+place of the example `exam-pass-simulated`, which was one draw of it at hours drawn at random. So its score is a
+mean over seeds, as every signal's, and the app draws its truth. Its target is the example's, with the new id
+and view link and nothing else changed: the stretches are in hours as before. That target was made on the one
+draw, which the fit at the defaults scored 0.009 on; on the signal it scores 0.221, 0.091, 0.149, 0.064 and
+0.070 at seeds 1 to 5, 0.119 on average, and the true curve itself 0.078 to 0.097, missing three features on
+every seed: the two level stretches, which a logistic curve rises through (0.03 to 0.17 over the first), and
+the band at the start, which it leaves at its end (0.07 at 1.29 hours against a limit of 0.05). They are left
+for review. The suite is the same 35 reviewed targets and its numbers move with this one: the defaults read
+0.084 + 0.2 × 0.193 = 0.123 (0.119 before), the bootstrap band at 8% 0.098 + 0.2 × 0.184 = 0.134 (0.132) and
+shaped bends 0.064 + 0.2 × 0.210 = 0.106 (0.105); the counts of data sets better and worse are as they were (6
+and 11; 19 and 14). The log of a design scored before does not go on: its fingerprint holds the data sets' ids.
+What the app now shows, having the truth: the default region, a 90% band that assumes Gaussian noise with one
+σ, does not hold the true curve everywhere on 5 of seeds 1 to 10 (at 16, 4, 13, 8 and 7 of its 359 grid points,
+by up to 1.37 half-widths, on the rise), where a 90% band may miss on one seed in ten. The readouts say so in
+red; nothing was changed for it.
+
 Two of the six local data sets the reviewed targets had were bundled on 2026-12-09, once their terms were read:
 the actin fiber distances (`fibers-distance`, from a paper under CC BY 4.0) and Kyoto's cherry blossom dates
 (`kyoto-cherry-blossom`, bundled on the non-commercial, share-alike terms of the repository it was taken from;

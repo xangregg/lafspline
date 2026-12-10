@@ -227,6 +227,8 @@ const GALLERY_SIMULATED = new Set(['seed', 'showTruth']);
 const INACTIVE = {
     logRatio: st => st.ambitionFrom !== 'ratio',
     ambition: st => st.ambitionFrom !== 'star',
+    // a signal that draws 1 or 0 with probability f has no σ to set
+    sigma: st => SIGNALS[st.source]?.noise === 'bernoulli',
 };
 
 // n and σ default to the chosen signal's starting values, so a link names them only when changed.

@@ -11,7 +11,6 @@ import { readDataset } from '../src/core/datasets.js';
 import { scoreTarget, frameHeight } from '../src/core/targets.js';
 import { defaultRegion } from '../tools/screen-knobs.mjs';
 import { STAND_INS, standInText } from '../tools/make-stand-ins.mjs';
-import { examPassText } from '../tools/make-exam-pass.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -44,17 +43,4 @@ test('each stand-in\'s truth shows every feature of its target, read in the regi
         assert.equal(result.score, 0, `${standIn.id}: ${result.items.map(item => item.statement).join('; ')}`);
         assert.equal(result.skipped, 0);
     }
-});
-
-// Regression: the file had axis titles its script did not write, so writing it again dropped them; nothing
-// compared the two, as the test above does for the stand-ins.
-test('the exam pass rates in data/ are what their script writes', () => {
-    const text = readFileSync(join(ROOT, 'data', 'exam-pass-simulated.csv'), 'utf8');
-    assert.equal(text, examPassText().text, 'run node tools/make-exam-pass.mjs');
-    assert.equal(examPassText().text, text);
-    const d = readDataset(text);
-    assert.deepEqual(d.errors, []);
-    assert.match(d.meta.label, /\(simulated\)$/);
-    assert.equal(d.meta.xlabel, 'Hours of study');
-    assert.equal(d.meta.ylabel, 'Passed (1) or failed (0)');
 });

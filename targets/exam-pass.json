@@ -1,8 +1,8 @@
 {
-    "id": "exam-pass-simulated",
+    "id": "exam-pass",
     "reviewed": true,
     "note": "",
-    "view": "http://localhost:8002/#source=example%3Aexam-pass-simulated",
+    "view": "http://localhost:8002/#source=exam-pass",
     "draftedFrom": "the fit at the app's defaults: 2·0·1·1 (bends·extremes·inflections·steps)",
     "features": [
         { "kind": "flat", "from": 0.59, "to": 1.96, "weight": 2 },

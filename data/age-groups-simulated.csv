@@ -1,5 +1,5 @@
 # label: Marker level by age in three age groups (simulated)
-# short: Sim: age groups
+# short: Age groups
 # source: simulated by tools/make-stand-ins.mjs, seed 2028
 # x: age
 # y: marker

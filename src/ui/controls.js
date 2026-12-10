@@ -114,13 +114,14 @@ const PENALTY_OPTIONS = [
 
 const TIPS = {
     source: 'Where the data come from:\n'
-        + '- **Example**: bundled data sets, simulated signals with Gaussian noise added, and data sets kept on '
+        + '- **Example**: bundled data sets, simulated signals (a curve with Gaussian noise added, or 1 or 0 '
+        + 'drawn with the curve as the probability of 1), and data sets kept on '
         + 'this machine (localdata/, listed only when served locally).\n'
         + '- **File**: a CSV or TSV file from this computer.\n'
         + '- **Text**: CSV or TSV typed or pasted, or cells copied from a spreadsheet (tab-separated).\n'
         + 'A file or text dropped anywhere on this area is read as well.',
-    n: 'Number of observations, at x = i/n.',
-    sigma: 'Standard deviation of the Gaussian noise added to the signal.',
+    n: 'Number of observations, evenly spaced: at x = i/n, or across the signal\'s own x range.',
+    sigma: 'Standard deviation of the Gaussian noise added to the signal. A signal that draws 1 or 0 has none.',
     seed: 'Seed of the simulated noise: the same seed gives the same data.',
     xCol: 'The column for x; (row number) uses the order of the rows.',
     yCol: 'The column for y.',
@@ -589,14 +590,15 @@ export function createControls(container, state, onChange, examples = [], local 
         seedInput.value = String(seed);
         onChange({ seed });
     });
-    const sizeRow = el('div', { class: 'row' }, [field('n', nInput, TIPS.n), field('noise σ', sigmaInput, TIPS.sigma)]);
+    const sigmaField = field('noise σ', sigmaInput, TIPS.sigma);
+    const sizeRow = el('div', { class: 'row' }, [field('n', nInput, TIPS.n), sigmaField]);
     const simBox = el('div', { class: 'group' }, [
         sizeRow,
         el('div', { class: 'row' }, [field('seed', seedInput, TIPS.seed), newSeed]),
     ]);
     const galleryNote = el('p', { class: 'field-hint gallery-note',
-        text: 'Each pane chooses its data set above its chart. Simulated signals use their own n and σ and this '
-            + 'seed; the other settings apply to every pane.' });
+        text: 'Each pane chooses its data set above its chart. Simulated signals use their own n and noise and '
+            + 'this seed; the other settings apply to every pane.' });
 
     // Example, File or Text, the last two both the user's data (source USER, userText); choosing File or Text
     // with no data yet leaves the chart as it is until data arrive
@@ -951,6 +953,8 @@ export function createControls(container, state, onChange, examples = [], local 
         galleryNote.hidden = !gallery;
         simBox.hidden = !gallery && !SIGNALS[st.source];
         sizeRow.hidden = gallery;
+        // 1 or 0 drawn with probability f: no σ to set
+        sigmaField.hidden = SIGNALS[st.source]?.noise === 'bernoulli';
         truthToggle.hidden = !gallery && !SIGNALS[st.source];
         showMode(mode);
         const key = columns.join('\u0000');

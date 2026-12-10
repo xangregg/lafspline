@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIGNALS, TEST_SIGNALS, designPoints, signalValues, signalFunction, simulate } from '../src/core/signals.js';
+import {
+    SIGNALS, TEST_SIGNALS, designPoints, signalValues, signalFunction, signalX, simulate,
+} from '../src/core/signals.js';
 
 function sd(v) {
     const m = v.reduce((a, b) => a + b, 0) / v.length;
@@ -101,4 +103,43 @@ test('signalFunction matches signalValues at the design points, with and without
         for (let i = 0; i < n; i++)
             assert.ok(Math.abs(f(t[i]) - values[i]) <= TOL * Math.max(1, Math.abs(values[i])), `${name} at ${i}`);
     }
+});
+
+test('the exam pass rates are 1 or 0 by hours of study, drawn with a logistic probability; σ is not read', () => {
+    const spec = SIGNALS['exam-pass'];
+    const n = spec.n;
+    const { x, f, y } = simulate('exam-pass', n, spec.sigma, 1);
+    // hours, evenly spaced on the signal's own range: 0.5 + 6·i/n, i = 1..n
+    assert.equal(x.length, 200);
+    assert.ok(Math.abs(x[0] - 0.53) < 1e-12 && x[n - 1] === 6.5 && Math.abs(x[99] - 3.5) < 1e-12);
+    assert.deepEqual(Array.from(signalX('exam-pass', n)), Array.from(x));
+    assert.ok(y.every(v => v === 0 || v === 1));
+    // the truth as a function of hours: ½ at 3 hours, the log odds rising by 1.5 an hour, and f at the data's x
+    const at = signalFunction('exam-pass', n);
+    assert.ok(Math.abs(at(3) - 0.5) < 1e-12);
+    assert.ok(Math.abs(Math.log(at(4) / (1 - at(4))) - 1.5) < 1e-9);
+    assert.ok(Math.abs(Math.log(at(1) / (1 - at(1))) + 3) < 1e-9);
+    for (let i = 0; i < n; i++)
+        assert.ok(Math.abs(at(x[i]) - f[i]) < 1e-12);
+    assert.ok(f[0] < 0.03 && f[n - 1] > 0.99);
+    // one draw per seed, whatever σ is; another seed is another draw
+    assert.deepEqual(Array.from(simulate('exam-pass', n, 5, 1).y), Array.from(y));
+    assert.notDeepEqual(Array.from(simulate('exam-pass', n, 0, 2).y), Array.from(y));
+    // the share that passes is the mean probability, within 4 Bernoulli standard errors over 4000 students
+    const many = simulate('exam-pass', 4000, 0, 3);
+    const passed = many.y.reduce((a, b) => a + b, 0) / 4000;
+    const mean = many.f.reduce((a, b) => a + b, 0) / 4000;
+    const se = Math.sqrt(many.f.reduce((a, p) => a + p * (1 - p), 0)) / 4000;
+    assert.ok(Math.abs(passed - mean) < 4 * se, `${passed} against ${mean} ± ${se}`);
+    // it is last in the menu, so the signals before it keep their places among the gallery's spare panes
+    assert.equal(Object.keys(SIGNALS).at(-1), 'exam-pass');
+});
+
+test('a signal without an x range has its design points and its truth in t, as before', () => {
+    assert.deepEqual(Array.from(signalX('ramp', 4)), [0.25, 0.5, 0.75, 1]);
+    assert.deepEqual(Array.from(simulate('ramp', 4, 0.2, 1).x), [0.25, 0.5, 0.75, 1]);
+    assert.equal(signalFunction('ramp', 500)(0.5), 0.5);
+    assert.throws(() => signalX('nope', 4), RangeError);
+    // Gaussian noise still reads σ
+    assert.notDeepEqual(Array.from(simulate('ramp', 50, 0.2, 1).y), Array.from(simulate('ramp', 50, 0.4, 1).y));
 });

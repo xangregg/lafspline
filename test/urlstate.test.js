@@ -128,6 +128,17 @@ test('choosing a signal brings its own σ and n', async () => {
     assert.deepEqual([cleveland.state.source, cleveland.state.n, cleveland.state.sigma], ['cleveland-curve', 150, 0.2]);
     const { hash } = await stateToHash(cleveland.state, DEFAULTS);
     assert.deepEqual((await hashToState(hash, DEFAULTS)).state, cleveland.state);
+    // the exam pass rates, an example data set until 2026-12-09: the signal goes through a link at its own n,
+    // and has no σ to write, whatever the state holds; the example's old link is a source that is not here,
+    // which the app shows the default for, with a note (main.js dropMissingSource)
+    const exam = await hashToState('#source=exam-pass', DEFAULTS);
+    assert.deepEqual(exam.rejected, []);
+    assert.deepEqual([exam.state.source, exam.state.n, exam.state.sigma], ['exam-pass', 200, 0]);
+    assert.equal((await stateToHash(exam.state, DEFAULTS)).hash, '#source=exam-pass');
+    assert.equal((await stateToHash({ ...exam.state, sigma: 0.3, n: 400 }, DEFAULTS)).hash, '#source=exam-pass&n=400');
+    assert.equal((await hashToState('#source=example%3Aexam-pass-simulated', DEFAULTS)).state.source,
+        'example:exam-pass-simulated');
+    assert.deepEqual(signalDefaults('exam-pass'), { n: 200, sigma: 0 });
 });
 
 test('invalid and unknown values are ignored and reported', async () => {

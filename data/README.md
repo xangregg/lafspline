@@ -21,7 +21,7 @@ Each `.csv` file here appears in the app's dataset list under **Examples** and i
    - `label` (required): the name in the dataset list.
    - `short` (required for a file here, optional in `localdata/`): a few words, 16 characters at most, for where
      the label does not fit, as above a thumbnail in the example picker (`# short: Nile flow`). No two examples
-     or signals share one, and a simulated example's starts with `Sim: `, since it is read before the label.
+     or signals share one. A simulated example's need not say that it is one: its label does, and its source.
    - `source` (required): where the data come from, shown with every fit, so the provenance travels with
      the data.
    - `x`, `y`: column names to use; default the first two columns.

@@ -1,5 +1,5 @@
 # label: Yield by nutrient level: a fast rise to a plateau (simulated)
-# short: Sim: plateau
+# short: Yield plateau
 # source: simulated by tools/make-stand-ins.mjs, seed 2027
 # x: nutrient
 # y: yield

@@ -54,6 +54,8 @@ export const SIGNAL_STORIES = {
     'cleveland-curve': { intro: SIMULATED_INTRO,
         outro: 'The truth: three smooth pieces joined end to end, the first ending in a vertical tangent '
             + '(Cleveland\'s example)' },
+    'exam-pass': { intro: 'Pass or fail by hours of study: each dot is one student (simulated)',
+        outro: 'The truth: P(pass) = 1/(1 + e^(−1.5(hours − 3))), a logistic curve' },
 };
 
 const fmt = d3.format('.3~g');
@@ -87,7 +89,8 @@ export function storySteps(view, st) {
     const first = {
         headline: story.intro ?? data.label,
         // a simulated signal's label would give away the outro, which reveals the curve
-        detail: data.fAt ? `${fmtInt(data.n)} points: y = f(t) + noise, with f unknown`
+        detail: data.fAt ? `${fmtInt(data.n)} points: ${data.noise === 'bernoulli'
+            ? 'each 1 or 0, with an unknown probability f of 1' : 'y = f(t) + noise, with f unknown'}`
             : `${fmtInt(data.n)} observations${xy}`,
         show: ['data'],
     };

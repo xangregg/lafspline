@@ -1376,16 +1376,25 @@ the default fit, toward straight, is a line.
       thumbnails that drops down, a short label above each, the full label shown on hover or focus, a section
       starting a new row; used in the control panel and above each gallery pane.
   - [x] Its data (2026-12-09). Short labels: a `# short:` line in every example's file (16 characters at most,
-        in the index; a simulated example's starts with "Sim: ") and a `short` in each signal. Thumbnails:
+        in the index) and a `short` in each signal. A simulated example's started with "Sim: " for a day and
+        does not: the stand-ins' labels claim nothing of the world, the full label says "(simulated)" and the
+        examples stay in one section, simulated or not (decided 2026-12-09). Thumbnails:
         `data/thumbnails.json`, written by `npm run data:thumbnails`, has each of the 39 as 96 × 72 px, the
         pixels that hold an observation (every one drawn, none sampled; density not shown) and the fit at the
         app's defaults as a polyline simplified to within a quarter pixel (`src/core/thumbnail.js`); 77 KB, 27 KB
         compressed. Written ahead so that the picker asks for one file; the fits are quick (0.5 s for all 39),
         so this is a choice, not a need. A test fails when the file is stale (pixels exactly, curves within half
         a pixel). The local data sets' thumbnails are in localdata/, ignored by git.
+  - [x] The exam pass rates are a simulated signal, not an example (2026-12-09): `exam-pass` in SIGNALS, 1 or
+        0 by hours of study with a logistic probability, 200 evenly spaced hours from 0.5 to 6.5, drawn by seed,
+        with its truth on the chart. For it a signal may have an x range and axis titles of its own and
+        Bernoulli noise, with no σ (the field is hidden and the link leaves it out). The file, its script and
+        its index entry are gone (29 examples, 10 signals); a link to the example shows the default with a
+        note. The target keeps its features: on the signal the default fit scores 0.119 over seeds 1 to 5 where
+        the one draw scored 0.009, and the true curve 0.08 to 0.10, missing the two level stretches and the
+        band at the start (left for review). The suite's defaults read 0.123, from 0.119.
   - [ ] The picker itself (`src/ui`), with keys for the grid, a filter box, the points alone for a data set
-        without a written thumbnail, and the UI checks that drive the menu rewritten. Open: whether the
-        simulated examples are a section of their own, which would need the index to say so.
+        without a written thumbnail, and the UI checks that drive the menu rewritten.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

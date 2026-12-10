@@ -84,13 +84,11 @@ test('a short label is optional, of a few characters, and goes into the index en
     assert.match(splitMetadata(SAMPLE.replace('# source:', '# short:\n# source:')).errors[0], /is 1 to/);
 });
 
-test('every example and signal has a short label of its own, and a simulated example\'s says so', () => {
+test('every example and signal has a short label of its own', () => {
     const { index } = buildIndex(DATA_DIR);
     const shorts = [];
     for (const entry of index) {
         assert.ok(entry.short, `${entry.id}: add '# short: …' (data/README.md)`);
-        // the label says "(simulated)" where the data are: the short label, read first, must not hide it
-        assert.equal(/\(simulated\)$/.test(entry.label), entry.short.startsWith('Sim: '), entry.id);
         shorts.push(entry.short);
     }
     for (const [key, signal] of Object.entries(SIGNALS)) {

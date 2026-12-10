@@ -175,6 +175,12 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   entry when given, and a longer or empty one is an error. `src/core/signals.js`: each of `SIGNALS` has a
   `short` label too. Additive; a page that holds an older `datasets.js` in its cache reports the new key as
   unknown for every example until the module is fetched again.
+- `src/core/signals.js`: a signal may have an x range of its own (`x: [xl, xr]`, its design points being
+  xl + (xr − xl)·i/n; `signalX(name, n)` gives them, `simulate` returns them as x, and `signalFunction` is then
+  a function of that x), axis titles (`axes`) and Bernoulli noise (`noise: 'bernoulli'`: y is 1 with probability
+  f and else 0, and σ is not read). `exam-pass` has all three and is last in `SIGNALS`. A signal without them
+  simulates as before, draw for draw. `src/ui/urlstate.js` leaves σ out of a link for such a signal;
+  `src/ui/story.js` has its intro and outro and words its first step for 0/1 draws.
 - `tools/check-page.mjs`: `--eval` runs only once `--until` is met, and an exception in it is listed with the other
   problems instead of ending the run, so a page that never started (modules reset by an overloaded server) reports
   why rather than an expression's TypeError. The dev server is now `tools/serve.py` (lafspline's own).

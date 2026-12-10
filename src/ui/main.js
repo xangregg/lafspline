@@ -89,11 +89,11 @@ let localTargets = false;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 // The gallery's default data sets, in order (fewer panes show the first ones): real data with different features
 // (level stretches, a level shift, leveling off, a hump), then two signals; twelve panes add a decline that levels
-// off, a hump, a surge from near zero and a 0/1 response.
+// off, a hump, a surge from near zero and a 0/1 response (a signal too, drawn with the gallery's seed).
 const GALLERY_SOURCES = ['example:gistemp-global', 'example:ozone-annual', 'example:nile-flow', 'example:dog-ages',
     'example:auto-mpg-horsepower', 'example:bike-sharing-temperature', 'ramp', 'step',
     'example:arctic-sea-ice-september', 'example:chess-recall', 'example:oklahoma-earthquakes',
-    'example:exam-pass-simulated'];
+    'exam-pass'];
 const DEFAULT_PANES = PANE_COUNTS[2];
 const THREE_ACROSS = 12; // panes: from this many the gallery shows three per row (4 rows), not two
 const STRETCH_END_TOL = 1e-6; // share of the x range: a level stretch this close to an end of x reaches it
@@ -229,6 +229,7 @@ function deriveData(st, exampleTexts, examples) {
     let label;
     let story = {}; // the animated export's first and last text, from the file's intro and outro lines
     let axes; // the chart's axis titles: the file's xlabel and ylabel, or the columns' names
+    let noise = null; // of a simulated signal: 'gaussian' (σ·Z added to f) or 'bernoulli' (1 with probability f)
     const notes = [];
     if (examples.has(st.source)) {
         const id = st.source;
@@ -297,17 +298,23 @@ function deriveData(st, exampleTexts, examples) {
         x = sim.x;
         y = sim.y;
         fAt = signalFunction(st.source, st.n);
-        label = SIGNALS[st.source].label;
-        axes = { x: 't', y: 'y' };
+        const spec = SIGNALS[st.source];
+        label = spec.label;
+        axes = spec.axes ?? { x: 't', y: 'y' };
         story = SIGNAL_STORIES[st.source] ?? {};
+        noise = spec.noise ?? 'gaussian';
         dataKey = `${st.source}|${st.n}|${st.sigma}|${st.seed}`;
-        notes.push(`tᵢ = i/n; y = f(t) + ${fmt(st.sigma)}·Z, seed ${st.seed}`);
+        // a signal with an x range of its own has its design points there, evenly spaced as the others' are
+        const design = spec.x ? `xᵢ = ${fmt(spec.x[0])} + ${fmt(spec.x[1] - spec.x[0])}·i/n` : 'tᵢ = i/n';
+        const draw = noise === 'bernoulli' ? 'y = 1 with probability f(x), else 0'
+            : `y = f(t) + ${fmt(st.sigma)}·Z`;
+        notes.push(`${design}; ${draw}, seed ${st.seed}`);
     }
     const n = y.length;
     const m = distinctCount(x);
     if (m < 4)
         return { error: 'Need at least 4 distinct x values.', columns };
-    return { columns, notes, label, story, axes, x, y, fAt, n, m, dataKey, edges: cellEdges(x) };
+    return { columns, notes, label, story, axes, x, y, fAt, noise, n, m, dataKey, edges: cellEdges(x) };
 }
 
 function bandKey(st, data) {
