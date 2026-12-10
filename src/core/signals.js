@@ -26,8 +26,12 @@ const STEP_EDGE_TOL = 1e-9; // relative; t on an edge (n a multiple of 3) belong
 const CLEVELAND_PIECES = 3; // equal spans of t, each with its own curve of z = 0 … 1 along the span
 const CLEVELAND_LEVEL = 5; // units of y: where the pieces meet
 const EXAM_HOURS = [0.5, 6.5]; // hours of study: the range of x
-const EXAM_MIDPOINT = 3; // hours at which the probability of passing is ½
-const EXAM_SLOPE = 1.5; // per hour: the log odds of passing rise by this much for each hour
+export const EXAM_MIDPOINT = 3; // hours at which the probability of passing is ½
+// per hour: the log odds of passing rise by this much for each hour, so the probability goes from 10% to 90% in
+// 2·ln 9/3 = 1.46 hours. At 1.5, as it was, the curve rose through the stretches its target calls level; at 5 it
+// shows every feature of that target, and the data are all 0 or all 1 over stretches so long that a band made by
+// resampling has no width there. 3 is between: the curve misses the target's first level stretch by a little
+export const EXAM_SLOPE = 3;
 
 function blocks(t) {
     let f = 0;

@@ -180,7 +180,8 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   a function of that x), axis titles (`axes`) and Bernoulli noise (`noise: 'bernoulli'`: y is 1 with probability
   f and else 0, and σ is not read). `exam-pass` has all three and is last in `SIGNALS`. A signal without them
   simulates as before, draw for draw. `src/ui/urlstate.js` leaves σ out of a link for such a signal;
-  `src/ui/story.js` has its intro and outro and words its first step for 0/1 draws.
+  `src/ui/story.js` has its intro and outro and words its first step for 0/1 draws. `EXAM_MIDPOINT` and
+  `EXAM_SLOPE` are exported, and the outro's formula is written from them, so that it follows the signal.
 - `tools/check-page.mjs`: `--eval` runs only once `--until` is met, and an exception in it is listed with the other
   problems instead of ending the run, so a page that never started (modules reset by an overloaded server) reports
   why rather than an expression's TypeError. The dev server is now `tools/serve.py` (lafspline's own).

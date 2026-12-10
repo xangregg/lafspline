@@ -114,14 +114,16 @@ test('the exam pass rates are 1 or 0 by hours of study, drawn with a logistic pr
     assert.ok(Math.abs(x[0] - 0.53) < 1e-12 && x[n - 1] === 6.5 && Math.abs(x[99] - 3.5) < 1e-12);
     assert.deepEqual(Array.from(signalX('exam-pass', n)), Array.from(x));
     assert.ok(y.every(v => v === 0 || v === 1));
-    // the truth as a function of hours: ½ at 3 hours, the log odds rising by 1.5 an hour, and f at the data's x
+    // the truth as a function of hours: ½ at 3 hours, the log odds rising by 3 an hour, and f at the data's x
     const at = signalFunction('exam-pass', n);
     assert.ok(Math.abs(at(3) - 0.5) < 1e-12);
-    assert.ok(Math.abs(Math.log(at(4) / (1 - at(4))) - 1.5) < 1e-9);
-    assert.ok(Math.abs(Math.log(at(1) / (1 - at(1))) + 3) < 1e-9);
+    assert.ok(Math.abs(Math.log(at(4) / (1 - at(4))) - 3) < 1e-9);
+    assert.ok(Math.abs(Math.log(at(2.5) / (1 - at(2.5))) + 1.5) < 1e-9);
+    // 10% to 90% within 1.46 hours: 2·ln 9/3
+    assert.ok(Math.abs(at(3 - Math.log(9) / 3) - 0.1) < 1e-12 && Math.abs(at(3 + Math.log(9) / 3) - 0.9) < 1e-12);
     for (let i = 0; i < n; i++)
         assert.ok(Math.abs(at(x[i]) - f[i]) < 1e-12);
-    assert.ok(f[0] < 0.03 && f[n - 1] > 0.99);
+    assert.ok(f[0] < 0.001 && f[n - 1] > 0.9999);
     // one draw per seed, whatever σ is; another seed is another draw
     assert.deepEqual(Array.from(simulate('exam-pass', n, 5, 1).y), Array.from(y));
     assert.notDeepEqual(Array.from(simulate('exam-pass', n, 0, 2).y), Array.from(y));

@@ -1392,7 +1392,15 @@ the default fit, toward straight, is a line.
         its index entry are gone (29 examples, 10 signals); a link to the example shows the default with a
         note. The target keeps its features: on the signal the default fit scores 0.119 over seeds 1 to 5 where
         the one draw scored 0.009, and the true curve 0.08 to 0.10, missing the two level stretches and the
-        band at the start (left for review). The suite's defaults read 0.123, from 0.119.
+        band at the start (at the slope of 1.5; the next item). The suite's defaults read 0.123, from 0.119.
+  - [x] A tighter transition for it (2026-12-09): the slope of the log odds is 3 an hour, from 1.5 (10% to 90%
+        within 1.46 hours). The true curve then shows its target but for the first level stretch, by a little
+        (0.013 to 0.018, from 0.08 to 0.10), and the target stands as reviewed; the default fit scores 0.042
+        over seeds 1 to 5 and the suite 0.121. A slope of 5 was tried first, at which the truth scores 0, and
+        not kept: the bootstrap band then has no width over a stretch of all 0 or all 1, where no fit can be
+        made (4 of 10 seeds at 8%; 1 of 10 at a slope of 3, none of seeds 1 to 5). Open, and shown by the
+        truth on the chart: the default band misses the true curve somewhere on 9 of 10 seeds; see
+        targets/README.md.
   - [ ] The picker itself (`src/ui`), with keys for the grid, a filter box, the points alone for a data set
         without a written thumbnail, and the UI checks that drive the menu rewritten.
 - [ ] GitHub Pages, live-site check (waiting for the repository).

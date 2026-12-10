@@ -14,6 +14,7 @@ import { encodeGif, gifPalette, indexPixels } from '../core/gif.js';
 import { constraintBoxes } from '../core/region.js';
 import { familyLevels } from '../core/intervals.js';
 import { LEAVE_TOL } from '../core/fit.js';
+import { EXAM_MIDPOINT, EXAM_SLOPE } from '../core/signals.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HEADLINE_SIZE = 1.5; // banner headline font size, in the legend's font sizes
@@ -55,7 +56,7 @@ export const SIGNAL_STORIES = {
         outro: 'The truth: three smooth pieces joined end to end, the first ending in a vertical tangent '
             + '(Cleveland\'s example)' },
     'exam-pass': { intro: 'Pass or fail by hours of study: each dot is one student (simulated)',
-        outro: 'The truth: P(pass) = 1/(1 + e^(−1.5(hours − 3))), a logistic curve' },
+        outro: `The truth: P(pass) = 1/(1 + e^(−${EXAM_SLOPE}(hours − ${EXAM_MIDPOINT}))), a logistic curve` },
 };
 
 const fmt = d3.format('.3~g');

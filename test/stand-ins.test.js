@@ -11,6 +11,8 @@ import { readDataset } from '../src/core/datasets.js';
 import { scoreTarget, frameHeight } from '../src/core/targets.js';
 import { defaultRegion } from '../tools/screen-knobs.mjs';
 import { STAND_INS, standInText } from '../tools/make-stand-ins.mjs';
+import { readTarget } from '../tools/targets.mjs';
+import { simulate, signalFunction, SIGNALS } from '../src/core/signals.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -41,6 +43,30 @@ test('each stand-in\'s truth shows every feature of its target, read in the regi
         // the truth's bends are its corners, for a target that counts bends
         const result = scoreTarget(target, region, { g, bendAt: standIn.corners }, frameHeight(d.y));
         assert.equal(result.score, 0, `${standIn.id}: ${result.items.map(item => item.statement).join('; ')}`);
+        assert.equal(result.skipped, 0);
+    }
+});
+
+// Regression: the exam pass rates' curve rose through the stretches its target calls level (a slope of 1.5 in the
+// log odds per hour), so the truth scored 0.08 to 0.10 against a reviewed target, missing three features, and a
+// search was drawn away from it. At a slope of 3 it misses one, the first level stretch, by a little (0.013 to
+// 0.018; at 5 it misses none, and was not kept: signals.js EXAM_SLOPE). Like the stand-ins' test above, this is
+// read in the half-widths of the region at today's defaults.
+const EXAM_TRUTH_SCORE = 0.02; // the true curve's score against its target, at most
+test('the exam pass rates\' true curve shows its target but for the first level stretch, at seeds 1 to 5', () => {
+    const target = readTarget('exam-pass');
+    assert.equal(target.reviewed, true);
+    assert.deepEqual([target.features[0].kind, target.features[0].from, target.features[0].to], ['flat', 0.59, 1.96]);
+    const spec = SIGNALS['exam-pass'];
+    const truth = signalFunction('exam-pass', spec.n);
+    for (const seed of [1, 2, 3, 4, 5]) {
+        const { x, y } = simulate('exam-pass', spec.n, spec.sigma, seed);
+        const region = defaultRegion(x, y);
+        // a smooth curve has no corners to count as bends
+        const result = scoreTarget(target, region, { g: region.grid.map(truth), bendAt: [] }, frameHeight(y));
+        const missed = result.items.map(item => item.statement).join('; ');
+        assert.ok(result.score <= EXAM_TRUTH_SCORE, `seed ${seed}: ${result.score}: ${missed}`);
+        assert.deepEqual(result.items.map(item => item.index), [0], `seed ${seed}: ${missed}`);
         assert.equal(result.skipped, 0);
     }
 });

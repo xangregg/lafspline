@@ -34,22 +34,42 @@ them does not go on. On the repository's 35 reviewed targets at seeds 1 to 5 the
 The searches behind today's defaults were run with the local data sets; none has been run again without them.
 
 **The exam pass rates are a signal** (since 2026-12-09): `exam-pass`, 1 or 0 by hours of study drawn with the
-probability 1/(1 + e^(−1.5(hours − 3))) at 200 evenly spaced hours from 0.5 to 6.5 (`src/core/signals.js`), in
-place of the example `exam-pass-simulated`, which was one draw of it at hours drawn at random. So its score is a
-mean over seeds, as every signal's, and the app draws its truth. Its target is the example's, with the new id
+probability 1/(1 + e^(−3(hours − 3))) at 200 evenly spaced hours from 0.5 to 6.5 (`src/core/signals.js`), in
+place of the example `exam-pass-simulated`, which was one draw at hours drawn at random of a curve with a slope
+of 1.5 where this one's is 3 (below: "A tighter transition"). So its score is a mean over seeds, as every
+signal's, and the app draws its truth. Its target is the example's, with the new id
 and view link and nothing else changed: the stretches are in hours as before. That target was made on the one
 draw, which the fit at the defaults scored 0.009 on; on the signal it scores 0.221, 0.091, 0.149, 0.064 and
 0.070 at seeds 1 to 5, 0.119 on average, and the true curve itself 0.078 to 0.097, missing three features on
 every seed: the two level stretches, which a logistic curve rises through (0.03 to 0.17 over the first), and
-the band at the start, which it leaves at its end (0.07 at 1.29 hours against a limit of 0.05). They are left
-for review. The suite is the same 35 reviewed targets and its numbers move with this one: the defaults read
+the band at the start, which it leaves at its end (0.07 at 1.29 hours against a limit of 0.05). That was at the
+slope of 1.5, and it is the signal that changed, not the target (below). The suite is the same 35 reviewed
+targets and its numbers move with this one: the defaults read
 0.084 + 0.2 × 0.193 = 0.123 (0.119 before), the bootstrap band at 8% 0.098 + 0.2 × 0.184 = 0.134 (0.132) and
 shaped bends 0.064 + 0.2 × 0.210 = 0.106 (0.105); the counts of data sets better and worse are as they were (6
 and 11; 19 and 14). The log of a design scored before does not go on: its fingerprint holds the data sets' ids.
 What the app now shows, having the truth: the default region, a 90% band that assumes Gaussian noise with one
 σ, does not hold the true curve everywhere on 5 of seeds 1 to 10 (at 16, 4, 13, 8 and 7 of its 359 grid points,
 by up to 1.37 half-widths, on the rise), where a 90% band may miss on one seed in ten. The readouts say so in
-red; nothing was changed for it.
+red; nothing was changed for it. These numbers are the signal's at a slope of 1.5, as it was moved.
+
+**A tighter transition** (the same day): the slope of the log odds is 3 an hour, from 1.5, so the probability
+of passing goes from 10% to 90% within 1.46 hours where it took 2.93. The reason is the target, which calls
+the curve level up to 1.96 hours and from 4.54. At 3 the true curve shows all of it but the first level
+stretch, which it still rises through a little (0.11 to 0.14 half-widths), and scores 0.013 to 0.018 at seeds
+1 to 5, from 0.078 to 0.097; the target stands as reviewed. The fit at the defaults scores 0.069, 0.052, 0.056,
+0.027 and 0.007 there, 0.042 on average, and the suite reads 0.082 + 0.2 × 0.194 = 0.121 at the defaults,
+0.096 + 0.2 × 0.184 = 0.132 in the bootstrap band at 8% and 0.061 + 0.2 × 0.212 = 0.103 under shaped bends (19
+data sets worse than shaped bends and 14 better, 6 and 11 for the old region, as before). A slope of 5 was tried
+first and not kept: the true curve then shows every feature of the target (0 at seeds 1 to 10; at 4.5 too, at
+4 up to 0.005) and the default fit scores 0.014, but the data are all 0 or all 1 over stretches so long that
+the bootstrap band, which resamples them, has a half-width of exactly 0 somewhere on 4 of seeds 1 to 10 at 8%
+(6 at 4.5, 2 at 4, 1 at 3, none at 1.5), and the fit refuses such a region ("half-widths must be positive"),
+which scores 1: three seeds of five failed, and that band read 0.153 on the suite. At 3 none of seeds 1 to 5
+fails. What the truth on the chart shows at 3: the default band misses the true curve somewhere on 9 of seeds
+1 to 10 (at 2 to 22 of its 359 grid points, by up to 1.87 half-widths; 7 of 10 at a slope of 5, 5 at 1.5). Its
+one σ is wrong on both sides of the rise, too wide where nearly every student fails or passes and too narrow
+between. Nothing was changed in either region for it.
 
 Two of the six local data sets the reviewed targets had were bundled on 2026-12-09, once their terms were read:
 the actin fiber distances (`fibers-distance`, from a paper under CC BY 4.0) and Kyoto's cherry blossom dates
