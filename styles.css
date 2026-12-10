@@ -1309,6 +1309,17 @@ h2 .info {
     padding: 0.15rem 0.5rem;
 }
 
+.band-cut {
+    margin: 0.2rem 0 0;
+    color: var(--ink-2);
+    font-size: 0.75rem;
+}
+
+.band-cut button {
+    padding: 0 0.4rem;
+    font-size: inherit;
+}
+
 .plot-foot {
     display: flex;
     flex-direction: column;

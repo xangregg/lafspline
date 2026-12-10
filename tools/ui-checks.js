@@ -29,6 +29,13 @@
 //    cell under the pointer has its full label in the popup; the filter leaves the cells that match; the arrow
 //    keys move the focus, Enter chooses (the button, the link and the chart follow) and Escape closes with
 //    nothing changed and the focus back on the button.
+// 10. A band far taller than the data does not set the y axis the chart starts from (src/ui/yrange.js): on the
+//    ozone readings by wind speed, whose band is several times the data's range, the axis stays near the data,
+//    a note under the plot gives the band's range, its button zooms out to all of it (the note goes), and Reset
+//    axes comes back; a data set whose band is near its data has no note. (The band at sparse x reached from
+//    −577 to 560 over data from 1 to 168, which left the data and the fit in a strip.) The numbers checked
+//    are that band's at today's default region: a change of the default can move them, and then the check is
+//    what to look at.
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -368,6 +375,39 @@
                 + `closes ${closed}`);
         }
         results.push({ key: 'picker', ok });
+    }
+
+    {
+        const before = location.hash;
+        const ticks = () => [...svg().querySelectorAll('.axis')][1].querySelectorAll('.tick text');
+        const ends = () => {
+            const values = [...ticks()].map(t => Number(t.textContent.replace('−', '-').replace(/,/g, '')));
+            return [Math.min(...values), Math.max(...values)];
+        };
+        const note = () => document.querySelector('#main-chart .band-cut');
+        const quiet = note().hidden; // the data set the checks start from: its band is near its data
+        location.hash = '#source=example%3Aozone-wind-new-york';
+        await wait(2500);
+        const [lo, hi] = ends();
+        const near = lo >= -200 && hi <= 400; // the data are 1 to 168
+        const told = !note().hidden && /from −5\d\d(\.\d+)? to 5\d\d/.test(note().textContent);
+        note().querySelector('button').click();
+        await wait(400);
+        const [wlo, whi] = ends();
+        const whole = wlo <= -500 && whi >= 500 && note().hidden;
+        document.querySelector('#main-chart .reset-view').click();
+        await wait(400);
+        const [rlo, rhi] = ends();
+        const reset = rlo === lo && rhi === hi && !note().hidden;
+        location.hash = before;
+        await wait(2500);
+        const ok = quiet && near && told && whole && reset && note().hidden;
+        if (!ok) {
+            console.error(`a tall band and the y axis: no note where the band is near ${quiet}, the axis near the `
+                + `data ${near} (${lo} to ${hi}), the note with the band's range ${told}, its button shows all `
+                + `${whole} (${wlo} to ${whi}), Reset axes comes back ${reset}`);
+        }
+        results.push({ key: 'tall band', ok });
     }
 
     return results;

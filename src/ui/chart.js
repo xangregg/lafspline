@@ -6,6 +6,7 @@ import * as d3 from 'd3';
 import { MARGIN, xScale, cellIndex, sizeCanvas } from './layout.js';
 import { themeColors, cssColor } from './theme.js';
 import { showTooltip, hideTooltip } from './tooltip.js';
+import { limitedRange, cutsBand } from './yrange.js';
 
 const HEIGHT = 340; // px
 const COMPACT_HEIGHT = 215; // px, a gallery pane's plot
@@ -184,6 +185,13 @@ export function createMainChart(container, opts = {}) {
         ? plot.append('button').attr('type', 'button').attr('class', 'reset-view').attr('hidden', '')
             .text('Reset axes').attr('title', 'Show all the data again (or double-click the plot)')
         : null;
+    // said under the plot while the axis it starts from leaves part of the band out
+    const cutNote = interactive ? d3.select(container).append('p').attr('class', 'band-cut').attr('hidden', '') : null;
+    const cutText = cutNote ? cutNote.append('span') : null;
+    const cutButton = cutNote
+        ? cutNote.append('button').attr('type', 'button').text('Show all of it')
+            .attr('title', 'Zoom the y axis out to the whole band (Reset axes, or a double-click, comes back)')
+        : null;
     if (interactive) {
         d3.select(container).append('div').attr('class', 'plot-foot')
             .call(foot => foot.append('span').attr('class', 'plot-hint')
@@ -203,6 +211,10 @@ export function createMainChart(container, opts = {}) {
     let view = { x: null, y: null };
     let fullX = null;
     let fullY = null;
+    // the band's own y range (null without a band), and the range that shows it whole: the y axis starts from
+    // less where the band is far taller than the data (yrange.js), and zooms out as far as this allows
+    let bandY = null;
+    let wholeY = null;
     let drag = null;
     let frame = 0;
     let targetSpec = null;
@@ -333,16 +345,27 @@ export function createMainChart(container, opts = {}) {
             lo = Math.min(lo, d3.min(anchors.y));
             hi = Math.max(hi, d3.max(anchors.y));
         }
+        // the band sets the scale too, as far as it is near the rest: a band many times as tall as the data
+        // (sparse x) would leave them in a strip. Zooming out shows the rest of it.
+        bandY = null;
         if (m.band?.x) {
-            for (const v of [m.band.lb, m.band.ub]) {
-                lo = Math.min(lo, d3.min(v.filter(Number.isFinite)));
-                hi = Math.max(hi, d3.max(v.filter(Number.isFinite)));
-            }
+            const edges = [...m.band.lb, ...m.band.ub].filter(Number.isFinite);
+            if (edges.length)
+                bandY = d3.extent(edges);
         }
-        sy = d3.scaleLinear().domain([lo, hi]).nice().range([H - M.bottom, M.top]);
+        sy = d3.scaleLinear().domain(limitedRange([lo, hi], bandY)).nice().range([H - M.bottom, M.top]);
         fullY = sy.domain();
+        wholeY = bandY ? [Math.min(fullY[0], bandY[0]), Math.max(fullY[1], bandY[1])] : fullY;
         if (view.y)
             sy.domain(view.y);
+        if (cutNote) {
+            const cut = !view.y && !hidden.has('band') && cutsBand(fullY, bandY);
+            cutNote.attr('hidden', cut ? null : '');
+            if (cut) {
+                cutText.text(`The band reaches beyond this y axis, from ${fmt(bandY[0])} to ${fmt(bandY[1])}: `
+                    + 'scroll over the y axis to zoom out. ');
+            }
+        }
 
         plot.style('height', `${H}px`);
         svg.attr('width', width).attr('height', H);
@@ -1037,20 +1060,22 @@ export function createMainChart(container, opts = {}) {
                 });
             }
         };
-        const clampSpan = (domain, full) => {
+        // `whole` is what the widest view is measured from, where it is more than the full range: the y range
+        // with all of the band
+        const clampSpan = (domain, full, whole = full) => {
             const fullSpan = full[1] - full[0];
             const span = domain[1] - domain[0];
-            const target = Math.min(MAX_SPAN * fullSpan, Math.max(MIN_SPAN * fullSpan, span));
+            const target = Math.min(MAX_SPAN * (whole[1] - whole[0]), Math.max(MIN_SPAN * fullSpan, span));
             if (target === span)
                 return domain;
             const mid = (domain[0] + domain[1]) / 2;
             return [mid - target / 2, mid + target / 2];
         };
         // the domain scaled by s about the data value under pixel p
-        const zoomAbout = (scale, p, s, full) => {
+        const zoomAbout = (scale, p, s, full, whole = full) => {
             const c = scale.invert(p);
             const [a, b] = scale.domain();
-            return clampSpan([c + (a - c) * s, c + (b - c) * s], full);
+            return clampSpan([c + (a - c) * s, c + (b - c) * s], full, whole);
         };
         const setView = next => {
             view = next;
@@ -1058,6 +1083,7 @@ export function createMainChart(container, opts = {}) {
             cross.attr('visibility', 'hidden');
             schedule();
         };
+        cutButton.on('click', () => setView({ x: view.x, y: d3.scaleLinear().domain(wholeY).nice().domain() }));
 
         const onWheel = (event, axes) => {
             if (!model || (axes === 'xy' && !(event.ctrlKey || event.metaKey)))
@@ -1068,7 +1094,7 @@ export function createMainChart(container, opts = {}) {
             const [px, py] = d3.pointer(event, svg.node());
             setView({
                 x: axes.includes('x') ? zoomAbout(sx, px, s, fullX) : view.x,
-                y: axes.includes('y') ? zoomAbout(sy, py, s, fullY) : view.y,
+                y: axes.includes('y') ? zoomAbout(sy, py, s, fullY, wholeY) : view.y,
             });
         };
 
@@ -1115,7 +1141,7 @@ export function createMainChart(container, opts = {}) {
             zoomBox.attr('visibility', 'hidden');
             const [px, py] = d3.pointer(event, svg.node());
             const span = (scale, a, b) => clampSpan([scale.invert(a), scale.invert(b)].sort((u, v) => u - v),
-                scale === d.sx ? fullX : fullY);
+                scale === d.sx ? fullX : fullY, scale === d.sx ? fullX : wholeY);
             setView({
                 x: Math.abs(px - d.px) >= MIN_BOX ? span(d.sx, d.px, px) : view.x,
                 y: Math.abs(py - d.py) >= MIN_BOX ? span(d.sy, d.py, py) : view.y,
@@ -1162,7 +1188,10 @@ export function createMainChart(container, opts = {}) {
             });
     }
 
-    return { render, highlight, setBoxes, setTargets, toSvg, legendItems: () => legendItems };
+    return { render, highlight, setBoxes, setTargets, toSvg, legendItems: () => legendItems,
+        // the band's y range where the y axis as drawn leaves part of it out, else null (a gallery pane says so)
+        bandBeyond: () => (model && !(model.hidden ?? new Set()).has('band') && cutsBand(sy.domain(), bandY)
+            ? bandY : null) };
 }
 
 function sameValues(a, b) {

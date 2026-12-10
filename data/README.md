@@ -46,7 +46,8 @@ hold an observation, and the fit at the app's defaults as a polyline (`src/core/
 file nor fits it when it opens; the fits themselves are quick (half a second for all of them). A thumbnail is what
 choosing the data set shows first: a signal at its own n and σ and seed 1, the fit at the defaults. What it does
 not show: density (observations that share a pixel are one dot), the region, and the chart's own y axis, which
-also covers the region and is rounded. It goes stale when a data file, a default or the fitter changes; the test
+also covers the region (as far as a fifth of the data's and the fit's range beyond them) and is rounded. It goes
+stale when a data file, a default or the fitter changes; the test
 compares the observations' pixels exactly and the curve within half a pixel, and `npm run data:thumbnails --
 --check` says which are stale. The data sets in `localdata/` get theirs in `localdata/thumbnails.json`, which git
 ignores.

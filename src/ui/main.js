@@ -2006,6 +2006,7 @@ async function startup() {
             return;
         }
         drawInto(pane.chart, view);
+        const beyond = pane.chart.bandBeyond();
         const where = view.result.region.kind === 'An' ? 'Aₙ' : 'the band';
         const { line, outside } = paneSummary(view);
         const fit = view.phase2.fit;
@@ -2021,7 +2022,11 @@ async function startup() {
         pane.summary.title = [line + (outside ? PANE_SUMMARY_SEP + outside : ''), view.result.region.label,
             fit.leaving === 0 ? `The fit stays inside ${where}.`
                 : `The fit leaves ${where} at ${fmtInt(fit.leaving)} ${view.result.region.kind === 'An' ? 'intervals'
-                    : 'check-grid points'}, by up to ${fmt(fit.maxRatio)} half-widths.`, ...view.data.notes].join('\n');
+                    : 'check-grid points'}, by up to ${fmt(fit.maxRatio)} half-widths.`,
+            // a pane has no axis to zoom: where its y range leaves part of the band out, its tooltip says so
+            ...(beyond ? [`The band reaches beyond the pane's y range, from ${fmt(beyond[0])} to ${fmt(beyond[1])}; `
+                + 'open the pane (↗) to zoom out.'] : []),
+            ...view.data.notes].join('\n');
     }
 
     /**

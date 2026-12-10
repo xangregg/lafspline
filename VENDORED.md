@@ -172,6 +172,11 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   dashed), the turns allowed shaded as a fan, and a knob at each limit line's end; the caller gives the geometry
   as functions (`end`, `value`), since it is that of the frame the turn is read in, not the view's. Such a
   knob's `toValue` turns the pointer's x and y into the limit, in the feature's units, before `onMove` gets it.
+- `src/ui/chart.js`: a band sets the y scale only as far as a fifth of the range of everything else beyond it on
+  each side (`src/ui/yrange.js`, lafspline's own; the earlier project's chart covered the band whole). The chart says
+  under the plot when its axis leaves part of the band out, with a button that zooms out to all of it; the widest
+  view is measured from the range with the whole band, and `bandBeyond()` gives a gallery pane the band's range
+  where its axis cuts it. Tests added.
 - `src/core/datasets.js`: an optional metadata key, `short`, a label of at most `SHORT_LABEL_MAX` (16)
   characters for where the label does not fit (above a thumbnail in the example picker); it is in the index
   entry when given, and a longer or empty one is an error. `src/core/signals.js`: each of `SIGNALS` has a

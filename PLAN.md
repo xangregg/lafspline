@@ -1412,8 +1412,27 @@ the default fit, toward straight, is a line.
         data's. No UI check drove the menu (they set the link), so none was rewritten: a ninth drives the
         picker. A bug found on the way, by hand: from a link to the user's own data, Example showed the first
         example with a button that named none; the controls now set the button from the state (not in the
-        ninth check, which cannot open a page anew). Not done: a thumbnail on the button itself, and the fit drawn for a data set without a written
-        one.
+        ninth check, which cannot open a page anew). Not done: a thumbnail on the button itself, and the fit
+        drawn for a data set without a written one.
+- [x] A band far taller than the data does not set the y axis the chart starts from (2026-12-09). Where x is
+      sparse the band can be several times the data's range (the ozone readings by wind speed: −577 to 560 over
+      data from 1 to 168, 6.8 times), and an axis that covered it whole left the data and the fit in a strip.
+      The axis now covers the observations, the true f, the fits and the anchors whole, and the band as far as a
+      fifth of their range beyond them on each side (`src/ui/yrange.js` REGION_REACH = 0.2, by decision; half
+      was tried first), so they fill at least 71% of that range, and somewhat less of the axis once it is
+      rounded out to its ticks (the ozone readings: 64% of −40 to 220, where they had 15%; 42% of −100 to 300 at
+      a half); each side is limited by itself, so the axis moves steadily as a band widens. At the defaults that
+      cuts the band of 11 of the 39, read in the gallery's panes: the ozone readings, life expectancy by income,
+      the share rise, dog ages, the yield plateau, the xkcd points, the Colorado's peaks, bike rentals, chess
+      recall, fuel economy and the exam pass rates (4 at a half; the ozone readings alone at one range a side).
+      The band itself is not changed. The single view says under the plot when the axis leaves part of the band
+      out, with the band's range and a button that zooms out to all of it; zooming out is measured from the
+      range with the whole band (ten times it at most), and Reset axes or a double-click comes back to the
+      limited one. The gallery's panes, the chart exports and the animated export follow the same axis; a pane,
+      which cannot zoom, says in its tooltip that the band reaches beyond it. An exported chart clips the band
+      at its plot, as the page does, and has no note (read in the exported SVG and the animated SVG of the ozone
+      readings). The band's center, a fit line, still counts whole (it leaves the data's range by 8% of it at
+      most on the 39). A hidden band still sets the axis, as before, within the limit.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project
