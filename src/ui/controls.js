@@ -15,6 +15,7 @@ import {
 } from './urlstate.js';
 import { fmtExp } from './format.js';
 import { infoIcon, setInfo } from './info.js';
+import { sourcePicker } from './picker.js';
 
 const DEBOUNCE = 300; // ms for typed input
 const USER = 'user';
@@ -116,7 +117,9 @@ const TIPS = {
     source: 'Where the data come from:\n'
         + '- **Example**: bundled data sets, simulated signals (a curve with Gaussian noise added, or 1 or 0 '
         + 'drawn with the curve as the probability of 1), and data sets kept on '
-        + 'this machine (localdata/, listed only when served locally).\n'
+        + 'this machine (localdata/, listed only when served locally). The button opens them as a grid of '
+        + 'thumbnails, each the observations and the fit at the default settings: click one, or type to filter '
+        + 'and use the arrow keys and Enter.\n'
         + '- **File**: a CSV or TSV file from this computer.\n'
         + '- **Text**: CSV or TSV typed or pasted, or cells copied from a spreadsheet (tab-separated).\n'
         + 'A file or text dropped anywhere on this area is read as well.',
@@ -501,23 +504,6 @@ export function leveledRise(st) {
     return LEVEL_RISE_FACTOR * (1 - st.levelSpan) * (st.levelSpan + longest) / 2 * st.leveling;
 }
 
-export function sourceSelect(examples, local) {
-    const source = el('select');
-    if (examples.length) {
-        source.append(el('optgroup', { label: 'Examples' },
-            examples.map(e => el('option', { value: `example:${e.id}`, text: e.label }))));
-    }
-    if (local.length) {
-        source.append(el('optgroup', { label: 'Local data (not published)' },
-            local.map(e => el('option', { value: `local:${e.id}`, text: e.label }))));
-    }
-    const sim = el('optgroup', { label: 'Simulated' });
-    for (const [key, spec] of Object.entries(SIGNALS))
-        sim.append(el('option', { value: key, text: spec.label }));
-    source.append(sim);
-    return source;
-}
-
 /**
  * Build the controls.
  *
@@ -567,12 +553,13 @@ export function createControls(container, state, onChange, examples = [], local 
     };
 
     // --- data
-    const source = sourceSelect(examples, local);
-    source.id = 'source';
-    source.value = state.source;
-    source.addEventListener('change', () => {
-        const patch = { source: source.value };
-        const spec = SIGNALS[source.value];
+    // the picker of a data set (picker.js); with the user's own data it names none, and its panel is hidden
+    const source = sourcePicker(examples, local);
+    source.node.id = 'source';
+    source.set(state.source);
+    source.onChange(value => {
+        const patch = { source: value };
+        const spec = SIGNALS[value];
         if (spec) {
             patch.n = Math.min(spec.n, MAX_N);
             patch.sigma = spec.sigma;
@@ -624,7 +611,7 @@ export function createControls(container, state, onChange, examples = [], local 
     yCol.addEventListener('change', () => onChange({ yCol: Number(yCol.value) }));
     const columnsRow = el('div', { class: 'row' },
         [field('x column', xCol, TIPS.xCol), field('y column', yCol, TIPS.yCol)]);
-    const examplePanel = el('div', {}, [source]);
+    const examplePanel = el('div', {}, [source.node]);
     const filePanel = el('div', {}, [el('div', { class: 'file-row' }, [openButton, fileName, file]), fileProblem]);
     const textPanel = el('div', {}, [text]);
     const modeButtons = SOURCE_MODES.map(([value, label]) => el('button', { type: 'button', text: label,
@@ -649,7 +636,7 @@ export function createControls(container, state, onChange, examples = [], local 
             if (m === 'example') {
                 showMode(m);
                 if (current.source === USER)
-                    onChange({ source: lastExample ?? source.options[0].value });
+                    onChange({ source: lastExample ?? source.first });
                 return;
             }
             userMode = m;
@@ -683,8 +670,8 @@ export function createControls(container, state, onChange, examples = [], local 
         }
         loadText(await f.text(), 'file', f.name);
     }
-    source.addEventListener('change', () => {
-        lastExample = source.value;
+    source.onChange(value => {
+        lastExample = value;
     });
     const modeBar = el('div', { class: 'segmented', role: 'group', 'aria-label': 'Data source' }, modeButtons);
     const sourceArea = el('div', { class: 'source-area' }, [
@@ -949,6 +936,9 @@ export function createControls(container, state, onChange, examples = [], local 
         // the gallery's panes choose their own data; the seed and true f apply to its simulated ones
         const gallery = st.view === 'gallery';
         current = st;
+        // the button names the data set shown: after the user's own data, Example goes to one it has not shown yet
+        if (st.source !== USER && source.get() !== st.source)
+            source.set(st.source);
         sourceArea.hidden = gallery;
         galleryNote.hidden = !gallery;
         simBox.hidden = !gallery && !SIGNALS[st.source];

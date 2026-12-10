@@ -40,7 +40,7 @@ Each `.csv` file here appears in the app's dataset list under **Examples** and i
 
 ## Thumbnails
 
-`data/thumbnails.json` has every example and every signal of the menu as a picture of 96 × 72 px: the pixels that
+`data/thumbnails.json` has every example and every signal of the picker as a picture of 96 × 72 px: the pixels that
 hold an observation, and the fit at the app's defaults as a polyline (`src/core/thumbnail.js` has the format;
 `tools/make-thumbnails.mjs` writes it). It is one file so that the picker asks once, and neither reads every data
 file nor fits it when it opens; the fits themselves are quick (half a second for all of them). A thumbnail is what
@@ -50,6 +50,18 @@ also covers the region and is rounded. It goes stale when a data file, a default
 compares the observations' pixels exactly and the curve within half a pixel, and `npm run data:thumbnails --
 --check` says which are stale. The data sets in `localdata/` get theirs in `localdata/thumbnails.json`, which git
 ignores.
+
+The picker (`src/ui/picker.js`) is the grid these are drawn in: a short label over each, the full label of the
+cell under the pointer or with the focus in a line of the popup, a section starting a new row. It says under the
+grid what a thumbnail is, the fit at the defaults and not at the settings now. A data set without a written
+thumbnail has its observations drawn from its data and no curve, and the popup counts those. No test guards
+`localdata/thumbnails.json`, so a thumbnail of it is used only where its points are those of the file as it is
+now; a local data set whose file changed since, or whose written curve reaches beyond its observations and so
+widened the frame, is drawn as its observations alone until `npm run data:thumbnails` is run again. That
+comparison catches a changed file and nothing else: after a change of a default or of the fitter a local data
+set's curve is the fit at the defaults of the day the file was written, until the command is run again. The file is
+asked for only where the server's listing shows it (`npm run serve`); other servers show the local data sets'
+observations alone.
 
 ## Keeping one local
 

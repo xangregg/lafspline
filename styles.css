@@ -384,7 +384,7 @@ body.gallery main {
     margin-bottom: 0.3rem;
 }
 
-.pane-head select {
+.pane-head .picker-button {
     flex: 1;
     min-width: 0;
 }
@@ -1067,6 +1067,162 @@ footer a {
     color: var(--ink);
     border-color: var(--ink-2);
     outline: none;
+}
+
+/* --- the picker of a data set (src/ui/picker.js): a button, and one popup with a grid of thumbnails */
+.picker-button {
+    position: relative;
+    width: 100%;
+    padding: 0.2rem 1.3rem 0.2rem 0.4rem;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.picker-button::after {
+    content: '▾';
+    position: absolute;
+    right: 0.4rem;
+    color: var(--ink-2);
+}
+
+.picker-popup {
+    /* a cell's width: the thumbnail (96 px, src/core/thumbnail.js THUMB_WIDTH) with the cell's padding and border */
+    --picker-cell: 104px;
+    --picker-gap: 4px;
+    --picker-columns: 8; /* at most, where the viewport has the width */
+    position: absolute;
+    z-index: 40; /* above the export menu's list (30) */
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    /* the columns, their gaps, the padding and room for a scrollbar */
+    width: min(calc(var(--picker-columns) * (var(--picker-cell) + var(--picker-gap)) + 2rem), calc(100vw - 16px));
+    padding: 0.5rem 0.6rem;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    font-size: 0.8rem;
+    outline: none;
+}
+
+.picker-top {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+    margin-bottom: 0.3rem;
+}
+
+.picker-filter {
+    flex: none;
+    width: 9rem;
+    font: inherit;
+    padding: 0.15rem 0.3rem;
+}
+
+.picker-label {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.picker-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.picker-popup h3 {
+    margin: 0.35rem 0 0.15rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+}
+
+.picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--picker-cell), 1fr));
+    gap: var(--picker-gap);
+}
+
+.picker-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    padding: 2px 3px 3px;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 5px;
+}
+
+.picker-cell:hover,
+.picker-cell:focus-visible {
+    background: var(--highlight);
+    border-color: var(--axis);
+}
+
+.picker-cell:focus-visible {
+    outline: 2px solid var(--series-1);
+    outline-offset: -1px;
+}
+
+.picker-cell[aria-current] {
+    border-color: var(--series-1);
+}
+
+.picker-short {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.72rem;
+    line-height: 1.35;
+}
+
+.picker-cell[aria-current] .picker-short {
+    font-weight: 600;
+}
+
+.picker-cell svg {
+    display: block;
+    flex: none;
+    background: var(--page);
+    border-radius: 3px;
+}
+
+.picker-points {
+    fill: none;
+    stroke: var(--muted);
+    stroke-linecap: round;
+}
+
+.picker-fit {
+    fill: none;
+    stroke: var(--series-1);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.picker-none,
+.picker-note {
+    margin: 0.4rem 0 0;
+    color: var(--ink-2);
+}
+
+.picker-note {
+    font-size: 0.72rem;
+    line-height: 1.35;
 }
 
 .info-tip {

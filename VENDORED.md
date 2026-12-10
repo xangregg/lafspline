@@ -36,7 +36,9 @@ as boxes for phase 2) is lafspline's own.
 `urlstate.js` (+ test): copied in phase 2 with the field table rewritten (see below).
 `main.js` and `controls.js` are lafspline's own, patterned on the earlier project's (the data source, paste/drop and
 example loading code, and the URL hash and Copy link wiring, are the earlier project's). `format.js` and `info.js`
-(the ⓘ explanations) are lafspline's own.
+(the ⓘ explanations) are lafspline's own. So is `picker.js`, the grid of thumbnails a data set is chosen from,
+which took the place of the earlier project's menu of sources (`controls.js` `sourceSelect`, a `<select>` with a
+group for the examples, the local data sets and the signals) in the control panel and above each gallery pane.
 Not copied: `residual.js` (Aₙ's residual view). Phase 4 draws the boxes of the tightest level on the main chart
 instead.
 

@@ -34,7 +34,7 @@ index.html              import map, layout, loads src/ui/main.js as a module
 styles.css
 src/core/               pure algorithms: pspline.js (basis, penalties, solve, λ choice), band.js (phase-1 region),
                         fit.js (phase-2 fit); modules copied from the earlier project (see VENDORED.md)
-src/ui/                 D3 charts, controls, state
+src/ui/                 D3 charts, controls, state; picker.js is the grid of thumbnails a data set is chosen from
 src/lp-worker.js        module Web Worker wrapping HiGHS (if the QP solver is used)
 vendor/highs/           highs.mjs + highs.wasm copied from node_modules/highs/build/
 data/                   example data sets (CSV with # label: / # source: lines), index.json and thumbnails.json

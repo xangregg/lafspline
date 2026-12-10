@@ -12,6 +12,7 @@
 
 import * as d3 from 'd3';
 import { simulate, signalFunction, SIGNALS } from '../core/signals.js';
+import { THUMB_SEED } from '../core/thumbnail.js';
 import { parseTable, prepareXY, rowIndex } from '../core/data.js';
 import { readDataset, splitMetadata, datasetId, indexEntry } from '../core/datasets.js';
 import { bandRegion, checkBand, checkGrid } from '../core/band.js';
@@ -31,7 +32,8 @@ import { lambdaSourceName, lambdaScale } from '../core/thumb.js';
 import { familyIntervals, familyLevels } from '../core/intervals.js';
 import { tauFromSample } from '../core/calibrate.js';
 import { constraintBoxes } from '../core/region.js';
-import { createControls, sourceSelect, leveledRise } from './controls.js';
+import { createControls, leveledRise } from './controls.js';
+import { sourcePicker, setPickerSources } from './picker.js';
 import { infoIcon } from './info.js';
 import { stateToHash, hashToState, AN_MAX_SEGMENTS, MAX_N, PANE_COUNTS, FEATURE_SCALE_START, AN_SHARE_START,
     BOOT_REGIONS } from './urlstate.js';
@@ -83,6 +85,10 @@ const LOCAL_INDEX = 'index.json'; // in LOCAL_DIR: a JSON array of CSV file name
 const LOCAL_PROBE = 'README.md'; // in LOCAL_DIR, committed, so it is always there to ask
 const LISTING_SERVER = /^SimpleHTTP\//; // the Server header of Python's http.server, which lists directories
 const LOCAL_TARGETS = 'targets/'; // in LOCAL_DIR: the local data sets' targets (src/ui/targets.js)
+// in LOCAL_DIR: the local data sets' thumbnails, if npm run data:thumbnails wrote them (src/ui/picker.js). Asked
+// for only where a listing shows the file: a request for one that is not there is a failed load.
+const LOCAL_THUMBNAILS = 'thumbnails.json';
+let localThumbnails = false;
 // Whether LOCAL_DIR has targets to ask for, known once the local data sets are listed: a listing shows the
 // directory; without a listing, npm run data:index, which that server needs anyway, writes its index.
 let localTargets = false;
@@ -1349,6 +1355,7 @@ async function localFileNames() {
         const names = [...page.querySelectorAll('a[href]')]
             .map(a => decodeURIComponent(a.getAttribute('href').split(/[?#]/)[0]));
         localTargets = names.includes(LOCAL_TARGETS);
+        localThumbnails = names.includes(LOCAL_THUMBNAILS);
         return names.filter(name => name.endsWith('.csv'));
     }
     const response = await fetch(LOCAL_DIR + LOCAL_INDEX, { cache: 'no-store' });
@@ -1556,6 +1563,16 @@ async function startup() {
             update();
         scheduleHash();
     };
+    // the picker's thumbnails that data/thumbnails.json does not hold: a data set's observations, for its points
+    setPickerSources({
+        localUrl: localThumbnails ? LOCAL_DIR + LOCAL_THUMBNAILS : null,
+        dataOf: async source => {
+            if (examples.has(source))
+                await ensureText(source);
+            const data = deriveData({ ...paneState(source), seed: THUMB_SEED }, exampleTexts, examples);
+            return data.x ? { x: data.x, y: data.y } : null;
+        },
+    });
     let controls = createControls(controlsEl, state, onChange, exampleList, localList);
     function rebuildControls() {
         controlsEl.replaceChildren();
@@ -1894,11 +1911,10 @@ async function startup() {
         root.className = 'pane';
         const head = document.createElement('div');
         head.className = 'pane-head';
-        const select = sourceSelect(exampleList, localList);
-        select.setAttribute('aria-label', `Data set in pane ${i + 1}`);
-        select.addEventListener('change', () => {
+        const select = sourcePicker(exampleList, localList, `Data set in pane ${i + 1}`);
+        select.onChange(value => {
             const next = [...state.panes];
-            next[i] = select.value;
+            next[i] = value;
             onChange({ panes: next });
         });
         const open = document.createElement('button');
@@ -1908,7 +1924,7 @@ async function startup() {
         open.title = 'Open this data set in the single view, with its readouts';
         open.setAttribute('aria-label', `Open pane ${i + 1} in the single view`);
         open.addEventListener('click', () => openPane(i));
-        head.append(select, open);
+        head.append(select.node, open);
         const chartEl = document.createElement('div');
         const summary = document.createElement('p');
         summary.className = 'pane-summary';
@@ -1926,7 +1942,7 @@ async function startup() {
             panes.push(makePane(panes.length));
         panes.forEach((pane, i) => {
             pane.source = state.panes[i];
-            pane.select.value = pane.source;
+            pane.select.set(pane.source);
         });
         paneCount.value = String(state.panes.length);
         galleryGrid.classList.toggle('three', state.panes.length >= THREE_ACROSS);
@@ -1978,7 +1994,7 @@ async function startup() {
         if (!view)
             return;
         pane.root.classList.remove('stale');
-        pane.select.title = view.data.label ?? '';
+        pane.select.node.title = view.data.label ?? '';
         const problem = view.data.error ?? (view.result.error
             ? `No ${state.region === 'An' ? 'Aₙ' : 'band'}: ${view.result.error}`
             : view.fitError ? `No fit: ${view.fitError}` : null);
@@ -2044,7 +2060,7 @@ async function startup() {
             pane.root.classList.add('stale');
         for (let i = 0; i < todo.length; i++) {
             const pane = todo[i];
-            status.classed('error', false).text(`Gallery: computing ${pane.select.selectedOptions[0]?.text ?? ''} `
+            status.classed('error', false).text(`Gallery: computing ${pane.select.node.textContent} `
                 + `(${i + 1} of ${todo.length})…`);
             // let the page paint the panes done so far before the next (a band can take a second)
             await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));

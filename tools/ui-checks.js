@@ -24,6 +24,11 @@
 //    bootstrap band at 8%, the default before, is a link with both fields.
 //    A link to shaped bends brings the other knobs back, and a link that names no penalty shows leveled
 //    differences, the default (since 2026-12-07; shaped bends before).
+// 9. The picker of a data set (src/ui/picker.js), which took the menu's place: its button opens a grid with a cell
+//    for every example and signal, each with its observations drawn and the chosen one marked and focused; a
+//    cell under the pointer has its full label in the popup; the filter leaves the cells that match; the arrow
+//    keys move the focus, Enter chooses (the button, the link and the chart follow) and Escape closes with
+//    nothing changed and the focus back on the button.
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -303,6 +308,66 @@
                 + `citing that scale's simulated coverage ${cited}, the bootstrap band at 8% by a link ${boot}`);
         }
         results.push({ key: 'default region', ok: band && cited && boot });
+    }
+
+    {
+        const before = location.hash;
+        const button = document.getElementById('source');
+        const was = button.value;
+        const press = (target, key) => target.dispatchEvent(new KeyboardEvent('keydown',
+            { key, bubbles: true, cancelable: true }));
+        button.click();
+        await wait(1500); // the thumbnails are fetched when the popup is first opened
+        const popup = document.querySelector('.picker-popup');
+        const cells = [...(popup?.querySelectorAll('.picker-cell') ?? [])];
+        const listed = (await (await fetch('data/index.json')).json()).length;
+        const { SIGNALS } = await import(new URL('src/core/signals.js', document.baseURI).href);
+        const local = cells.filter(cell => cell.dataset.source.startsWith('local:')).length;
+        const all = Boolean(popup) && !popup.hidden && cells.length - local === listed + Object.keys(SIGNALS).length;
+        const drawn = cells.every(cell => cell.querySelector('.picker-points')?.getAttribute('d'));
+        const current = cells.filter(cell => cell.hasAttribute('aria-current'));
+        const marked = current.length === 1 && current[0].dataset.source === was
+            && document.activeElement === current[0];
+        const label = () => popup.querySelector('.picker-label').textContent;
+        const nile = cells.find(cell => cell.dataset.source === 'example:nile-flow');
+        nile?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        const named = Boolean(nile) && label() === nile.getAttribute('aria-label');
+        const filter = popup.querySelector('.picker-filter');
+        filter.value = 'nile';
+        filter.dispatchEvent(new Event('input', { bubbles: true }));
+        const left = cells.filter(cell => !cell.hidden);
+        const filtered = left.length >= 1 && left.length < cells.length
+            && left.every(cell => /nile/i.test(cell.textContent + cell.getAttribute('aria-label')));
+        press(filter, 'ArrowDown');
+        const entered = document.activeElement === left[0];
+        press(left[0], 'Enter');
+        await wait(2500);
+        const chosen = popup.hidden && button.value === left[0].dataset.source
+            && button.textContent === left[0].getAttribute('aria-label') && document.activeElement === button
+            && location.hash.includes(encodeURIComponent(button.value))
+            && document.getElementById('status').textContent.startsWith(button.textContent);
+        // the arrows, then Escape: nothing chosen
+        press(button, 'ArrowDown');
+        await wait(100);
+        const at = cells.indexOf(document.activeElement);
+        press(cells[at], 'ArrowRight');
+        const right = cells.indexOf(document.activeElement) === at + 1;
+        press(document.activeElement, 'ArrowLeft');
+        const back = cells.indexOf(document.activeElement) === at;
+        const value = button.value;
+        press(document.activeElement, 'Escape');
+        const closed = popup.hidden && button.value === value && document.activeElement === button
+            && button.getAttribute('aria-expanded') === 'false';
+        location.hash = before;
+        await wait(2500);
+        const ok = all && drawn && marked && named && filtered && entered && chosen && right && back && closed;
+        if (!ok) {
+            console.error(`the picker: a cell for every example and signal ${all}, each drawn ${drawn}, the chosen `
+                + `one marked and focused ${marked}, the full label on hover ${named}, the filter ${filtered}, down `
+                + `from the filter ${entered}, Enter chooses ${chosen}, right ${right} and left ${back}, Escape `
+                + `closes ${closed}`);
+        }
+        results.push({ key: 'picker', ok });
     }
 
     return results;

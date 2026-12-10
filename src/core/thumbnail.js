@@ -16,6 +16,8 @@ export const THUMB_HEIGHT = 72; // px
 export const THUMB_PAD = 3; // px, the margin around the frame, so that a dot or a line at its edge is drawn whole
 export const CURVE_TOL = 0.25; // px: how far (in y, at any x) the simplified curve may be from the one given
 export const CURVE_DIGITS = 1; // decimals of a px a curve's coordinates are written to
+// the seed a simulated signal's thumbnail is drawn at: the one the app starts a signal at (src/ui/main.js)
+export const THUMB_SEED = 1;
 
 /**
  * @typedef {object} ThumbFrame  what the thumbnail shows: these ranges fill it but for its margin

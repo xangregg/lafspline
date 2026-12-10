@@ -1372,7 +1372,7 @@ the default fit, toward straight, is a line.
       dependency: an exact palette up to 256 colors, else median cut; LZW) is tested against an independent decoder,
       and Chrome decodes the exports frame by frame; the animated SVG is CSS keyframes, no script, and shows the
       last step where SVG does not animate. The frames follow the page's theme, light or dark, by choice.
-- [ ] A picker for the examples in place of the menu, which 30 examples and 9 signals have outgrown: a grid of
+- [x] A picker for the examples in place of the menu, which 30 examples and 9 signals have outgrown: a grid of
       thumbnails that drops down, a short label above each, the full label shown on hover or focus, a section
       starting a new row; used in the control panel and above each gallery pane.
   - [x] Its data (2026-12-09). Short labels: a `# short:` line in every example's file (16 characters at most,
@@ -1401,8 +1401,19 @@ the default fit, toward straight, is a line.
         made (4 of 10 seeds at 8%; 1 of 10 at a slope of 3, none of seeds 1 to 5). Open, and shown by the
         truth on the chart: the default band misses the true curve somewhere on 9 of 10 seeds; see
         targets/README.md.
-  - [ ] The picker itself (`src/ui`), with keys for the grid, a filter box, the points alone for a data set
-        without a written thumbnail, and the UI checks that drive the menu rewritten.
+  - [x] The picker itself (2026-12-09, `src/ui/picker.js`): a button with the chosen data set's label, and one
+        popup for every picker of the page, its thumbnails built once. Up to 8 cells to a row, fewer where the
+        viewport is narrower, the popup scrolling inside where it is shorter. Keys: the arrows, Home and End
+        move through the grid (up and down keep the column across sections), Enter or space chooses, Escape
+        closes, Tab goes between the filter and the grid; typing on a cell goes to the filter, which keeps the cells with every word typed in their
+        short or full label. The popup says what a thumbnail is (the fit at the defaults, a signal at seed 1,
+        not the settings now) and counts the cells without a curve. A data set without a written thumbnail has
+        its points drawn from its data; a local one's written thumbnail is used only while its points are the
+        data's. No UI check drove the menu (they set the link), so none was rewritten: a ninth drives the
+        picker. A bug found on the way, by hand: from a link to the user's own data, Example showed the first
+        example with a button that named none; the controls now set the button from the state (not in the
+        ninth check, which cannot open a page anew). Not done: a thumbnail on the button itself, and the fit drawn for a data set without a written
+        one.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

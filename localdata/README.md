@@ -15,6 +15,10 @@ letters, digits and hyphens, ending in `.csv`.
 
 A link to a local data set (`#source=local:…`) works only where the same file is in `localdata/`.
 
+In the app's picker a local data set's thumbnail is its observations. `npm run data:thumbnails` adds the fit at
+the defaults (`thumbnails.json` here, ignored by git too); the app uses it with `npm run serve` and only while
+the file's observations are still those the thumbnail was made from.
+
 `targets/` here holds the targets of these data sets (what a good fit shows on each; see `targets/README.md` at
 the top of the project), ignored by git with the data. `npm run targets:draft` starts one for each data set that
 has none, and the app's target editor saves here.

@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readDataset } from '../src/core/datasets.js';
 import { simulate, SIGNALS } from '../src/core/signals.js';
-import { thumbnail, THUMB_WIDTH, THUMB_HEIGHT, CURVE_TOL } from '../src/core/thumbnail.js';
+import { thumbnail, THUMB_WIDTH, THUMB_HEIGHT, CURVE_TOL, THUMB_SEED } from '../src/core/thumbnail.js';
 import { defaultRegion, fitAt, KNOB_DEFAULTS } from './screen-knobs.mjs';
 import { loadLocalDataSets } from './targets.mjs';
 
@@ -28,7 +28,7 @@ const DATA_DIR = new URL('../data/', import.meta.url);
 const LOCAL_DIR = new URL('../localdata/', import.meta.url);
 const FILE = 'thumbnails.json';
 const EXAMPLE_PREFIX = 'example:'; // as in the app's links
-export const THUMB_SEED = 1; // the seed the app starts a signal at (src/ui/main.js, its state's seed)
+export { THUMB_SEED }; // src/core/thumbnail.js has it, for the app's picker, which draws a signal's points at it
 export const STALE_TOL = 2 * CURVE_TOL; // px: a written curve this near a fresh one is the same curve (two
 // simplifications of one curve are within CURVE_TOL and a rounding of it each, 0.39 px together)
 const ABOUT = 'points: the pixels that hold an observation, each once, x then y; fit: the fit at the app\'s '

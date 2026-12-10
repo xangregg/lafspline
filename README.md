@@ -24,8 +24,8 @@ Every fit reports which region it was checked against, whether it stays inside, 
 which assumptions; approximate methods say so. The page's ⓘ tips and its About panel explain each setting.
 
 It runs entirely in the browser: no server, no build step, and your data never leaves the page (the page counts
-visits with [Plausible](https://plausible.io/), without cookies). Choose an example data set or a simulated signal,
-or paste or drop your own CSV. Settings live in the address bar, so a link shares a view; the
+visits with [Plausible](https://plausible.io/), without cookies). Choose an example data set or a simulated signal
+from a grid of thumbnails, or paste or drop your own CSV. Settings live in the address bar, so a link shares a view; the
 Gallery shows several data sets with the same settings; Export saves the data and fits as CSV, the chart as SVG,
 PNG or JPEG, and the fit built up step by step as an animated GIF or SVG.
 
@@ -197,7 +197,7 @@ Coverage figures from simulations (`tools/sim-band.mjs`, `tools/sim-an.mjs`) are
 The example data sets are third-party measurements, included for demonstration with their sources cited in each
 file and shown with every fit, except four that are simulated and say so in their labels: stand-ins, each with
 the shape and the scale of a data set that cannot be
-shared and none of its measurements (`tools/make-stand-ins.mjs`). The simulated signals of the menu are drawn in
+shared and none of its measurements (`tools/make-stand-ins.mjs`). The simulated signals of the picker are drawn in
 the page, with a seed: curves with Gaussian noise added, and the exam pass rates, 1 or 0 by hours of study drawn
 with a logistic probability. The measurements are not covered by lafspline's license; their own
 terms apply. Two of them
