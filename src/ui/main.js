@@ -310,10 +310,17 @@ function deriveData(st, exampleTexts, examples) {
         story = SIGNAL_STORIES[st.source] ?? {};
         noise = spec.noise ?? 'gaussian';
         dataKey = `${st.source}|${st.n}|${st.sigma}|${st.seed}`;
-        // a signal with an x range of its own has its design points there, evenly spaced as the others' are
-        const design = spec.x ? `xᵢ = ${fmt(spec.x[0])} + ${fmt(spec.x[1] - spec.x[0])}·i/n` : 'tᵢ = i/n';
-        const draw = noise === 'bernoulli' ? 'y = 1 with probability f(x), else 0'
-            : `y = f(t) + ${fmt(st.sigma)}·Z`;
+        // a signal with an x range of its own has its design points there, evenly spaced as the others' are; one
+        // with drawn x has them where its own density puts them, and one with a spread has noise that changes
+        // along x: the note gives both as the signal's own formulas
+        let design = spec.x ? `xᵢ = ${fmt(spec.x[0])} + ${fmt(spec.x[1] - spec.x[0])}·i/n` : 'tᵢ = i/n';
+        if (spec.place)
+            design = `t = ${spec.says.x} for U uniform, drawn by the seed and sorted`;
+        let draw = `y = f(t) + ${fmt(st.sigma)}·Z`;
+        if (noise === 'bernoulli')
+            draw = 'y = 1 with probability f(x), else 0';
+        else if (spec.spread)
+            draw = `y = f(t) + ${spec.says.noise}·Z with σ = ${fmt(st.sigma)}`;
         notes.push(`${design}; ${draw}, seed ${st.seed}`);
     }
     const n = y.length;

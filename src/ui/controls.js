@@ -116,16 +116,22 @@ const PENALTY_OPTIONS = [
 const TIPS = {
     source: 'Where the data come from:\n'
         + '- **Example**: bundled data sets, simulated signals (a curve with Gaussian noise added, or 1 or 0 '
-        + 'drawn with the curve as the probability of 1), and data sets kept on '
+        + 'drawn with the curve as the probability of 1; the last four with unevenly spaced x or noise that '
+        + 'changes along x), and data sets kept on '
         + 'this machine (localdata/, listed only when served locally). The button opens them as a grid of '
         + 'thumbnails, each the observations and the fit at the default settings: click one, or type to filter '
         + 'and use the arrow keys and Enter.\n'
         + '- **File**: a CSV or TSV file from this computer.\n'
         + '- **Text**: CSV or TSV typed or pasted, or cells copied from a spreadsheet (tab-separated).\n'
         + 'A file or text dropped anywhere on this area is read as well.',
-    n: 'Number of observations, evenly spaced: at x = i/n, or across the signal\'s own x range.',
-    sigma: 'Standard deviation of the Gaussian noise added to the signal. A signal that draws 1 or 0 has none.',
-    seed: 'Seed of the simulated noise: the same seed gives the same data.',
+    n: 'Number of observations, evenly spaced: at x = i/n, or across the signal\'s own x range. Three signals '
+        + 'draw their x instead, most of them at low x or none in a gap; the note under Data in the readouts '
+        + 'has the formula.',
+    sigma: 'Standard deviation of the Gaussian noise added to the signal. A signal that draws 1 or 0 has none. '
+        + 'Where a signal\'s noise changes along x, this is its sd where the signal\'s own multiplier is 1, and '
+        + 'the note under Data has the multiplier.',
+    seed: 'Seed of the simulated data: the same seed gives the same noise, and the same x where a signal '
+        + 'draws them.',
     xCol: 'The column for x; (row number) uses the order of the rows.',
     yCol: 'The column for y.',
     regionHead: 'Phase 1: a confidence region for f, from the data alone. The fit (phase 2) must stay inside it.',

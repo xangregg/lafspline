@@ -1433,6 +1433,29 @@ the default fit, toward straight, is a line.
       at its plot, as the page does, and has no note (read in the exported SVG and the animated SVG of the ozone
       readings). The band's center, a fit line, still counts whole (it leaves the data's range by 8% of it at
       most on the 39). A hidden band still sets the axis, as before, within the limit.
+- [x] Simulated signals with uneven x and changing noise (2026-12-09). Even spacing was never a constraint of
+      the fitter, which the examples show; it was what `simulate` did, x = i/n for every signal. A signal may
+      now have x drawn by the seed (`place`: tᵢ = place(Uᵢ), sorted) and noise whose sd changes along x
+      (`spread`, a multiple of σ). Four signals have them, after the exam pass rates, three with the curve of an
+      even signal so that the two can be set side by side: `sine-skewed` (sin(4πt) at x = U², half of them below
+      0.25), `ramp-gap` (the logistic ramp with no x from 0.35 to 0.65, where it goes from 2% to 98%),
+      `line-fan` (the straight line at even x, the noise's sd σ·(0.2 + 1.6t)) and `plateau-sparse` (1 − e^(−5t)
+      at x = U², n = 300, the noise's sd σ·(0.5 + 2t), σ = 0.1). The constants are round numbers set by hand and
+      not adjusted toward a score. The x are drawn, not a fixed uneven grid, so a new seed gives new x as it
+      gives new noise; the other choice, a fixed grid such as (i/n)², would keep `signalX` free of the seed and
+      was not taken. The signals before simulate as they did, draw for draw: the thumbnails' check complained of
+      the list of sources alone, and the suite of 35 reviewed targets reads 0.121 as before. The data's note
+      gives the formulas ("t = U^2 for U uniform, drawn by the seed and sorted; y = f(t) + σ·(0.5 + 2·t)·Z with
+      σ = 0.1, seed 1"), and σ in the controls is then the sd where the multiplier is 1. What the truth on the
+      chart shows at the defaults, seeds 1 to 10: the default region, a 90% band that assumes one σ, misses the
+      true curve somewhere on 7 seeds for `plateau-sparse` (by up to 1.66 half-widths), 3 for `sine-skewed` (up
+      to 1.07), 2 for `line-fan` (up to 1.24) and 1 for `ramp-gap` (1.18), and on none for the even sine, ramp
+      and line; the fit at the defaults was made on every one. The readouts say so in red and nothing was
+      changed in the region for it. In the gap of `ramp-gap` the band is 4 to 5 high over data of range 1.5, so
+      the y axis leaves part of it out, with the note. None of the four has a target, and the targets' tools
+      list them as such. The four stand-ins stay examples: the reason given when the exam pass rates moved, that
+      uneven x and changing noise were more than a signal carries, no longer holds, and whether they move is not
+      decided here.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

@@ -199,7 +199,9 @@ file and shown with every fit, except four that are simulated and say so in thei
 the shape and the scale of a data set that cannot be
 shared and none of its measurements (`tools/make-stand-ins.mjs`). The simulated signals of the picker are drawn in
 the page, with a seed: curves with Gaussian noise added, and the exam pass rates, 1 or 0 by hours of study drawn
-with a logistic probability. The measurements are not covered by lafspline's license; their own
+with a logistic probability. Most have evenly spaced x and one noise level; four do not, on purpose: a sine with
+most of its x near 0, a logistic ramp with no x where it rises, a straight line whose noise grows with x, and a
+rise to a plateau that is sparse and noisy at high x. The measurements are not covered by lafspline's license; their own
 terms apply. Two of them
 are bundled on non-commercial terms: the xkcd points (CC BY-NC 2.5) and Kyoto's cherry blossom dates (© Yasuyuki
 Aono, with no license stated for the file; treated here under CC BY-NC-SA 4.0, the license of the repository they

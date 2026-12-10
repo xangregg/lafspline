@@ -182,13 +182,22 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   entry when given, and a longer or empty one is an error. `src/core/signals.js`: each of `SIGNALS` has a
   `short` label too. Additive; a page that holds an older `datasets.js` in its cache reports the new key as
   unknown for every example until the module is fetched again.
-- `src/core/signals.js`: a signal may have an x range of its own (`x: [xl, xr]`, its design points being
-  xl + (xr − xl)·i/n; `signalX(name, n)` gives them, `simulate` returns them as x, and `signalFunction` is then
-  a function of that x), axis titles (`axes`) and Bernoulli noise (`noise: 'bernoulli'`: y is 1 with probability
-  f and else 0, and σ is not read). `exam-pass` has all three and is last in `SIGNALS`. A signal without them
-  simulates as before, draw for draw. `src/ui/urlstate.js` leaves σ out of a link for such a signal;
-  `src/ui/story.js` has its intro and outro and words its first step for 0/1 draws. `EXAM_MIDPOINT` and
-  `EXAM_SLOPE` are exported, and the outro's formula is written from them, so that it follows the signal.
+- `src/core/signals.js`: a signal may have an x range of its own (`x: [xl, xr]`, its design points being xl + (xr −
+  xl)·i/n; `signalX(name, n)` gives them, `simulate` returns them as x, and `signalFunction` is then a function of
+  that x), axis titles (`axes`) and Bernoulli noise (`noise: 'bernoulli'`: y is 1 with probability f and else 0, and
+  σ is not read). `exam-pass` has all three and is after the signals there before it in `SIGNALS`. A signal without
+  them simulates as before, draw for draw. `src/ui/urlstate.js` leaves σ out of a link for such a signal;
+  `src/ui/story.js` has its intro and outro and words its first step for 0/1 draws. `EXAM_MIDPOINT` and `EXAM_SLOPE`
+  are exported, and the outro's formula is written from them, so that it follows the signal.
+- `src/core/signals.js`: a signal may have x drawn by the seed (`place`, the quantile function of the density of
+  x: tᵢ = place(Uᵢ), sorted, in place of i/n) and noise whose sd changes along x (`spread`, a multiple of σ at t),
+  with both as formulas for the data's note (`says`). Four signals have them and are after `exam-pass` in
+  `SIGNALS`: `sine-skewed`, `ramp-gap`, `line-fan` and `plateau-sparse`. The x are the first n uniforms of the
+  seed's generator and the noise comes after them, so `signalX(name, n, seed)` takes a seed for such a signal
+  (and throws without one), `signalValues` takes the positions to evaluate at as a fourth argument, and one
+  function (`positions`) gives a signal's t to all three. A signal with neither simulates as before, draw for
+  draw. Not with `sd`, whose rescaling is over the even design points. `src/ui/main.js` writes the data's note
+  from `says`.
 - `tools/check-page.mjs`: `--eval` runs only once `--until` is met, and an exception in it is listed with the other
   problems instead of ending the run, so a page that never started (modules reset by an overloaded server) reports
   why rather than an expression's TypeError. The dev server is now `tools/serve.py` (lafspline's own).

@@ -7,6 +7,12 @@
 // xl + (xr − xl)·tᵢ, and Bernoulli noise in place of Gaussian, y being 1 with probability f and else 0, for which
 // σ is not read. The exam pass rates have both: the textbook setting of logistic regression, pass or fail by
 // hours of study.
+//
+// Two more (lafspline): x drawn by the seed in place of the even tᵢ, with a density of the signal's own (place),
+// and noise whose sd changes along x (spread), since data are seldom evenly spaced or evenly noisy. Four signals
+// have them, each an even signal's curve where it has one, so that the two can be compared: a sine with most x
+// near 0, a logistic ramp with no x where it rises, a straight line whose noise grows with x, and a rise to a
+// plateau that is sparse and noisy at high x.
 
 import { createRng } from './rng.js';
 
@@ -25,6 +31,12 @@ const STEP_LEVELS = [0, 1, 0.5];
 const STEP_EDGE_TOL = 1e-9; // relative; t on an edge (n a multiple of 3) belongs to the span it starts
 const CLEVELAND_PIECES = 3; // equal spans of t, each with its own curve of z = 0 … 1 along the span
 const CLEVELAND_LEVEL = 5; // units of y: where the pieces meet
+// The signals with drawn x and changing noise. Set by hand in round numbers; none was adjusted toward a score.
+const SKEW_POWER = 2; // x = u^this for u uniform: at 2 half the x are below 0.25 and a tenth above 0.81
+const GAP = [0.35, 0.65]; // no x between these: the logistic ramp goes from 2% to 98% inside
+const FAN = [0.2, 1.6]; // the noise's sd as a multiple of σ: at x = 0, and its rise to x = 1 (1 at the middle)
+const PLATEAU_RATE = 5; // the rise to a plateau, 1 − e^(−this·t): 92% of the way at t = 0.5
+const PLATEAU_SPREAD = [0.5, 2]; // its noise's sd as a multiple of σ: at x = 0, and its rise to x = 1
 const EXAM_HOURS = [0.5, 6.5]; // hours of study: the range of x
 export const EXAM_MIDPOINT = 3; // hours at which the probability of passing is ½
 // per hour: the log odds of passing rise by this much for each hour, so the probability goes from 10% to 90% in
@@ -93,6 +105,11 @@ function cleveland(t) {
  * @property {'bernoulli'} [noise]  y is 1 with probability f and else 0, where the others add σ·Z to f
  * @property {[number, number]} [x]  the range of x, the design points being xl + (xr − xl)·tᵢ; [0, 1] without
  * @property {{x: string, y: string}} [axes]  axis titles, with units; t and y without
+ * @property {function(number): number} [place]  x drawn by the seed: tᵢ = place(Uᵢ) for uniform Uᵢ, sorted, in
+ *     place of i/n. Nondecreasing from [0, 1] to [0, 1], the quantile function of the density of x. Not with sd
+ * @property {function(number): number} [spread]  the noise's sd at t as a multiple of σ, positive; 1 without
+ * @property {{x?: string, noise?: string}} [says]  place and spread as formulas, for the data's note: x in U
+ *     (uniform), the noise's sd in σ and t
  * @property {number|null} sd  if set, f is rescaled so its sd over the design points equals this
  */
 
@@ -137,6 +154,41 @@ export const SIGNALS = {
         x: EXAM_HOURS,
         axes: { x: 'Hours of study', y: 'Passed (1) or failed (0)' },
     },
+    // from here: x drawn by the seed and noise that changes along x; after the others, which keep their places
+    'sine-skewed': {
+        label: 'sin(4πt), most x near 0',
+        short: 'Sine, skewed x',
+        f: t => Math.sin(4 * Math.PI * t),
+        n: 500, sigma: 0.2, sd: null,
+        place: u => u ** SKEW_POWER,
+        says: { x: `U^${SKEW_POWER}` },
+    },
+    'ramp-gap': {
+        label: 'Logistic ramp, no x where it rises',
+        short: 'Ramp with a gap',
+        f: t => 1 / (1 + Math.exp(-(t - RAMP_CENTER) / RAMP_SCALE)),
+        n: 500, sigma: 0.2, sd: null,
+        // half the x on each side of the gap, uniform there
+        place: u => (u < 0.5 ? 2 * u * GAP[0] : GAP[1] + (2 * u - 1) * (1 - GAP[1])),
+        says: { x: `${2 * GAP[0]}·U below ½, ${GAP[1]} + ${2 * (1 - GAP[1])}·(U − ½) from there` },
+    },
+    'line-fan': {
+        label: 'Straight line, noise growing with x',
+        short: 'Line, fanning',
+        f: t => t,
+        n: 500, sigma: 0.25, sd: null,
+        spread: t => FAN[0] + FAN[1] * t,
+        says: { noise: `σ·(${FAN[0]} + ${FAN[1]}·t)` },
+    },
+    'plateau-sparse': {
+        label: 'Rise to a plateau, sparse and noisy at high x',
+        short: 'Sparse and noisy',
+        f: t => 1 - Math.exp(-PLATEAU_RATE * t),
+        n: 300, sigma: 0.1, sd: null,
+        place: u => u ** SKEW_POWER,
+        spread: t => PLATEAU_SPREAD[0] + PLATEAU_SPREAD[1] * t,
+        says: { x: `U^${SKEW_POWER}`, noise: `σ·(${PLATEAU_SPREAD[0]} + ${PLATEAU_SPREAD[1]}·t)` },
+    },
 };
 
 /** @type {Record<string, SignalSpec>} signals for tests and tools only, not in the app's menu */
@@ -164,17 +216,44 @@ export function designPoints(n) {
 }
 
 /**
- * A signal's design points in its own x: tᵢ = i/n, or xl + (xr − xl)·tᵢ for a signal with an x range.
+ * A signal's positions in t: the even design points, or for a signal with drawn x (place) the next n uniforms of
+ * `rng` put through place and sorted. The one place they come from: f, x and the noise's spread are all read
+ * at these.
+ *
+ * @param {SignalSpec} spec
+ * @param {number} n
+ * @param {{uniform: function(): number}|null} rng  needed for a signal with drawn x; n draws are taken from it
+ * @returns {Float64Array}  increasing
+ */
+function positions(spec, n, rng) {
+    if (!spec.place)
+        return designPoints(n);
+    if (!rng)
+        throw new RangeError('this signal\'s x are drawn by the seed: give the seed');
+    const t = new Float64Array(n);
+    for (let i = 0; i < n; i++)
+        t[i] = spec.place(rng.uniform());
+    return t.sort();
+}
+
+/**
+ * A signal's design points in its own x: tᵢ = i/n, or xl + (xr − xl)·tᵢ for a signal with an x range; for a
+ * signal with drawn x, the x simulate draws with that seed.
  *
  * @param {string} name  key of SIGNALS or TEST_SIGNALS
  * @param {number} n
+ * @param {number|null} [seed]  needed for a signal with drawn x (place), and not read for the others
  * @returns {Float64Array}
  */
-export function signalX(name, n) {
+export function signalX(name, n, seed = null) {
     const spec = specOf(name);
     if (!spec)
         throw new RangeError(`unknown signal '${name}'`);
-    const t = designPoints(n);
+    return inX(spec, positions(spec, n, spec.place && seed !== null ? createRng(seed) : null));
+}
+
+/** Positions in t as the signal's own x. */
+function inX(spec, t) {
     if (!spec.x)
         return t;
     const [xl, xr] = spec.x;
@@ -187,13 +266,15 @@ export function signalX(name, n) {
  * @param {string} name  key of SIGNALS or TEST_SIGNALS
  * @param {number} n
  * @param {number|null} [sd]  target sd over the design points; defaults to the signal's spec
+ * @param {Float64Array|null} [at]  the positions in t to evaluate at, for a signal with drawn x (place), which
+ *     has no design points without a seed; the even design points when not given
  * @returns {Float64Array}
  */
-export function signalValues(name, n, sd = specOf(name)?.sd ?? null) {
+export function signalValues(name, n, sd = specOf(name)?.sd ?? null, at = null) {
     const spec = specOf(name);
     if (!spec)
         throw new RangeError(`unknown signal '${name}'`);
-    const t = designPoints(n);
+    const t = at ?? positions(spec, n, null);
     const f = new Float64Array(n);
     for (let i = 0; i < n; i++)
         f[i] = spec.f(t[i]);
@@ -252,29 +333,37 @@ function signalFunctionOfT(spec, name, n) {
 }
 
 /**
- * Simulate y = f(tᵢ) + σ·Zᵢ, or under Bernoulli noise y = 1 with probability f(tᵢ) and else 0.
+ * Simulate y = f(tᵢ) + σ·Zᵢ, or under Bernoulli noise y = 1 with probability f(tᵢ) and else 0. For a signal
+ * with drawn x the tᵢ are drawn first, n uniforms of the same generator, and the noise after them; for one with
+ * a spread the noise is σ·spread(tᵢ)·Zᵢ. A signal with neither draws what it always did.
  *
  * @param {string} name   key of SIGNALS or TEST_SIGNALS
  * @param {number} n      sample size
- * @param {number} sigma  noise sd, units of f; not read under Bernoulli noise
+ * @param {number} sigma  noise sd, units of f; where the signal has a spread, the sd where its spread is 1; not
+ *     read under Bernoulli noise
  * @param {number} seed   seed for `createRng`
  * @param {{sd?: number|null}} [opts]  override the signal's sd rescaling (null = none)
  * @returns {{x: Float64Array, f: Float64Array, y: Float64Array}}  x = the design points, in the signal's own x
- *     (signalX)
+ *     (signalX), increasing
  */
 export function simulate(name, n, sigma, seed, opts = {}) {
     const spec = specOf(name);
     const sd = 'sd' in opts ? opts.sd : spec?.sd ?? null;
-    const f = signalValues(name, n, sd);
     const rng = createRng(seed);
+    const t = positions(spec, n, rng);
+    const f = signalValues(name, n, sd, t);
     const y = new Float64Array(n);
     if (spec.noise === 'bernoulli') {
         for (let i = 0; i < n; i++)
             y[i] = rng.uniform() < f[i] ? 1 : 0;
     }
+    else if (spec.spread) {
+        for (let i = 0; i < n; i++)
+            y[i] = f[i] + sigma * spec.spread(t[i]) * rng.normal();
+    }
     else {
         for (let i = 0; i < n; i++)
             y[i] = f[i] + sigma * rng.normal();
     }
-    return { x: signalX(name, n), f, y };
+    return { x: inX(spec, t), f, y };
 }
