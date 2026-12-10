@@ -1,4 +1,5 @@
-// Built-in test signals on t ∈ [0, 1] and simulated data y = f(tᵢ) + σ·Zᵢ with tᵢ = i/n (paper §1).
+// Built-in test signals on t ∈ [0, 1] and simulated data y = f(tᵢ) + σ·Zᵢ at evenly spaced tᵢ from 0 to 1
+// (the paper's §1 has tᵢ = i/n: designPoints).
 // Donoho–Johnstone constants as in WaveLab's MakeSignal. SIGNALS are the app's menu; Blocks, Bumps and Doppler
 // (TEST_SIGNALS) are not offered there (lafspline: academic tests of jump and spike detection, closer to tautfit's
 // subject) but simulate as before, for the tests and tools that use them.
@@ -28,6 +29,11 @@ const DJ_POS = [0.10, 0.13, 0.15, 0.23, 0.25, 0.40, 0.44, 0.65, 0.76, 0.78, 0.81
 const BLOCKS_HGT = [4, -5, 3, -4, 5, -4.2, 2.1, 4.3, -3.1, 2.1, -4.2];
 const BUMPS_HGT = [4, 5, 3, 4, 5, 4.2, 2.1, 4.3, 3.1, 5.1, 4.2];
 const BUMPS_WTH = [0.005, 0.005, 0.006, 0.01, 0.01, 0.03, 0.01, 0.01, 0.005, 0.008, 0.005];
+// The sizes a signal is scored at, as multiples of its own n (signalSizes): its own, a third and a sixth, so that
+// a target is met on small samples too and not at one n alone. A signal says otherwise in its sizes: one that is
+// small already takes larger ones, and one whose target cannot be seen at another n leaves that n out.
+export const SIZE_FACTORS = Object.freeze([1, 1 / 3, 1 / 6]);
+export const LARGER_SIZES = Object.freeze([1, 3, 6]); // for a signal that is small at its own n
 const DJ_SD = 7; // conventional sd(f) for the Donoho–Johnstone signals with σ = 1
 const BOX_CENTER = 0.5; // eq. (18)
 const BOX_HALF_WIDTH = 0.01; // eq. (18): b((t − 1/2)/0.01), b = 1 on [−1, 1]
@@ -99,7 +105,7 @@ function step(t) {
  * −√(1 − z) is unbounded at z = 1), and the slope jumps at both seams.
  *
  * It was an example data set before (one draw, x = 5 … 10, 50 points a piece with z = j/49, so that both points
- * next to a seam had f = 5); here the pieces are thirds of t and the design is tᵢ = i/n like every signal's.
+ * next to a seam had f = 5); here the pieces are thirds of t and the design is even like every signal's.
  * Defined for every t: the truth is drawn on the check grid, not only at the design points.
  */
 function cleveland(t) {
@@ -149,13 +155,23 @@ function declineHeight(t) {
  * @property {{x?: string, noise?: string, recipe?: string}} [says]  place and spread as formulas, for the data's
  *     note: x in U (uniform), the noise's sd in σ and t as a factor that Z multiplies; with draw, the whole
  *     recipe in words
+ * @property {number[]} [sizes]  the sizes it is scored at, as multiples of n; SIZE_FACTORS without
  * @property {number|null} sd  if set, f is rescaled so its sd over the design points equals this
  */
 
 /** @type {Record<string, SignalSpec>} the app's simulated signals */
 export const SIGNALS = {
     heavisine: { label: 'HeaviSine', short: 'HeaviSine', f: heavisine, n: 1024, sigma: 1, sd: DJ_SD },
-    exp5: { label: 'exp(5t) (paper Fig. 3)', short: 'exp(5t)', f: t => Math.exp(5 * t), n: 1000, sigma: 5, sd: null },
+    exp5: {
+        label: 'exp(5t) (paper Fig. 3)',
+        short: 'exp(5t)',
+        f: t => Math.exp(5 * t),
+        n: 1000, sigma: 5, sd: null,
+        // its own n alone: at a third and a sixth the true curve itself leaves its target (0.51 and 0.60 against
+        // 0.31 at n, seeds 1 to 5). The target's bows are counted in half-widths of the band, which is wider at a
+        // smaller n, so the same curve bows by fewer of them (11 over the whole range at a sixth, 25 at n)
+        sizes: [1],
+    },
     sine: {
         label: 'sin(4πt) (paper Fig. 6)',
         short: 'sin(4πt)',
@@ -167,6 +183,9 @@ export const SIGNALS = {
         short: 'Narrow box',
         f: t => (Math.abs((t - BOX_CENTER) / BOX_HALF_WIDTH) <= 1 + BOX_EDGE_TOL ? 1 : 0),
         n: 500, sigma: 0.25, sd: null,
+        // not a sixth: at n = 83 one observation is in the box (3 at 167, 10 at 500), which no fit can then show
+        // (0.54 at the defaults against 0.28 at n and 0.27 at a third, the truth scoring 0 at all three)
+        sizes: [1, 1 / 3],
     },
     step: { label: 'Step (thirds at 0, 1, ½)', short: 'Step', f: step, n: 500, sigma: 0.25, sd: null },
     noise: { label: 'Pure noise', short: 'Pure noise', f: () => 0, n: 500, sigma: 1, sd: null },
@@ -266,16 +285,32 @@ function specOf(name) {
 }
 
 /**
- * Design points tᵢ = i/n, i = 1..n (paper §1); 0-based index i holds (i + 1)/n.
+ * Design points tᵢ = i/(n − 1), i = 0..n − 1: evenly spaced from 0 to 1 with both ends, so that the x range is
+ * the same at every n (lafspline: a target's stretches are in x and may not reach outside the data, and a
+ * signal is scored at several n). The paper's §1 has tᵢ = i/n, i = 1..n, from 1/n to 1, which they were until
+ * 2026-12-10. A single point is at 0.
  *
  * @param {number} n
  * @returns {Float64Array}
  */
 export function designPoints(n) {
     const t = new Float64Array(n);
-    for (let i = 0; i < n; i++)
-        t[i] = (i + 1) / n;
+    for (let i = 1; i < n; i++)
+        t[i] = i / (n - 1);
     return t;
+}
+
+/**
+ * The sizes a signal is scored at: its own n first, then n times each of its other factors, rounded.
+ *
+ * @param {string} name  key of SIGNALS or TEST_SIGNALS
+ * @returns {number[]}
+ */
+export function signalSizes(name) {
+    const spec = specOf(name);
+    if (!spec)
+        throw new RangeError(`unknown signal '${name}'`);
+    return (spec.sizes ?? SIZE_FACTORS).map(factor => Math.round(spec.n * factor));
 }
 
 /**
@@ -311,8 +346,8 @@ export function negativeBinomial(mean, size, rng) {
 
 /**
  * A signal's positions in t: the even design points, or for a signal with drawn x (place) the next n uniforms of
- * `rng` put through place and sorted. The one place they come from: f, x and the noise's spread are all read
- * at these.
+ * `rng` put through place and sorted, with the lowest then placed at 0 and the highest at 1. The one place
+ * they come from: f, x and the noise's spread are all read at these.
  *
  * @param {SignalSpec} spec
  * @param {number} n
@@ -327,11 +362,32 @@ function positions(spec, n, rng) {
     const t = new Float64Array(n);
     for (let i = 0; i < n; i++)
         t[i] = spec.place(rng.uniform());
-    return t.sort();
+    t.sort();
+    // the lowest at 0 and the highest at 1: one x range on every draw, as the even design has, since a target's
+    // stretches may not reach outside the data
+    if (n > 0)
+        t[0] = 0;
+    if (n > 1)
+        t[n - 1] = 1;
+    return t;
 }
 
 /**
- * A signal's design points in its own x: tᵢ = i/n, or xl + (xr − xl)·tᵢ for a signal with an x range; for a
+ * The paper's design points tᵢ = i/n, i = 1..n (§1); 0-based index i holds (i + 1)/n. What designPoints gave
+ * until 2026-12-10, kept for the tests whose data are pinned to it (simulate's opts.paper).
+ *
+ * @param {number} n
+ * @returns {Float64Array}
+ */
+export function paperPoints(n) {
+    const t = new Float64Array(n);
+    for (let i = 0; i < n; i++)
+        t[i] = (i + 1) / n;
+    return t;
+}
+
+/**
+ * A signal's design points in its own x: the even tᵢ, or xl + (xr − xl)·tᵢ for a signal with an x range; for a
  * signal with drawn x, the x simulate draws with that seed.
  *
  * @param {string} name  key of SIGNALS or TEST_SIGNALS
@@ -446,7 +502,8 @@ function signalFunctionOfT(spec, name, n) {
  * @param {number} sigma  noise sd, units of f; where the signal has a spread, the sd where its spread is 1; not
  *     read under Bernoulli or negative binomial noise
  * @param {number} seed   seed for `createRng`
- * @param {{sd?: number|null}} [opts]  override the signal's sd rescaling (null = none)
+ * @param {{sd?: number|null, paper?: boolean}} [opts]  sd: override the signal's sd rescaling (null = none);
+ *     paper: the paper's design tᵢ = i/n in place of the even design from 0 to 1 (not for a signal with drawn x)
  * @returns {{x: Float64Array, f: Float64Array, y: Float64Array}}  x = the design points, in the signal's own x
  *     (signalX), increasing
  */
@@ -458,7 +515,7 @@ export function simulate(name, n, sigma, seed, opts = {}) {
         const { x, y } = spec.draw(n, rng);
         return { x, f: x.map(spec.truth), y };
     }
-    const t = positions(spec, n, rng);
+    const t = opts.paper && !spec.place ? paperPoints(n) : positions(spec, n, rng);
     const f = signalValues(name, n, sd, t);
     const y = new Float64Array(n);
     if (spec.noise === 'bernoulli') {

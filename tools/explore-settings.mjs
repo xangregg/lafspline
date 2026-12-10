@@ -26,7 +26,7 @@
 //
 // Usage: node tools/explore-settings.mjs --design <file.csv> --out <folder> [--levels] [--jobs 4]
 //        [--add bendLength=0.02,extremumCost=1.5]... [--bending-weight 0.05] [--data ozone-annual,step]
-//        [--seeds 1,2,3] [--with-local]
+//        [--seeds 1,2,3] [--with-local] [--own-n]
 //   --design: a CSV file with a header line, a column per knob (those left out stay at their defaults) and, if
 //   wanted, a column `setting` numbering the rows (else they are numbered from 1); a knob that is a name (penalty,
 //   lambdaMode) has the name in its cells;
@@ -355,7 +355,7 @@ export function readLog(file, print) {
  */
 export function parseArgs(argv) {
     const opts = { design: null, out: null, levels: false, jobs: DEFAULT_JOBS, add: [], data: null, seeds: [1],
-        localData: null, bendingWeight: BENDING_WEIGHT };
+        localData: null, sizes: true, bendingWeight: BENDING_WEIGHT };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--design')
             opts.design = argv[++i];
@@ -371,6 +371,8 @@ export function parseArgs(argv) {
             opts.bendingWeight = parseBendingWeight(argv[++i]);
         else if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
+        else if (argv[i] === '--own-n')
+            opts.sizes = false;
         else if (argv[i] === '--seeds')
             opts.seeds = argv[++i].split(',').map(Number);
         else if (argv[i] === '--no-local')

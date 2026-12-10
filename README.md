@@ -82,12 +82,15 @@ and the readouts say whether the iteration settled. The fit is smooth: no piece 
 is counted, so the readouts give no bends, extremes or inflections.
 
 What it gives up: a step. A sudden change of level is rounded, where shaped bends keep it sharp. On the reviewed
-targets (the repository's 35 data sets, signals at five seeds; the mean score plus 0.2 × the share of the first
-fit's bending the fit keeps, lower is better; `npm run targets:score -- --seeds 1,2,3,4,5`) leveled differences
-read 0.121 at the defaults and shaped bends 0.103. They score
-worse than shaped bends by more than 0.01 on 19 of the 35 and better on 14, and the four largest losses are the
-data sets with steps (the box, the Nile's drop, heavisine, the step: 0.13 to 0.18 worse each); the largest gains
-are on smooth curves (the commute by ruralness, dog ages, Chicago's deaths by temperature, ozone by wind).
+targets (the repository's 35 data sets, signals at five seeds and at up to three sizes each, their own n and for
+most a third and a sixth of it; the mean score plus 0.2 × the share of the first
+fit's bending the fit keeps, lower is better; `npm run targets:score -- --seeds 1,2,3,4,5 --reviewed`) leveled
+differences read 0.130 at the defaults and shaped bends 0.117 (0.122 and 0.104 at each signal's own n alone,
+`--own-n`). They score
+worse than shaped bends by more than 0.01 on 18 of the 35 and better on 13, and the largest losses are on data
+sets with steps or corners (the Nile's drop, the box, Cleveland's curve, the step: 0.10 to 0.16 worse each); the
+largest gains are on smooth curves (the commute by ruralness, dog ages, Chicago's deaths by temperature, ozone by
+wind).
 Shaped bends were the default until 2026-12-07. (In the bootstrap band, the default region until 2026-12-09, the
 two read 0.146 and 0.109; a score is in half-widths of the default region, so those are in another unit, and
 they were read with data sets kept on one machine, which the scores no longer count.)
@@ -161,7 +164,7 @@ Two kinds of known facts can be added to the fit (PLAN §1.3b):
   covariance instead, it covers the P-spline's mean, as the bootstrap band does, for independent Gaussian noise.
   It is the default since 2026-12-09: a search over the regions and their settings on the reviewed targets
   (targets/README.md) put it ahead of the bootstrap band at 8%, the default before (0.121 against 0.132, in the
-  score above), and the Bayesian covariance is the usual one for penalized splines.
+  score above as it was read then, at each signal's own n), and the Bayesian covariance is the usual one for penalized splines.
 - **Bootstrap band**: a simultaneous band around a P-spline fit, from B refits with random fractional
   weights on the observations (distributed like resampled counts in mean, variance and skewness, or Dirichlet, the
   Bayesian bootstrap). The replicates are studentized and the band reaches below and above the fit by their lower

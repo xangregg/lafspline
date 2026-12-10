@@ -125,7 +125,8 @@ const TIPS = {
         + '- **File**: a CSV or TSV file from this computer.\n'
         + '- **Text**: CSV or TSV typed or pasted, or cells copied from a spreadsheet (tab-separated).\n'
         + 'A file or text dropped anywhere on this area is read as well.',
-    n: 'Number of observations, evenly spaced: at x = i/n, or across the signal\'s own x range. Other signals '
+    n: 'Number of observations, evenly spaced from 0 to 1 with both ends, or across the signal\'s own x range. '
+        + 'The x range is the same at every n. Other signals '
         + 'draw their x instead, most of them at low x or at the middle, or none in a gap; the note under Data '
         + 'in the readouts has the formula. A stand-in keeps its x range at any n.',
     sigma: 'Standard deviation of the Gaussian noise added to the signal. A signal that draws 1 or 0, or '

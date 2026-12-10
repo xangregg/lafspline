@@ -214,6 +214,16 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   place of the four files `data/*-simulated.csv`, their script `tools/make-stand-ins.mjs` and its `STAND_INS`.
   Every draw of one has the same x range (the lowest and highest x placed at its ends), since a target's stretches
   may not reach outside the data.
+- `src/core/signals.js` `designPoints`: tᵢ = i/(n − 1), i = 0..n − 1, from 0 to 1 with both ends, where the
+  earlier project and the paper (§1) have tᵢ = i/n, i = 1..n; a signal with drawn x has its lowest x placed at 0
+  and its highest at 1. So a signal's x range is the same at every n and seed, which a target scored at several n
+  needs. `paperPoints` and `simulate`'s `opts.paper` keep the paper's design for the tests whose data are pinned
+  to it (three regressions in `test/fit.test.js`, and the draws pinned in `test/signals.test.js`). `SIZE_FACTORS`,
+  `LARGER_SIZES`, a signal's `sizes` and `signalSizes(name)`: the sizes a signal is scored at.
+  `tools/screen-knobs.mjs` `loadDataSets` takes `sizes` and names a draw `step#2@83` (seed 2 at n = 83); the
+  targets' three tools score with the sizes unless `--own-n`; the screen itself does not use them. `drawOf` reads
+  a draw's seed and n back for the tables' `seed` and `n` columns (`search-settings.mjs` `RUN_COLUMNS` has `n`),
+  and the score's list of a data set's runs is headed `draws`.
 - `tools/check-page.mjs`: `--eval` runs only once `--until` is met, and an exception in it is listed with the other
   problems instead of ending the run, so a page that never started (modules reset by an overloaded server) reports
   why rather than an expression's TypeError. The dev server is now `tools/serve.py` (lafspline's own).

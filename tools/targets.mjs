@@ -17,7 +17,7 @@
 //
 // Usage: node tools/targets.mjs draft [--data nile-flow,step,local:x] [--force] [--no-local]
 //        node tools/targets.mjs score [--data nile-flow,step] [--reviewed] [--seeds 1,2,3] [--set logRatio=-2.3]
-//            [--with-local]
+//            [--with-local] [--own-n]
 //   draft: write targets/<id>.json for data sets without one (--force: also replace targets not yet reviewed),
 //       and targets/index.json, the list of ids the app reads; the same in localdata/targets/ for local data;
 //   score: the fit at the app's defaults against each target, each data set 0 to 1 (scoreTarget), and the mean
@@ -241,10 +241,11 @@ export function wantsLocalData(flag, data, fallback = false) {
  */
 export function parseArgs(argv) {
     const opts = { command: argv[0], data: null, seeds: [1], force: false, reviewed: false, set: null,
-        localData: null, bendingWeight: BENDING_WEIGHT };
+        localData: null, sizes: true, bendingWeight: BENDING_WEIGHT };
     if (opts.command !== 'draft' && opts.command !== 'score') {
         throw new Error('usage: node tools/targets.mjs draft|score [--data ids] [--force] [--reviewed] '
-            + '[--seeds 1,2,3] [--set knob=value,...] [--bending-weight w] [--with-local] [--no-local]');
+            + '[--seeds 1,2,3] [--set knob=value,...] [--bending-weight w] [--with-local] [--no-local] '
+            + '[--own-n]');
     }
     for (let i = 1; i < argv.length; i++) {
         if (argv[i] === '--data')
@@ -255,6 +256,8 @@ export function parseArgs(argv) {
             opts.localData = false;
         else if (argv[i] === '--with-local')
             opts.localData = true;
+        else if (argv[i] === '--own-n')
+            opts.sizes = false;
         else if (argv[i] === '--reviewed')
             opts.reviewed = true;
         else if (argv[i] === '--seeds')
@@ -339,7 +342,7 @@ function draft(opts) {
     const local = opts.localData ? loadLocalDataSets(opts) : { sets: [], skipped: [] };
     if (local.sets.length)
         mkdirSync(LOCAL_TARGET_DIR, { recursive: true });
-    for (const { id, x, y } of [...loadDataSets({ ...opts, seeds: [1] }), ...local.sets]) {
+    for (const { id, x, y } of [...loadDataSets({ ...opts, seeds: [1], sizes: false }), ...local.sets]) {
         const existing = readTarget(id);
         if (existing && (existing.reviewed || !opts.force)) {
             kept.push(`${id}${existing.reviewed ? ' (reviewed)' : ''}`);
@@ -600,7 +603,7 @@ export function printScores(at, base, opts = {}) {
             + (base ? `${fmt(before).padStart(10)}${change(row.score - before).padStart(9)}` : '')
             + fmt(row.bending).padStart(9)
             + (row.weight === 1 ? '' : `  weight ${row.weight}`)
-            + (row.runs.length > 1 ? `  seeds ${row.runs.map(run => `${run.label}: ${fmt(run.score)}`).join(', ')}`
+            + (row.runs.length > 1 ? `  draws ${row.runs.map(run => `${run.label}: ${fmt(run.score)}`).join(', ')}`
                 : ''));
         for (const run of row.runs) {
             for (const item of run.items) {

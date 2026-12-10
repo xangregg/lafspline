@@ -313,9 +313,11 @@ function deriveData(st, exampleTexts, examples) {
         // a signal with an x range of its own has its design points there, evenly spaced as the others' are; one
         // with drawn x has them where its own density puts them, and one with a spread has noise that changes
         // along x: the note gives both as the signal's own formulas
-        let design = spec.x ? `xᵢ = ${fmt(spec.x[0])} + ${fmt(spec.x[1] - spec.x[0])}·i/n` : 'tᵢ = i/n';
+        let design = spec.x ? `xᵢ = ${fmt(spec.x[0])} + ${fmt(spec.x[1] - spec.x[0])}·i/(n − 1), i from 0`
+            : 'tᵢ = i/(n − 1), i from 0';
         if (spec.place)
-            design = `t = ${spec.says.x} for U uniform, drawn by the seed and sorted`;
+            design = `t = ${spec.says.x} for U uniform, drawn by the seed and sorted, the lowest then placed `
+                + 'at 0 and the highest at 1';
         let draw = `y = f(t) + ${fmt(st.sigma)}·Z`;
         if (noise === 'bernoulli')
             draw = 'y = 1 with probability f(x), else 0';

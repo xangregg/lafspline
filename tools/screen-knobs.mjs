@@ -43,7 +43,7 @@ import { anBoxes } from '../src/core/an.js';
 import { familyIntervals } from '../src/core/intervals.js';
 import { defaultSegments } from '../src/core/pspline.js';
 import { readDataset } from '../src/core/datasets.js';
-import { simulate, SIGNALS } from '../src/core/signals.js';
+import { simulate, signalSizes, SIGNALS } from '../src/core/signals.js';
 import { FLAT_RISE } from '../src/core/targets.js';
 import {
     regionSpec, fitShaped, fitSparse, fitPower, fitIterated, fitLeveled, shapedLambdas, sparseLambdas, powerLambdas,
@@ -259,6 +259,7 @@ export function regionKey(knobs) {
 
 const NAME_WIDTH = 30; // characters of a data set's name in the tables
 const DATA_DIR = new URL('../data/', import.meta.url);
+export const SIZE_MARK = '@'; // loadDataSets names a signal's draw at another n than its own step#2@83
 
 function parseArgs(argv) {
     const opts = { knobs: [...SCREEN_KNOBS], data: null, seeds: [1], out: null, quiet: false, local: false,
@@ -289,9 +290,26 @@ function parseArgs(argv) {
 }
 
 /**
- * The data sets screened: the bundled examples, then the app's signals at their default n and σ, once per seed.
+ * A run's seed and size from its label, the part of a draw's id after the seed's mark ('2', '2@83', '' for an
+ * example or a signal at one seed and size).
  *
- * @param {{data: Set<string>|null, seeds: number[]}} opts
+ * @param {string} id  the data set
+ * @param {string} label
+ * @returns {{seed: string, n: number|undefined}}  n: the draw's size, a signal's own without a size in the label;
+ *     undefined for an example
+ */
+export function drawOf(id, label) {
+    const [seed, size] = label.split(SIZE_MARK);
+    return { seed, n: size === undefined ? SIGNALS[id]?.n : Number(size) };
+}
+
+/**
+ * The data sets screened: the bundled examples, then the app's signals at their default n and σ, once per seed;
+ * with opts.sizes, at each of a signal's sizes (signalSizes: its own n and, for most, a third and a sixth of it)
+ * once per seed. A signal's draws share its name before SIZE_MARK's and SEED_MARK's part: step#2 is seed 2 at its
+ * own n, step#2@83 seed 2 at n = 83 (drawOf reads a draw's seed and n back).
+ *
+ * @param {{data: Set<string>|null, seeds: number[], sizes?: boolean}} opts
  * @returns {{id: string, x: Float64Array, y: Float64Array}[]}
  */
 export function loadDataSets(opts) {
@@ -309,9 +327,14 @@ export function loadDataSets(opts) {
     for (const [name, signal] of Object.entries(SIGNALS)) {
         if (!wanted(name))
             continue;
-        for (const seed of opts.seeds) {
-            const sim = simulate(name, signal.n, signal.sigma, seed);
-            sets.push({ id: opts.seeds.length > 1 ? `${name}#${seed}` : name, x: sim.x, y: sim.y });
+        const sizes = opts.sizes ? signalSizes(name) : [signal.n];
+        for (const n of sizes) {
+            for (const seed of opts.seeds) {
+                const sim = simulate(name, n, signal.sigma, seed);
+                const draw = n === signal.n ? `${seed}` : `${seed}${SIZE_MARK}${n}`;
+                const one = opts.seeds.length === 1 && sizes.length === 1;
+                sets.push({ id: one ? name : `${name}#${draw}`, x: sim.x, y: sim.y });
+            }
         }
     }
     return sets;

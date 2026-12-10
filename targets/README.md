@@ -126,6 +126,39 @@ from draw to draw, which one file could not show. The suite of 35 reviewed targe
 reads 0.121 as before. A link to one of the old examples shows the default with the note that the data set is
 not in this version.
 
+**Signals are scored at several sizes since 2026-12-10**, so that a search does not suit its settings to one n:
+at its own n and, for most, a third and a sixth of it (`src/core/signals.js` `signalSizes`), each at every seed,
+and a signal's score is the mean over all of those draws, so each data set still counts once. Two that are small
+already take larger sizes, three and six times their n: the age groups (30 people) and the scores by period
+(about five a period). Two leave sizes out because the target cannot be seen there: the narrow box has no sixth
+(one observation is in the box at n = 83, 3 at 167 and 10 at 500, and the fit at the defaults reads 0.54 against
+0.28 at n), and exp(5t) is scored at its own n alone (at a third and a sixth the true curve itself leaves its
+target, 0.51 and 0.60 against 0.31: the target's bows are counted in half-widths of the band, which is wider at
+a smaller n, so the same curve bows by fewer of them, 11 over the whole range at a sixth and 25 at n). The rule for a size, held by a test (`test/sizes.test.js`): at seeds 1 to 5 the true
+curve scores there no worse than at the signal's own n by more than 0.02; that is necessary and not enough,
+which the box shows, so a size is also a judgment. It is not "the true curve scores 0": at their own n the true
+curve reads 0.25 on the ramp (its flat start spans 0.30 half-widths where 0.164 are allowed, and its sharpest
+bend), 0.39 on HeaviSine (one stretch that may not fall) and 0.31 on exp(5t) (bows smaller than asked), against
+reviewed targets that describe a good fit there, and those were left as they are. `--own-n` scores each signal at its own n alone, as before;
+a draft is made at its own n. The examples are files and have one size.
+
+For that the x range of a signal may not depend on n or on the seed, a target's stretches being in x: the even
+design is tᵢ = i/(n − 1) from 0 to 1 with both ends, where it was the paper's i/n from 1/n to 1, and a signal
+with drawn x has its lowest x placed at 0 and its highest at 1, as the stand-ins have theirs at the ends of
+their ranges. The even signals' noise is what it was and their x moved by less than 1/n, so their draws changed
+a little: the suite at each signal's own n reads 0.083 + 0.2 × 0.193 = 0.122, where it read 0.121. With the
+sizes it reads 0.089 + 0.2 × 0.204 = 0.130 at the defaults and 0.073 + 0.2 × 0.222 = 0.117 under shaped bends
+(0.104 at own n), which leveled differences trail by more than 0.01 on 18 of the 35 and lead on 13. Every number
+above this paragraph is at each signal's own n on the paper's design, and the log of a design scored before does
+not go on. What the sizes show at the defaults, as a mean over seeds 1 to 5 at n/6, n/3 and n: the sine 0.129,
+0.072, 0.022; Cleveland's curve 0.377, 0.309, 0.155; the line 0.178, 0.139, 0.123; the step 0.181, 0.155, 0.220.
+Larger sizes were read too and are not scored, but for the two above: the step, the box and the ramp get worse
+as n grows (the step 0.318 at 3n and 0.418 at 6n), and the true curve itself begins to miss a little at 3n and
+6n on the exam pass rates and the yield (up to 0.063); why was not looked into. In the bootstrap band (`--set
+region=boot`) the suite with the sizes reads 0.101 + 0.2 × 0.198 = 0.141 and no region fails at a size that
+did not fail before: the one failure is the exam pass rates at their own n and seed 5 (a half-width of 0). The
+tables of a search or a design have a column `n` beside `seed`.
+
 ## In the app
 
 When a data set has a target, the app shows its score under the chart: the share of the target missed by the fit

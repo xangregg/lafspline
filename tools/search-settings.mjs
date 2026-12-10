@@ -35,7 +35,8 @@
 // own region, and measured with the region at the defaults (targets.mjs scoreSettings).
 //
 // Usage: node tools/search-settings.mjs [--data ozone-annual,step] [--seeds 1,2,3] [--knobs logRatio,flat]
-//        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--bending-weight 0.05] [--with-local] [--csv folder]
+//        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--bending-weight 0.05] [--with-local] [--own-n]
+//        [--csv folder]
 //   --data: the data sets (default: all in the repository with a target; those in localdata/ only with
 //   --with-local or named as local:<id>, and then the result cannot be made again from the repository);
 //   --seeds: seeds of the simulated signals;
@@ -51,7 +52,9 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { SIGNALS } from '../src/core/signals.js';
-import { KNOB_DEFAULTS, KNOB_VALUES, METHOD_KNOBS, knobApplies, settingKey } from './screen-knobs.mjs';
+import {
+    KNOB_DEFAULTS, KNOB_VALUES, METHOD_KNOBS, knobApplies, settingKey, drawOf,
+} from './screen-knobs.mjs';
 import {
     prepareTargets, scoreSettings, printScores, parseSettings, formatSettings, weighedScore, parseBendingWeight,
     inertNote,
@@ -212,7 +215,7 @@ export function searchGrid(objective, start, grids, opts = {}) {
 // What the tables with a row per setting, data set and seed say of a run: its score, how much of the phase-1 fit's
 // bending its fit keeps, its fit's counts and how the fit went (scoreSettings: a fit that failed has no bending,
 // counts or diagnostics, and those cells are empty; so are the counts a fit's penalty does not make)
-export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'score', 'score_own_region', 'bending_share',
+export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'n', 'score', 'score_own_region', 'bending_share',
     'bending_fit', 'bending_phase1', 'bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves', 'failed',
     'clamped', 'settled', 'max_ratio', 'ed', 'flat_share', 'half_ratio', 'region_ed', 'ms']);
 
@@ -238,7 +241,8 @@ export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'score', '
 export function runCells(id, run) {
     const flag = v => (v === undefined ? undefined : (v ? 1 : 0));
     return { data_set: id, kind: id.startsWith(LOCAL_PREFIX) ? 'local' : (SIGNALS[id] ? 'signal' : 'example'),
-        seed: run.label, score: run.score, score_own_region: run.scoreOwn, bending_share: run.bending?.share,
+        ...drawOf(id, run.label), score: run.score, score_own_region: run.scoreOwn,
+        bending_share: run.bending?.share,
         bending_fit: run.bending?.fit,
         bending_phase1: run.bending?.reference, bends: run.shape?.bends, extremes: run.shape?.extremes,
         inflections: run.shape?.inflections, steps: run.shape?.steps,
@@ -358,7 +362,7 @@ export function searchTables(result, sets, atResult, atDefaults, scored) {
             change: atResult.rows[i].score - atDefaults.rows[i].score,
             bending_defaults: atDefaults.rows[i].bending, bending_result: atResult.rows[i].bending });
         set.runs.forEach((run, r) => {
-            const row = { ...common, seed: run.label };
+            const row = { ...common, ...drawOf(set.id, run.label) };
             for (const [name, at] of both) {
                 const scored = at.rows[i].runs[r];
                 Object.assign(row, { [`score_${name}`]: scored.score,
@@ -372,7 +376,8 @@ export function searchTables(result, sets, atResult, atDefaults, scored) {
             runs.push(row);
             const { grid } = run.region;
             set.target.features.forEach((f, k) => {
-                const feature = { ...common, seed: run.label, feature: k + 1, feature_kind: f.kind, from: f.from,
+                const feature = { ...common, ...drawOf(set.id, run.label), feature: k + 1, feature_kind: f.kind,
+                    from: f.from,
                     to: f.to, length_share: (f.to - f.from) / (grid[grid.length - 1] - grid[0]), lo: f.lo, hi: f.hi,
                     count_least: f.count?.[0], count_most: f.count?.[1], area_from: f.area?.[0],
                     area_to: f.area?.[1], weight: f.weight ?? 1 };
@@ -402,10 +407,10 @@ export function searchTables(result, sets, atResult, atDefaults, scored) {
         'data-sets': { columns: ['data_set', 'kind', 'reviewed', 'target_weight', 'seeds', 'features',
             'feature_weight', 'score_defaults', 'score_result', 'change', 'bending_defaults', 'bending_result'],
         rows: dataSets },
-        runs: { columns: ['data_set', 'kind', 'reviewed', 'seed', 'score_defaults', 'score_result', 'change',
+        runs: { columns: ['data_set', 'kind', 'reviewed', 'seed', 'n', 'score_defaults', 'score_result', 'change',
             ...per(['bending_share', 'bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves',
                 'failed'])], rows: runs },
-        features: { columns: ['data_set', 'kind', 'reviewed', 'seed', 'feature', 'feature_kind', 'from', 'to',
+        features: { columns: ['data_set', 'kind', 'reviewed', 'seed', 'n', 'feature', 'feature_kind', 'from', 'to',
             'length_share', 'lo', 'hi', 'count_least', 'count_most', 'area_from', 'area_to', 'weight',
             'violation_defaults', 'violation_result', 'violation_change', 'penalty_defaults', 'penalty_result',
             'penalty_change', 'reading_defaults', 'reading_result'], rows: features },
@@ -457,7 +462,7 @@ export function writeTables(dir, tables) {
 export function parseArgs(argv) {
     const opts = { data: null, seeds: [1], knobs: Object.keys(KNOB_VALUES).filter(knob => !METHOD_KNOBS.includes(knob)),
         set: {}, rounds: MAX_ROUNDS,
-        gain: SEARCH_GAIN, localData: null, csv: null, bendingWeight: BENDING_WEIGHT };
+        gain: SEARCH_GAIN, localData: null, sizes: true, csv: null, bendingWeight: BENDING_WEIGHT };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--data')
             opts.data = new Set(argv[++i].split(','));
@@ -471,6 +476,8 @@ export function parseArgs(argv) {
             opts.rounds = Number(argv[++i]);
         else if (argv[i] === '--gain')
             opts.gain = Number(argv[++i]);
+        else if (argv[i] === '--own-n')
+            opts.sizes = false;
         else if (argv[i] === '--bending-weight')
             opts.bendingWeight = parseBendingWeight(argv[++i]);
         else if (argv[i] === '--no-local')

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    SIGNALS, TEST_SIGNALS, designPoints, signalValues, signalFunction, signalX, simulate, readsSigma,
+    SIGNALS, TEST_SIGNALS, designPoints, paperPoints, signalValues, signalFunction, signalX, simulate, readsSigma,
     negativeBinomial,
 } from '../src/core/signals.js';
 import { createRng } from '../src/core/rng.js';
@@ -11,9 +11,15 @@ function sd(v) {
     return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1));
 }
 
-test('design points are i/n, i = 1..n', () => {
-    const t = designPoints(4);
-    assert.deepEqual(Array.from(t), [0.25, 0.5, 0.75, 1]);
+test('design points are evenly spaced from 0 to 1 with both ends, at every n; the paper\'s are i/n', () => {
+    assert.deepEqual(Array.from(designPoints(5)), [0, 0.25, 0.5, 0.75, 1]);
+    for (const n of [2, 3, 83, 500, 3000]) {
+        const t = designPoints(n);
+        assert.equal(t[0], 0, `n ${n}`);
+        assert.equal(t[n - 1], 1, `n ${n}`);
+    }
+    assert.deepEqual(Array.from(designPoints(1)), [0]);
+    assert.deepEqual(Array.from(paperPoints(4)), [0.25, 0.5, 0.75, 1]);
 });
 
 test('Donoho–Johnstone signals are rescaled to sd 7 (tol 1e-9)', () => {
@@ -26,25 +32,25 @@ test('unscaled signals evaluate the formula directly', () => {
     const f = signalValues('sine', 500);
     for (let i = 0; i < 500; i++)
         assert.ok(Math.abs(f[i] - Math.sin(4 * Math.PI * t[i])) < 1e-15);
-    const box = signalValues('box', 1000);
-    // b((t − 1/2)/0.01) = 1 for t ∈ [0.49, 0.51]: points 490..510 (1-based) → 21 points
+    const box = signalValues('box', 1001);
+    // b((t − 1/2)/0.01) = 1 for t ∈ [0.49, 0.51]: at t = i/1000, i = 490..510 → 21 points
     assert.equal(box.reduce((a, b) => a + b, 0), 21);
 });
 
 test('Blocks has the documented jump at t = 0.10 (raw scale)', () => {
-    const f = signalValues('blocks', 1000, null);
-    // 0-based index 98 is t = 0.099 (before), index 100 is t = 0.101 (after)
-    assert.ok(Math.abs(f[100] - f[98] - 4) < 1e-12);
+    const f = signalValues('blocks', 1001, null);
+    // t = i/1000: index 99 is t = 0.099 (before), index 101 is t = 0.101 (after)
+    assert.ok(Math.abs(f[101] - f[99] - 4) < 1e-12);
 });
 
 test('Step is three equal flat spans at 0, 1 and ½, edges belonging to the span they start', () => {
-    const f = signalValues('step', 600); // t = i/600: the edges 1/3 and 2/3 are design points (200, 400)
-    assert.equal(f[198], 0); // t = 199/600
-    assert.equal(f[199], 1); // t = 1/3
-    assert.equal(f[398], 1);
-    assert.equal(f[399], 0.5); // t = 2/3
-    assert.equal(f[599], 0.5);
-    assert.deepEqual([0, 1, 0.5].map(v => f.filter(u => u === v).length), [199, 200, 201]);
+    const f = signalValues('step', 601); // t = i/600, i = 0..600: the edges 1/3 and 2/3 are design points
+    assert.equal(f[199], 0); // t = 199/600
+    assert.equal(f[200], 1); // t = 1/3
+    assert.equal(f[399], 1);
+    assert.equal(f[400], 0.5); // t = 2/3
+    assert.equal(f[600], 0.5);
+    assert.deepEqual([0, 1, 0.5].map(v => f.filter(u => u === v).length), [200, 200, 201]);
 });
 
 test('the Cleveland curve is three pieces on thirds of t, meeting at 5, and is defined between and beyond them', () => {
@@ -111,9 +117,10 @@ test('the exam pass rates are 1 or 0 by hours of study, drawn with a logistic pr
     const spec = SIGNALS['exam-pass'];
     const n = spec.n;
     const { x, f, y } = simulate('exam-pass', n, spec.sigma, 1);
-    // hours, evenly spaced on the signal's own range: 0.5 + 6·i/n, i = 1..n
+    // hours, evenly spaced on the signal's own range with both its ends: 0.5 + 6·i/(n − 1), i = 0..n − 1
     assert.equal(x.length, 200);
-    assert.ok(Math.abs(x[0] - 0.53) < 1e-12 && x[n - 1] === 6.5 && Math.abs(x[99] - 3.5) < 1e-12);
+    assert.ok(x[0] === 0.5 && x[n - 1] === 6.5 && Math.abs(x[100] - (0.5 + 600 / 199)) < 1e-12);
+    assert.equal(simulate('exam-pass', 33, spec.sigma, 1).x[0], 0.5); // the same range at any n
     assert.deepEqual(Array.from(signalX('exam-pass', n)), Array.from(x));
     assert.ok(y.every(v => v === 0 || v === 1));
     // the truth as a function of hours: ½ at 3 hours, the log odds rising by 3 an hour, and f at the data's x
@@ -142,8 +149,8 @@ test('the exam pass rates are 1 or 0 by hours of study, drawn with a logistic pr
 });
 
 test('a signal without an x range has its design points and its truth in t, as before', () => {
-    assert.deepEqual(Array.from(signalX('ramp', 4)), [0.25, 0.5, 0.75, 1]);
-    assert.deepEqual(Array.from(simulate('ramp', 4, 0.2, 1).x), [0.25, 0.5, 0.75, 1]);
+    assert.deepEqual(Array.from(signalX('ramp', 5)), [0, 0.25, 0.5, 0.75, 1]);
+    assert.deepEqual(Array.from(simulate('ramp', 5, 0.2, 1).x), [0, 0.25, 0.5, 0.75, 1]);
     assert.equal(signalFunction('ramp', 500)(0.5), 0.5);
     assert.throws(() => signalX('nope', 4), RangeError);
     // Gaussian noise still reads σ
@@ -155,15 +162,19 @@ const DRAWN = ['sine-skewed', 'ramp-gap', 'plateau-sparse', 'arch-edges', 'decli
 const SPREAD = ['line-fan', 'plateau-sparse'];
 
 test('a signal without drawn x or a spread draws what it did before these were added', () => {
-    // draws of three signals at seed 1, as the module before the change gave them (commit cfaf08c, 2026-12-09)
-    const ramp = simulate('ramp', 500, 0.2, 1);
+    // draws of two signals at seed 1 on the paper's design, as the module gave them before signals could draw
+    // their x (commit cfaf08c, 2026-12-09): the even design has moved since, to 0 to 1, and its noise has not
+    const ramp = simulate('ramp', 500, 0.2, 1, { paper: true });
     assert.deepEqual(Array.from(ramp.x.slice(0, 3)), [0.002, 0.004, 0.006]);
     assert.deepEqual(Array.from(ramp.y.slice(0, 3)), [0.006405322322174187, -0.2592596420681369,
         -0.41886414140745376]);
-    assert.deepEqual(Array.from(simulate('heavisine', 1024, 1, 1).y.slice(0, 2)), [0.14767018194481266,
-        -1.065009903903633]);
-    assert.equal(Array.from(simulate('exam-pass', 200, 0, 1).y.slice(60, 90)).join(''),
-        '010010110010111000000000111110');
+    assert.deepEqual(Array.from(simulate('heavisine', 1024, 1, 1, { paper: true }).y.slice(0, 2)),
+        [0.14767018194481266, -1.065009903903633]);
+    // the same Z on the even design from 0 to 1: y − f is what it was
+    const even = simulate('ramp', 500, 0.2, 1);
+    assert.deepEqual(Array.from(even.x.slice(0, 2)), [0, 1 / 499]);
+    for (let i = 0; i < 500; i += 50)
+        assert.ok(Math.abs((even.y[i] - even.f[i]) - (ramp.y[i] - ramp.f[i])) < 1e-12);
     for (const [name, spec] of Object.entries(SIGNALS)) {
         if (spec.place || spec.draw)
             continue;
@@ -189,7 +200,11 @@ test('a signal with drawn x has them by the seed, sorted, with f and the truth r
         assert.equal(x.length, spec.n);
         for (let i = 1; i < x.length; i++)
             assert.ok(x[i] >= x[i - 1], `${name}: sorted`);
-        assert.ok(x[0] >= 0 && x[x.length - 1] <= 1);
+        // one x range on every draw: the lowest placed at 0 and the highest at 1, whatever the seed and the n
+        for (const [m, seed] of [[spec.n, 1], [spec.n, 2], [50, 3], [17, 4]]) {
+            const drawn = simulate(name, m, spec.sigma, seed).x;
+            assert.ok(drawn[0] === 0 && drawn[m - 1] === 1, `${name} n ${m} seed ${seed}`);
+        }
         // the same seed gives the same x and y, another seed other x; σ does not move the x
         assert.deepEqual(Array.from(simulate(name, spec.n, spec.sigma, 1).x), Array.from(x));
         assert.deepEqual(Array.from(simulate(name, spec.n, spec.sigma, 1).y), Array.from(y));

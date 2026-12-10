@@ -1501,6 +1501,20 @@ the default fit, toward straight, is a line.
       signal's own n: a target says what a good fit shows there, and at a much smaller n some of it cannot be
       seen. The six signals with drawn x from before have no targets; one drafted for them must keep its
       stretches inside what every seed's x cover, or they need their ends placed as these are.
+- [x] Signals are scored at several sizes, and their x range does not depend on n or the seed (2026-12-10). The
+      sizes: a signal's own n and, by default, a third and a sixth of it; three and six times it for the two
+      that are small already (`age-groups`, `level-fall`); the box without its sixth and exp(5t) at its own n
+      alone, where the target cannot be seen (`signals.js` `signalSizes`). A signal's score is the mean over its
+      sizes and seeds, so each data set counts once; `--own-n` is the scoring before. The rule for a size, in a
+      test: the true curve scores there no worse than at the signal's own n by more than 0.02, at seeds 1 to 5.
+      The range: scoring at a smaller n failed on seven signals, the paper's design starting at 1/n and a
+      target's first stretch then reaching outside the data. The even design is now i/(n − 1) from 0 to 1, and
+      the six signals with drawn x have their lowest x at 0 and highest at 1 (by decision for the even design;
+      done for the drawn ones too, which have no targets yet and would have met the same wall). The paper's
+      design stays as an option for the tests pinned to its data. The suite of 35 reads 0.122 at own n (0.121
+      before the design moved) and 0.130 with the sizes; shaped bends 0.104 and 0.117. Not done: the app shows
+      one n at a time and has no view of the sizes; the knobs' screen does not use them; no search has been run
+      with them.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

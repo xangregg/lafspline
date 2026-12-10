@@ -371,7 +371,8 @@ test('a bend length spreads the sharp tops of a sine into wider, gentler bends',
 
 /** The app's default region (bootstrap band, λ by GCV × 1/4) for a signal, with fewer replicates. */
 function bootRegion(signal, sigma, n) {
-    const { x, y } = simulate(signal, n, sigma, 1);
+    // the paper's design, t = i/n: the data these regressions were found and measured on
+    const { x, y } = simulate(signal, n, sigma, 1, { paper: true });
     return bootstrapBand(x, y, { weights: 'matched', seed: 1, B: 500, undersmooth: 0.25 });
 }
 
@@ -687,7 +688,8 @@ test('supportMoves: steps moved, slid, joined and carried to the ends; bends fol
 
 test('localMoves finds the lower objectives the reweighting misses (regression: Step and the line)', () => {
     const at = (signal, logRatio) => {
-        const { x, y } = simulate(signal, 500, 0.25, 1);
+        // the paper's design, t = i/n: the data this regression was found on
+        const { x, y } = simulate(signal, 500, 0.25, 1, { paper: true });
         const region = bootstrapBand(x, y, { alpha: 0.9, weights: 'matched', seed: 1, B: 500, criterion: 'scale',
             scale: 0.08 });
         const a = 0.1 * 10 ** logRatio;

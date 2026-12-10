@@ -13,6 +13,11 @@
 // whatever the seed and the n: the x are drawn inside the range, and the lowest is then placed at its lower end
 // and the highest at its upper end (the periods are every period at any n of 50 or more).
 //
+// Two are small at their own n, 30 people and about five scores a period, and are scored at larger sizes where
+// the others are scored at smaller ones (signals.js LARGER_SIZES; the factors are written out here, this module
+// being the one signals.js imports).
+const LARGER = [1, 3, 6];
+
 // Each gives its own draw (SignalSpec draw) and its truth as a function of x (truth); signals.js lists them
 // after its own.
 
@@ -318,6 +323,7 @@ export const STAND_IN_SIGNALS = {
         label: 'Marker level by age in three age groups',
         short: 'Age groups',
         n: GROUPS.N, sigma: 0, sd: null,
+        sizes: LARGER,
         noise: 'own',
         x: [GROUPS.AGES[0][0], GROUPS.AGES[GROUPS.AGES.length - 1][1]],
         axes: { x: 'Age (years)', y: 'Marker level' },
@@ -336,6 +342,7 @@ export const STAND_IN_SIGNALS = {
         label: 'Scores by period: a level, a fall, a lower level',
         short: 'Level and fall',
         n: PERIODS.N, sigma: 0, sd: null,
+        sizes: LARGER,
         noise: 'own',
         x: [PERIODS.FIRST, PERIODS.LAST],
         axes: { x: 'Period', y: 'Score' },
