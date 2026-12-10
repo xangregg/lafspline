@@ -195,13 +195,17 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   are exported, and the outro's formula is written from them, so that it follows the signal.
 - `src/core/signals.js`: a signal may have x drawn by the seed (`place`, the quantile function of the density of
   x: tᵢ = place(Uᵢ), sorted, in place of i/n) and noise whose sd changes along x (`spread`, a multiple of σ at t),
-  with both as formulas for the data's note (`says`). Four signals have them and are after `exam-pass` in
-  `SIGNALS`: `sine-skewed`, `ramp-gap`, `line-fan` and `plateau-sparse`. The x are the first n uniforms of the
-  seed's generator and the noise comes after them, so `signalX(name, n, seed)` takes a seed for such a signal
-  (and throws without one), `signalValues` takes the positions to evaluate at as a fourth argument, and one
-  function (`positions`) gives a signal's t to all three. A signal with neither simulates as before, draw for
-  draw. Not with `sd`, whose rescaling is over the even design points. `src/ui/main.js` writes the data's note
-  from `says`.
+  with both as formulas for the data's note (`says`). Six signals have them and are after `exam-pass` in
+  `SIGNALS`: `sine-skewed`, `ramp-gap`, `line-fan`, `plateau-sparse`, `arch-edges` and `decline-flat`. The x are
+  the first n uniforms of the seed's generator and the noise comes after them, so `signalX(name, n, seed)` takes a
+  seed for such a signal (and throws without one), `signalValues` takes the positions to evaluate at as a fourth
+  argument, and one function (`positions`) gives a signal's t to all three. A signal with neither simulates as
+  before, draw for draw. Not with `sd`, whose rescaling is over the even design points. `src/ui/main.js` writes
+  the data's note from `says`. A third kind of noise, `noise: 'negbin'` with a whole `size`: y is a count,
+  negative binomial with mean f and variance f + f²/size (`negativeBinomial`, a sum of `size` geometric counts by
+  inversion), which `decline-flat` has. `readsSigma(name)` says whether a signal's noise has a σ; the controls,
+  the link (`src/ui/urlstate.js`) and the animated export's first step (`src/ui/story.js`) go by it and by the
+  kind of noise, where they asked for Bernoulli noise by name.
 - `tools/check-page.mjs`: `--eval` runs only once `--until` is met, and an exception in it is listed with the other
   problems instead of ending the run, so a page that never started (modules reset by an overloaded server) reports
   why rather than an expression's TypeError. The dev server is now `tools/serve.py` (lafspline's own).

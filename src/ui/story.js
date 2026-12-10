@@ -16,6 +16,13 @@ import { familyLevels } from '../core/intervals.js';
 import { LEAVE_TOL } from '../core/fit.js';
 import { EXAM_MIDPOINT, EXAM_SLOPE } from '../core/signals.js';
 
+// What the first step says of a simulated signal's draws, by its kind of noise.
+const FIRST_STEP = {
+    gaussian: 'y = f(t) + noise, with f unknown',
+    bernoulli: 'each 1 or 0, with an unknown probability f of 1',
+    negbin: 'each a count, with an unknown mean f',
+};
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HEADLINE_SIZE = 1.5; // banner headline font size, in the legend's font sizes
 const DETAIL_SIZE = 1.05; // banner detail font size, in the legend's font sizes
@@ -90,8 +97,7 @@ export function storySteps(view, st) {
     const first = {
         headline: story.intro ?? data.label,
         // a simulated signal's label would give away the outro, which reveals the curve
-        detail: data.fAt ? `${fmtInt(data.n)} points: ${data.noise === 'bernoulli'
-            ? 'each 1 or 0, with an unknown probability f of 1' : 'y = f(t) + noise, with f unknown'}`
+        detail: data.fAt ? `${fmtInt(data.n)} points: ${FIRST_STEP[data.noise] ?? FIRST_STEP.gaussian}`
             : `${fmtInt(data.n)} observations${xy}`,
         show: ['data'],
     };

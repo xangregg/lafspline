@@ -4,7 +4,7 @@
 // of the project the copied modules came from (VENDORED.md; el, field, debounce are the same helpers). Emits partial
 // state patches.
 
-import { SIGNALS } from '../core/signals.js';
+import { SIGNALS, readsSigma } from '../core/signals.js';
 import { LOG_LAMBDA_RANGE } from '../core/pspline.js';
 import { lambdaSourceName, MIN_POINTS_PER_PERIOD } from '../core/thumb.js';
 import { makeAnchors, anchorTuples } from '../core/anchors.js';
@@ -116,18 +116,18 @@ const PENALTY_OPTIONS = [
 const TIPS = {
     source: 'Where the data come from:\n'
         + '- **Example**: bundled data sets, simulated signals (a curve with Gaussian noise added, or 1 or 0 '
-        + 'drawn with the curve as the probability of 1; the last four with unevenly spaced x or noise that '
-        + 'changes along x), and data sets kept on '
+        + 'drawn with the curve as the probability of 1; the last six with unevenly spaced x or noise that '
+        + 'changes along x, one of them counts with the curve as their mean), and data sets kept on '
         + 'this machine (localdata/, listed only when served locally). The button opens them as a grid of '
         + 'thumbnails, each the observations and the fit at the default settings: click one, or type to filter '
         + 'and use the arrow keys and Enter.\n'
         + '- **File**: a CSV or TSV file from this computer.\n'
         + '- **Text**: CSV or TSV typed or pasted, or cells copied from a spreadsheet (tab-separated).\n'
         + 'A file or text dropped anywhere on this area is read as well.',
-    n: 'Number of observations, evenly spaced: at x = i/n, or across the signal\'s own x range. Three signals '
-        + 'draw their x instead, most of them at low x or none in a gap; the note under Data in the readouts '
+    n: 'Number of observations, evenly spaced: at x = i/n, or across the signal\'s own x range. Five signals '
+        + 'draw their x instead, most of them at low x or at the middle, or none in a gap; the note under Data in the readouts '
         + 'has the formula.',
-    sigma: 'Standard deviation of the Gaussian noise added to the signal. A signal that draws 1 or 0 has none. '
+    sigma: 'Standard deviation of the Gaussian noise added to the signal. A signal that draws 1 or 0, or counts, has none. '
         + 'Where a signal\'s noise changes along x, this is its sd where the signal\'s own multiplier is 1, and '
         + 'the note under Data has the multiplier.',
     seed: 'Seed of the simulated data: the same seed gives the same noise, and the same x where a signal '
@@ -949,8 +949,8 @@ export function createControls(container, state, onChange, examples = [], local 
         galleryNote.hidden = !gallery;
         simBox.hidden = !gallery && !SIGNALS[st.source];
         sizeRow.hidden = gallery;
-        // 1 or 0 drawn with probability f: no σ to set
-        sigmaField.hidden = SIGNALS[st.source]?.noise === 'bernoulli';
+        // 1 or 0 drawn with probability f, or counts with mean f: no σ to set
+        sigmaField.hidden = Boolean(SIGNALS[st.source]) && !readsSigma(st.source);
         truthToggle.hidden = !gallery && !SIGNALS[st.source];
         showMode(mode);
         const key = columns.join('\u0000');

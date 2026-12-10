@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    SIGNALS, TEST_SIGNALS, designPoints, signalValues, signalFunction, signalX, simulate,
+    SIGNALS, TEST_SIGNALS, designPoints, signalValues, signalFunction, signalX, simulate, readsSigma,
+    negativeBinomial,
 } from '../src/core/signals.js';
+import { createRng } from '../src/core/rng.js';
 
 function sd(v) {
     const m = v.reduce((a, b) => a + b, 0) / v.length;
@@ -135,8 +137,8 @@ test('the exam pass rates are 1 or 0 by hours of study, drawn with a logistic pr
     assert.ok(Math.abs(passed - mean) < 4 * se, `${passed} against ${mean} ± ${se}`);
     // it is after the signals that were there before it, which keep their places among the gallery's spare panes,
     // and the signals with drawn x and changing noise are after it
-    assert.deepEqual(Object.keys(SIGNALS).slice(-5), ['exam-pass', 'sine-skewed', 'ramp-gap', 'line-fan',
-        'plateau-sparse']);
+    assert.deepEqual(Object.keys(SIGNALS).slice(-7), ['exam-pass', 'sine-skewed', 'ramp-gap', 'line-fan',
+        'plateau-sparse', 'arch-edges', 'decline-flat']);
 });
 
 test('a signal without an x range has its design points and its truth in t, as before', () => {
@@ -149,7 +151,7 @@ test('a signal without an x range has its design points and its truth in t, as b
 });
 
 // The signals with x drawn by the seed (place) and noise that changes along x (spread).
-const DRAWN = ['sine-skewed', 'ramp-gap', 'plateau-sparse'];
+const DRAWN = ['sine-skewed', 'ramp-gap', 'plateau-sparse', 'arch-edges', 'decline-flat'];
 const SPREAD = ['line-fan', 'plateau-sparse'];
 
 test('a signal without drawn x or a spread draws what it did before these were added', () => {
@@ -256,11 +258,14 @@ test('a spread scales the noise along x, and σ is the sd where the spread is 1'
     assert.deepEqual([0, 1].map(SIGNALS['plateau-sparse'].spread), [0.5, 2.5]);
 });
 
-test('each of the four says in a formula what it draws, and has the curve of its even signal', () => {
+test('each says in a formula what it draws, and the first four have the curve of their even signal', () => {
     for (const name of DRAWN)
         assert.ok(SIGNALS[name].says.x.includes('U'), name);
-    for (const name of SPREAD)
-        assert.ok(SIGNALS[name].says.noise.includes('σ'), name);
+    for (const name of [...SPREAD, 'arch-edges']) {
+        // a factor that the note multiplies Z by: σ times one parenthesis, with nothing after it (a regression:
+        // one had a definition after it, and the note read "f = 0.05 + h·Z")
+        assert.match(SIGNALS[name].says.noise, /^σ·\(.*\)$/, name);
+    }
     for (const t of [0.1, 0.37, 0.5, 0.9]) {
         assert.equal(SIGNALS['sine-skewed'].f(t), SIGNALS.sine.f(t));
         assert.equal(SIGNALS['ramp-gap'].f(t), SIGNALS.ramp.f(t));
@@ -268,3 +273,97 @@ test('each of the four says in a formula what it draws, and has the curve of its
     }
     assert.ok(Math.abs(SIGNALS['plateau-sparse'].f(0.5) - 0.918) < 1e-3);
 });
+
+test('the arch is a quadratic with few x and more noise at its edges', () => {
+    const spec = SIGNALS['arch-edges'];
+    assert.deepEqual([0, 0.25, 0.5, 1].map(spec.f), [0, 0.75, 1, 0]);
+    assert.deepEqual([0, 0.5, 1].map(spec.spread), [2, 0.5, 2]);
+    const TOL = 0.01; // of a share, over 20,000 draws: more than 5 standard errors of the shares here
+    const n = 20000;
+    const { x, f, y } = simulate('arch-edges', n, 0.15, 5);
+    const share = (lo, hi) => x.filter(v => v >= lo && v < hi).length / n;
+    // the triangular density, 2t² below t ≤ ½: 2% below 0.1 and above 0.9, and three quarters from 0.25 to 0.75
+    assert.ok(Math.abs(share(0, 0.1) - 0.02) < TOL);
+    assert.ok(Math.abs(share(0.9, 1.01) - 0.02) < TOL);
+    assert.ok(Math.abs(share(0.25, 0.75) - 0.75) < TOL);
+    assert.ok(Math.abs(share(0, 0.5) - 0.5) < TOL);
+    assertSpread('arch-edges', x, f, y, 0.15, [[0, 0.15], [0.45, 0.55], [0.85, 1.01]]);
+});
+
+test('the decline is counts: whole numbers from 0, their mean the curve, level just above zero from 0.7', () => {
+    const spec = SIGNALS['decline-flat'];
+    assert.equal(spec.f(0), 62);
+    for (const t of [0.7, 0.8, 0.9, 1])
+        assert.equal(spec.f(t), 2); // level from 0.7: three quarters of the 0.4 it was level over at first
+    assert.ok(spec.f(0.69) > 2 && spec.f(0.69) < 2.02); // and met with no jump
+    // x sparse at both edges, by the arch's density, and no σ to read
+    assert.equal(spec.place, SIGNALS['arch-edges'].place);
+    assert.equal(spec.says.x, SIGNALS['arch-edges'].says.x);
+    assert.equal(readsSigma('decline-flat'), false);
+    assert.equal(readsSigma('exam-pass'), false);
+    assert.equal(readsSigma('ramp'), true);
+    assert.equal(readsSigma('line-fan'), true);
+    const n = 40000;
+    const { x, f, y } = simulate('decline-flat', n, 0, 5);
+    assert.deepEqual(Array.from(simulate('decline-flat', n, 3, 5).y), Array.from(y)); // whatever σ
+    assert.notDeepEqual(Array.from(simulate('decline-flat', 200, 0, 2).y), Array.from(y.slice(0, 200)));
+    assert.ok(y.every(v => Number.isInteger(v) && v >= 0));
+    const share = (lo, hi) => x.filter(v => v >= lo && v < hi).length / n;
+    assert.ok(Math.abs(share(0, 0.1) - 0.02) < 0.005 && Math.abs(share(0.9, 1.01) - 0.02) < 0.005);
+    assert.ok(Math.abs(share(0.7, 1.01) - 0.18) < 0.01); // the level stretch has 18% of the x
+    // in each stretch: the mean count against the mean of f, within 5 of its standard errors, and the variance
+    // about the curve against the negative binomial's, f + f²/8, within TOL
+    const TOL = 0.1; // relative, of a variance over 2,000 draws or more (a count's kurtosis is well above 3)
+    for (const [lo, hi] of [[0, 0.2], [0.28, 0.33], [0.7, 1.01]]) {
+        const at = [];
+        for (let i = 0; i < n; i++) {
+            if (x[i] >= lo && x[i] < hi)
+                at.push(i);
+        }
+        const mean = v => v.reduce((p, q) => p + q, 0) / v.length;
+        const expected = mean(at.map(i => f[i] + f[i] ** 2 / spec.size));
+        const se = Math.sqrt(expected / at.length);
+        assert.ok(Math.abs(mean(at.map(i => y[i])) - mean(at.map(i => f[i]))) < 5 * se, `mean in [${lo}, ${hi})`);
+        const seen = mean(at.map(i => (y[i] - f[i]) ** 2));
+        assert.ok(Math.abs(seen / expected - 1) < TOL, `variance in [${lo}, ${hi}): ${seen} against ${expected}`);
+    }
+    // more spread than a Poisson count where the mean is high (sd 23 against 7.9 at the start), near it where low
+    assert.ok(Math.abs(Math.sqrt(62 + 62 ** 2 / spec.size) - 23.3) < 0.1);
+    assert.ok(Math.abs(Math.sqrt(2 + 2 ** 2 / spec.size) - 1.58) < 0.01);
+});
+
+test('a negative binomial count: mean and variance as stated, zero at mean zero, one uniform per unit of size', () => {
+    const inner = createRng(12345);
+    const rng = { calls: 0, uniform() { this.calls++; return inner.uniform(); } };
+    const draws = Array.from({ length: 50000 }, () => negativeBinomial(10, 4, rng));
+    assert.equal(rng.calls, 4 * 50000);
+    const mean = draws.reduce((a, b) => a + b, 0) / draws.length;
+    const variance = draws.reduce((a, b) => a + (b - 10) ** 2, 0) / draws.length;
+    assert.ok(Math.abs(mean - 10) < 0.15, `mean ${mean}`); // se 0.026
+    assert.ok(Math.abs(variance / 35 - 1) < 0.06, `variance ${variance}`); // 10 + 100/4
+    assert.ok(draws.every(v => Number.isInteger(v) && v >= 0));
+    assert.equal(negativeBinomial(0, 4, rng), 0);
+    assert.equal(negativeBinomial(5, 3, { uniform: () => 0 }), 0); // U = 0 is read as 1: no log of 0
+});
+
+// The residuals' sd in each stretch of x against σ times the root mean square of the spread at the x there, and
+// the standardized residuals' sd against 1.
+function assertSpread(name, x, f, y, sigma, bins) {
+    // relative, of an sd over the draws in a bin: about 850 at the arch's edges (2.4% standard error)
+    const TOL = 0.08;
+    const spec = SIGNALS[name];
+    const rms = v => Math.sqrt(v.reduce((a, b) => a + b * b, 0) / v.length);
+    const residual = Array.from(y, (v, i) => v - f[i]);
+    for (const [lo, hi] of bins) {
+        const at = [];
+        for (let i = 0; i < x.length; i++) {
+            if (x[i] >= lo && x[i] < hi)
+                at.push(i);
+        }
+        assert.ok(at.length > 300, `${name}: ${at.length} draws in [${lo}, ${hi})`);
+        const expected = sigma * rms(at.map(i => spec.spread(x[i])));
+        const seen = rms(at.map(i => residual[i]));
+        assert.ok(Math.abs(seen / expected - 1) < TOL, `${name} in [${lo}, ${hi}): sd ${seen} against ${expected}`);
+    }
+    assert.ok(Math.abs(rms(residual.map((r, i) => r / (sigma * spec.spread(x[i])))) - 1) < 0.02, name);
+}

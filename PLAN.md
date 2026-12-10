@@ -1461,6 +1461,26 @@ the default fit, toward straight, is a line.
       left eight charts drawn 543 px wide where their pane had room for 352, and 12 → 8 left them 352 px wide
       in room for 543. A chart now draws itself again when its container's width changes (`ResizeObserver` in
       `chart.js`). UI check 11 narrows the gallery's grid and switches 8 → 12 → 8, and fails without the fix.
+- [x] Two more such signals, with curves of their own (2026-12-10). `arch-edges`: the quadratic 4t(1 − t) with x
+      from the triangular density (the mean of two uniforms: 2% of them below 0.1 and 2% above 0.9), n = 300,
+      the noise's sd σ·(0.5 + 6(t − ½)²), so 2σ at the edges and σ/2 at the middle, σ = 0.15. `decline-flat`: in
+      the manner of the ozone readings by wind speed, counts, n = 200, whose mean is 2 + 60(1 − t/0.7)² up to t
+      = 0.7 and level at 2 from there, met with no corner; x from the arch's triangular density, sparse at both
+      edges as those readings are (even x at first, and level from 0.6: the level stretch was cut by a quarter
+      and the edges thinned by request; it has 18% of the x). The draws are negative binomial (`noise:
+      'negbin'`, size 8: variance μ + μ²/8 at mean μ), so every value is a whole number from 0 up and the
+      variance falls with the mean by itself: sd 23 at the start (mean 62), 8.9 at t = 0.3 (mean 22), 1.6 on the
+      level stretch. It was first written with Gaussian noise of sd σ·(0.15 + 1.85·h) at a level of 0.05, which
+      went below zero and had less spread at the start and the middle (30% of the mean, now 38% and 41%); the
+      counts are by request. A draw is a sum of 8 geometric counts by inversion, exact and 8 uniforms whatever
+      the mean. It has no σ: the field is hidden and a link leaves σ out, as for the exam pass rates
+      (`readsSigma`). Round numbers set by hand, not adjusted toward a score. The signals before draw as they
+      did. At the defaults over seeds 1 to 10 the default band, which assumes one σ, misses the true curve
+      somewhere on 6 seeds for the arch (by up to 1.48 half-widths) and on 7 for the decline (up to 2.22), and
+      the fit was made on every one; the readouts say so in red and nothing was changed in the region. On the
+      decline's level stretch that band has a half-width of 5 or more about a mean of 2 (5.4 to 28 from 0.7 to
+      0.9), so it reaches below zero where no count can be; a lower bound of 0 on the fit is the user's to set.
+      Neither has a target.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

@@ -136,6 +136,12 @@ test('choosing a signal brings its own σ and n', async () => {
     assert.deepEqual([exam.state.source, exam.state.n, exam.state.sigma], ['exam-pass', 200, 0]);
     assert.equal((await stateToHash(exam.state, DEFAULTS)).hash, '#source=exam-pass');
     assert.equal((await stateToHash({ ...exam.state, sigma: 0.3, n: 400 }, DEFAULTS)).hash, '#source=exam-pass&n=400');
+    // nor has a signal that draws counts
+    const counts = await hashToState('#source=decline-flat', DEFAULTS);
+    assert.equal((await stateToHash({ ...counts.state, sigma: 0.3 }, DEFAULTS)).hash, '#source=decline-flat');
+    // a signal whose noise changes along x still has its σ
+    const fan = await hashToState('#source=line-fan', DEFAULTS);
+    assert.equal((await stateToHash({ ...fan.state, sigma: 0.3 }, DEFAULTS)).hash, '#source=line-fan&sigma=0.3');
     assert.equal((await hashToState('#source=example%3Aexam-pass-simulated', DEFAULTS)).state.source,
         'example:exam-pass-simulated');
     assert.deepEqual(signalDefaults('exam-pass'), { n: 200, sigma: 0 });

@@ -8,7 +8,7 @@
 // No DOM use: runs in Node for tests (CompressionStream is global in Node ≥ 18 and in browsers).
 // Copied with the field table rewritten for lafspline's state (see VENDORED.md).
 
-import { SIGNALS } from '../core/signals.js';
+import { SIGNALS, readsSigma } from '../core/signals.js';
 import { LOG_LAMBDA_RANGE } from '../core/pspline.js';
 import { WEIGHTS } from '../core/bootstrap.js';
 import { makeAnchors, anchorTuples } from '../core/anchors.js';
@@ -227,8 +227,8 @@ const GALLERY_SIMULATED = new Set(['seed', 'showTruth']);
 const INACTIVE = {
     logRatio: st => st.ambitionFrom !== 'ratio',
     ambition: st => st.ambitionFrom !== 'star',
-    // a signal that draws 1 or 0 with probability f has no σ to set
-    sigma: st => SIGNALS[st.source]?.noise === 'bernoulli',
+    // a signal that draws 1 or 0 with probability f, or counts with mean f, has no σ to set
+    sigma: st => Boolean(SIGNALS[st.source]) && !readsSigma(st.source),
 };
 
 // n and σ default to the chosen signal's starting values, so a link names them only when changed.

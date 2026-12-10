@@ -235,7 +235,7 @@ function deriveData(st, exampleTexts, examples) {
     let label;
     let story = {}; // the animated export's first and last text, from the file's intro and outro lines
     let axes; // the chart's axis titles: the file's xlabel and ylabel, or the columns' names
-    let noise = null; // of a simulated signal: 'gaussian' (σ·Z added to f) or 'bernoulli' (1 with probability f)
+    let noise = null; // of a simulated signal: 'gaussian' (σ·Z added to f), 'bernoulli' (1 with probability f) or 'negbin' (counts)
     const notes = [];
     if (examples.has(st.source)) {
         const id = st.source;
@@ -319,6 +319,8 @@ function deriveData(st, exampleTexts, examples) {
         let draw = `y = f(t) + ${fmt(st.sigma)}·Z`;
         if (noise === 'bernoulli')
             draw = 'y = 1 with probability f(x), else 0';
+        else if (noise === 'negbin')
+            draw = `y = a count, negative binomial with mean f(t) and variance f + f²/${spec.size}`;
         else if (spec.spread)
             draw = `y = f(t) + ${spec.says.noise}·Z with σ = ${fmt(st.sigma)}`;
         notes.push(`${design}; ${draw}, seed ${st.seed}`);

@@ -12,7 +12,11 @@
 // and noise whose sd changes along x (spread), since data are seldom evenly spaced or evenly noisy. Four signals
 // have them, each an even signal's curve where it has one, so that the two can be compared: a sine with most x
 // near 0, a logistic ramp with no x where it rises, a straight line whose noise grows with x, and a rise to a
-// plateau that is sparse and noisy at high x.
+// plateau that is sparse and noisy at high x. Two more have a curve of their own: an arch, a quadratic, sparse
+// and noisy at both edges, and a decline to a level stretch just above zero whose noise falls with it, as the
+// ozone readings by wind speed do. The decline draws counts (noise: 'negbin'): whole numbers from 0 up with the
+// curve as their mean and more variance than a Poisson count has, so that no value is below zero and the
+// variance falls with the mean by itself; σ is not read for it either.
 
 import { createRng } from './rng.js';
 
@@ -37,6 +41,15 @@ const GAP = [0.35, 0.65]; // no x between these: the logistic ramp goes from 2% 
 const FAN = [0.2, 1.6]; // the noise's sd as a multiple of σ: at x = 0, and its rise to x = 1 (1 at the middle)
 const PLATEAU_RATE = 5; // the rise to a plateau, 1 − e^(−this·t): 92% of the way at t = 0.5
 const PLATEAU_SPREAD = [0.5, 2]; // its noise's sd as a multiple of σ: at x = 0, and its rise to x = 1
+const ARCH_SPREAD = [0.5, 6]; // the arch's noise sd as a multiple of σ: at the middle, and its rise with (t − ½)²,
+// so 2 at the edges
+const DECLINE_END = 0.7; // t from which the decline is level: 0.6 at first, the level stretch then cut by a quarter
+const DECLINE_LEVEL = 2; // counts: the mean it ends at, just above zero
+const DECLINE_DROP = 60; // counts: how far above the level the mean starts
+// The size of the counts' negative binomial distribution: their variance is μ + μ²/this at mean μ, so the sd is
+// 23 at the start (mean 62), 8.9 at t = 0.3 (mean 22) and 1.6 on the level stretch. A whole number, since a draw
+// is made as a sum of this many geometric counts.
+const DECLINE_SIZE = 8;
 const EXAM_HOURS = [0.5, 6.5]; // hours of study: the range of x
 export const EXAM_MIDPOINT = 3; // hours at which the probability of passing is ½
 // per hour: the log odds of passing rise by this much for each hour, so the probability goes from 10% to 90% in
@@ -96,20 +109,36 @@ function cleveland(t) {
 }
 
 /**
+ * The quantile function of the triangular density on [0, 1], the density of the mean of two uniforms: none at
+ * the edges, most at the middle, 2% of x below 0.1 and 2% above 0.9.
+ */
+function triangular(u) {
+    return u < 0.5 ? Math.sqrt(u / 2) : 1 - Math.sqrt((1 - u) / 2);
+}
+const TRIANGULAR_SAYS = '√(U/2) below ½, 1 − √((1 − U)/2) from there';
+
+/** The decline's height above its level: a parabola from 1 at t = 0 that meets the level with no corner. */
+function declineHeight(t) {
+    return t < DECLINE_END ? (1 - t / DECLINE_END) ** 2 : 0;
+}
+
+/**
  * @typedef {object} SignalSpec
  * @property {string} label
  * @property {string} short    a few words, for where the label does not fit (under a thumbnail)
  * @property {function(number): number} f   signal on t ∈ [0, 1]
  * @property {number} n        default sample size
- * @property {number} sigma    default noise sd (not read under Bernoulli noise)
- * @property {'bernoulli'} [noise]  y is 1 with probability f and else 0, where the others add σ·Z to f
+ * @property {number} sigma    default noise sd (not read where the signal names its noise: readsSigma)
+ * @property {'bernoulli'|'negbin'} [noise]  'bernoulli': y is 1 with probability f and else 0. 'negbin': y is a
+ *     count, negative binomial with mean f and the signal's size. The others add σ·Z to f
+ * @property {number} [size]  under 'negbin', a whole number: the counts' variance is f + f²/size
  * @property {[number, number]} [x]  the range of x, the design points being xl + (xr − xl)·tᵢ; [0, 1] without
  * @property {{x: string, y: string}} [axes]  axis titles, with units; t and y without
  * @property {function(number): number} [place]  x drawn by the seed: tᵢ = place(Uᵢ) for uniform Uᵢ, sorted, in
  *     place of i/n. Nondecreasing from [0, 1] to [0, 1], the quantile function of the density of x. Not with sd
  * @property {function(number): number} [spread]  the noise's sd at t as a multiple of σ, positive; 1 without
  * @property {{x?: string, noise?: string}} [says]  place and spread as formulas, for the data's note: x in U
- *     (uniform), the noise's sd in σ and t
+ *     (uniform), the noise's sd in σ and t as a factor that Z multiplies
  * @property {number|null} sd  if set, f is rescaled so its sd over the design points equals this
  */
 
@@ -189,6 +218,29 @@ export const SIGNALS = {
         spread: t => PLATEAU_SPREAD[0] + PLATEAU_SPREAD[1] * t,
         says: { x: `U^${SKEW_POWER}`, noise: `σ·(${PLATEAU_SPREAD[0]} + ${PLATEAU_SPREAD[1]}·t)` },
     },
+    'arch-edges': {
+        label: 'Quadratic arch, sparse and noisy at the edges',
+        short: 'Arch, thin edges',
+        f: t => 4 * t * (1 - t),
+        n: 300, sigma: 0.15, sd: null,
+        place: triangular,
+        spread: t => ARCH_SPREAD[0] + ARCH_SPREAD[1] * (t - 0.5) ** 2,
+        says: { x: TRIANGULAR_SAYS,
+            noise: `σ·(${ARCH_SPREAD[0]} + ${ARCH_SPREAD[1]}·(t − ½)²)` },
+    },
+    'decline-flat': {
+        label: 'Counts declining to a level just above zero',
+        short: 'Decline to flat',
+        // the mean count
+        f: t => DECLINE_LEVEL + DECLINE_DROP * declineHeight(t),
+        n: 200, sigma: 0, sd: null,
+        noise: 'negbin',
+        size: DECLINE_SIZE,
+        // sparse at both edges, as the ozone readings by wind speed are
+        place: triangular,
+        says: { x: TRIANGULAR_SAYS },
+        axes: { x: 't', y: 'Count' },
+    },
 };
 
 /** @type {Record<string, SignalSpec>} signals for tests and tools only, not in the app's menu */
@@ -213,6 +265,37 @@ export function designPoints(n) {
     for (let i = 0; i < n; i++)
         t[i] = (i + 1) / n;
     return t;
+}
+
+/**
+ * Whether a signal's noise has the sd σ: not where it draws 1 or 0, or counts, whose variance follows from f.
+ *
+ * @param {string} name  key of SIGNALS or TEST_SIGNALS
+ * @returns {boolean}
+ */
+export function readsSigma(name) {
+    return !specOf(name)?.noise;
+}
+
+/**
+ * A negative binomial count with mean `mean` and size `size` (variance mean + mean²/size): the failures before
+ * `size` successes at success probability p = size/(size + mean), drawn as a sum of `size` geometric counts, each
+ * by inversion, ⌊ln U / ln(1 − p)⌋. Exact, and `size` uniforms a draw whatever the mean. O(size).
+ *
+ * @param {number} mean  ≥ 0
+ * @param {number} size  a whole number ≥ 1
+ * @param {{uniform: function(): number}} rng
+ * @returns {number}  a whole number ≥ 0
+ */
+export function negativeBinomial(mean, size, rng) {
+    let count = 0;
+    const logMiss = Math.log(mean / (size + mean)); // ln(1 − p); −∞ at mean 0, where every count is 0
+    for (let k = 0; k < size; k++) {
+        const u = 1 - rng.uniform(); // in (0, 1], so that its log is finite
+        if (mean > 0)
+            count += Math.floor(Math.log(u) / logMiss);
+    }
+    return count;
 }
 
 /**
@@ -333,14 +416,15 @@ function signalFunctionOfT(spec, name, n) {
 }
 
 /**
- * Simulate y = f(tᵢ) + σ·Zᵢ, or under Bernoulli noise y = 1 with probability f(tᵢ) and else 0. For a signal
+ * Simulate y = f(tᵢ) + σ·Zᵢ, or under Bernoulli noise y = 1 with probability f(tᵢ) and else 0, or under
+ * negative binomial noise a count with mean f(tᵢ). For a signal
  * with drawn x the tᵢ are drawn first, n uniforms of the same generator, and the noise after them; for one with
  * a spread the noise is σ·spread(tᵢ)·Zᵢ. A signal with neither draws what it always did.
  *
  * @param {string} name   key of SIGNALS or TEST_SIGNALS
  * @param {number} n      sample size
  * @param {number} sigma  noise sd, units of f; where the signal has a spread, the sd where its spread is 1; not
- *     read under Bernoulli noise
+ *     read under Bernoulli or negative binomial noise
  * @param {number} seed   seed for `createRng`
  * @param {{sd?: number|null}} [opts]  override the signal's sd rescaling (null = none)
  * @returns {{x: Float64Array, f: Float64Array, y: Float64Array}}  x = the design points, in the signal's own x
@@ -356,6 +440,10 @@ export function simulate(name, n, sigma, seed, opts = {}) {
     if (spec.noise === 'bernoulli') {
         for (let i = 0; i < n; i++)
             y[i] = rng.uniform() < f[i] ? 1 : 0;
+    }
+    else if (spec.noise === 'negbin') {
+        for (let i = 0; i < n; i++)
+            y[i] = negativeBinomial(f[i], spec.size, rng);
     }
     else if (spec.spread) {
         for (let i = 0; i < n; i++)
