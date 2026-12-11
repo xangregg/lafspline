@@ -144,8 +144,9 @@ test('the exam pass rates are 1 or 0 by hours of study, drawn with a logistic pr
     assert.ok(Math.abs(passed - mean) < 4 * se, `${passed} against ${mean} ± ${se}`);
     // it is after the signals that were there before it, which keep their places among the gallery's spare panes;
     // the signals with drawn x and changing noise are after it, and the stand-ins last
-    assert.deepEqual(Object.keys(SIGNALS).slice(-11), ['exam-pass', 'sine-skewed', 'ramp-gap', 'line-fan',
-        'plateau-sparse', 'arch-edges', 'decline-flat', 'yield-plateau', 'age-groups', 'level-fall', 'share-rise']);
+    assert.deepEqual(Object.keys(SIGNALS).slice(-12), ['exam-pass', 'sine-skewed', 'ramp-gap', 'line-fan',
+        'plateau-sparse', 'arch-edges', 'decline-flat', 'yield-plateau', 'age-groups', 'level-fall', 'share-rise',
+        'crowded-top']);
 });
 
 test('a signal without an x range has its design points and its truth in t, as before', () => {

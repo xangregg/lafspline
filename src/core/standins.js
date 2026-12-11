@@ -1,4 +1,4 @@
-// The simulated stand-ins, as signals: four data sets, each made to have the shape of a data set that cannot be
+// The simulated stand-ins, as signals: five data sets, each made to have the shape of a data set that cannot be
 // shared, so that a clone has something of that shape to fit and to score. A stand-in holds none of its
 // original's measurements. Its curve, its noise and where its x fall are set by hand below, in round numbers read
 // off a summary of the original in bins of x (the level and the spread in each bin, how many observations fall
@@ -72,6 +72,23 @@ const SHARE = Object.freeze({
     SD: 5, // points of rate: the noise
 });
 
+// A rate against a share, most units crowded at the top of the shares: sparse and flat at low shares, rising
+// where the units crowd, the spread growing with the rate and skewed to the high side.
+const CROWD = Object.freeze({
+    N: 200, // units
+    X_MIN: 10, // % share: a unit below is drawn again; the lowest is placed here
+    X_MAX: 100, // % share: no unit is above; the highest is placed here
+    PACKED_SHARE: 0.4, // of the units, those packed within PACKED_WIDTH of X_MAX
+    PACKED_WIDTH: 2, // points of share
+    PACKED_POWER: 3, // a packed unit is PACKED_WIDTH·U^3 below X_MAX, so most of them are at the very top
+    GAP_MEAN: 15, // points of share: the others are PACKED_WIDTH + an exponential draw of this mean below X_MAX
+    LOW: 1.5, // rate far below X_MAX
+    RISE: 1.5, // rate added at X_MAX
+    RISE_SCALE: 10, // points of share below X_MAX over which the added rate shrinks by a factor e
+    SIGMA_LOW: 0.25, // sd of the log of the noise factor at LOW
+    SIGMA_HIGH: 0.4, // at LOW + RISE; linear in the truth between
+});
+
 const STAND_IN_SAYS = 'A stand-in: it has the shape and the scale of a data set that cannot be shared, and none '
     + 'of its measurements';
 const OWN_SCALE_SAYS = 'A stand-in: it has the shape of a data set that cannot be shared, on an axis and a scale '
@@ -133,6 +150,16 @@ export function periodsTruth(period) {
  */
 export function shareTruth(share) {
     return SHARE.BASE + SHARE.SLOPE * Math.max(0, share - SHARE.HINGE);
+}
+
+/**
+ * The rate's mean at a share of the crowded stand-in.
+ *
+ * @param {number} share  %
+ * @returns {number}
+ */
+export function crowdTruth(share) {
+    return CROWD.LOW + CROWD.RISE * Math.exp(-(CROWD.X_MAX - share) / CROWD.RISE_SCALE);
 }
 
 /**
@@ -293,6 +320,35 @@ function drawShare(n, rng) {
 }
 
 /**
+ * @param {number} n  units
+ * @param {Rng} rng
+ * @returns {{x: Float64Array, y: Float64Array}}
+ */
+function drawCrowd(n, rng) {
+    const x = new Float64Array(n);
+    let filled = 0;
+    while (filled < n) {
+        // each unit is packed at the top or not by its own draw, so a draw has about PACKED_SHARE of them
+        const packed = rng.uniform() < CROWD.PACKED_SHARE;
+        const below = packed
+            ? CROWD.PACKED_WIDTH * rng.uniform() ** CROWD.PACKED_POWER
+            : CROWD.PACKED_WIDTH - CROWD.GAP_MEAN * Math.log(1 - rng.uniform());
+        const share = CROWD.X_MAX - below;
+        if (share >= CROWD.X_MIN)
+            x[filled++] = share;
+    }
+    withEnds(x, CROWD.X_MIN, CROWD.X_MAX);
+    const y = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+        const truth = crowdTruth(x[i]);
+        const sigma = CROWD.SIGMA_LOW + (CROWD.SIGMA_HIGH - CROWD.SIGMA_LOW) * (truth - CROWD.LOW) / CROWD.RISE;
+        // lognormal noise with mean 1, so that the truth is the mean of y and no rate is below 0
+        y[i] = truth * Math.exp(sigma * rng.normal() - sigma * sigma / 2);
+    }
+    return { x, y };
+}
+
+/**
  * The stand-ins as signals (signals.js SignalSpec, with draw and truth). corners: the x where the truth has a
  * corner, its only bends, for a target that counts bends.
  *
@@ -378,5 +434,27 @@ export const STAND_IN_SIGNALS = {
             + `Gaussian noise of sd ${SHARE.SD}. ${STAND_IN_SAYS}` },
         story: { intro: 'Rate by share: each dot is one unit (simulated)',
             outro: `The truth: ${SHARE.BASE} up to a share of ${SHARE.HINGE}%, then a straight rise` },
+    },
+    'crowded-top': {
+        label: 'Rate by share: sparse and flat, then rising and spread out where the units crowd at the top',
+        short: 'Crowded top',
+        n: CROWD.N, sigma: 0, sd: null,
+        noise: 'own',
+        x: [CROWD.X_MIN, CROWD.X_MAX],
+        axes: { x: 'Share (%)', y: 'Rate' },
+        draw: drawCrowd,
+        truth: crowdTruth,
+        corners: [],
+        says: { recipe: `share = ${CROWD.X_MAX} − ${CROWD.PACKED_WIDTH}·U^${CROWD.PACKED_POWER} for `
+            + `${Math.round(100 * CROWD.PACKED_SHARE)}% of the units, so they crowd at the top, and `
+            + `${CROWD.X_MAX} − ${CROWD.PACKED_WIDTH} − an exponential draw of mean ${CROWD.GAP_MEAN} for the rest `
+            + `(drawn again below ${CROWD.X_MIN}), and ${endsSay(CROWD.X_MIN, CROWD.X_MAX)}; the mean is `
+            + `${CROWD.LOW} + ${CROWD.RISE}·e^(−(${CROWD.X_MAX} − share)/${CROWD.RISE_SCALE}); rate = the mean × `
+            + `lognormal noise of mean 1, the sd of its log ${CROWD.SIGMA_LOW} at ${CROWD.LOW} and `
+            + `${CROWD.SIGMA_HIGH} at ${CROWD.LOW + CROWD.RISE}: the spread grows with the rate and is skewed to `
+            + `the high side. ${STAND_IN_SAYS}` },
+        story: { intro: 'Rate by share: each dot is one unit, most of them crowded at the top (simulated)',
+            outro: `The truth: near ${CROWD.LOW} at low shares, rising to ${CROWD.LOW + CROWD.RISE} at `
+                + `${CROWD.X_MAX}%` },
     },
 };

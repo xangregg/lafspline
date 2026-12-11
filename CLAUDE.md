@@ -33,7 +33,7 @@ as work is completed. Code copied from the earlier project (some of it originall
 index.html              import map, layout, loads src/ui/main.js as a module
 styles.css
 src/core/               pure algorithms: pspline.js (basis, penalties, solve, λ choice), band.js (phase-1 region),
-                        signals.js (the simulated signals) and standins.js (four of them: each has the shape and
+                        signals.js (the simulated signals) and standins.js (five of them: each has the shape and
                         scale of a data set that cannot be shared and none of its measurements; set by hand in
                         round numbers, never fitted to an original nor adjusted toward a score),
                         fit.js (phase-2 fit); modules copied from the earlier project (see VENDORED.md)

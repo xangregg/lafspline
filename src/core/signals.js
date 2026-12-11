@@ -20,7 +20,7 @@
 // variance falls with the mean by itself; σ is not read for it either.
 //
 // Last, a signal may give its whole draw (draw) and its truth in x (truth), where its x and its noise are more
-// than place and spread say: the four stand-ins (standins.js), which were files of one draw each.
+// than place and spread say: the five stand-ins (standins.js), four of which were files of one draw each.
 
 import { createRng } from './rng.js';
 import { STAND_IN_SIGNALS } from './standins.js';

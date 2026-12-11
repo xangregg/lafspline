@@ -116,8 +116,8 @@ const PENALTY_OPTIONS = [
 const TIPS = {
     source: 'Where the data come from:\n'
         + '- **Example**: bundled data sets, simulated signals (a curve with Gaussian noise added, or 1 or 0 '
-        + 'drawn with the curve as the probability of 1; the last ten with unevenly spaced x or noise that '
-        + 'changes along x, one of them counts with the curve as their mean and four of them stand-ins for data '
+        + 'drawn with the curve as the probability of 1; the last eleven with unevenly spaced x or noise that '
+        + 'changes along x, one of them counts with the curve as their mean and five of them stand-ins for data '
         + 'sets that cannot be shared), and data sets kept on '
         + 'this machine (localdata/, listed only when served locally). The button opens them as a grid of '
         + 'thumbnails, each the observations and the fit at the default settings: click one, or type to filter '

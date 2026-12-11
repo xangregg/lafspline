@@ -14,8 +14,8 @@ import { STAND_IN_SIGNALS } from '../src/core/standins.js';
 const STAND_INS = Object.keys(STAND_IN_SIGNALS);
 const SEEDS = [1, 2, 3, 4, 5];
 
-test('the four stand-ins are signals with a draw of their own, a truth in x and no σ', () => {
-    assert.deepEqual(STAND_INS, ['yield-plateau', 'age-groups', 'level-fall', 'share-rise']);
+test('the five stand-ins are signals with a draw of their own, a truth in x and no σ', () => {
+    assert.deepEqual(STAND_INS, ['yield-plateau', 'age-groups', 'level-fall', 'share-rise', 'crowded-top']);
     for (const name of STAND_INS) {
         const spec = SIGNALS[name];
         assert.equal(spec, STAND_IN_SIGNALS[name]);
@@ -59,6 +59,7 @@ test('every draw of a stand-in has the same x range, whatever the seed and the n
     assert.deepEqual(SIGNALS['age-groups'].x, [22, 72]);
     assert.deepEqual(SIGNALS['level-fall'].x, [1, 50]);
     assert.deepEqual(SIGNALS['share-rise'].x, [1, 90]);
+    assert.deepEqual(SIGNALS['crowded-top'].x, [10, 100]);
 });
 
 test('where the stand-ins\' x fall: three groups with gaps, every period, most plots and units low', () => {
@@ -85,6 +86,13 @@ test('where the stand-ins\' x fall: three groups with gaps, every period, most p
     const units = simulate('share-rise', 20000, 0, 5).x;
     // a Beta(2, 4) share: its median is 31.4%, and the cut at 1 and 90 takes under 0.2% of the draws
     assert.ok(Math.abs(units.filter(v => v < 31.4).length / 20000 - 0.5) < TOL);
+    // crowded at the top: 40% within 2 points of 100, 0.4·0.05^(1/3) = 14.7% within 0.1 of it; the rest 2 points
+    // and an exponential of mean 15 below, half of them under 98 − 15·ln 2 = 87.6 (the cut at 10 takes under 0.2%)
+    const crowd = simulate('crowded-top', 20000, 0, 5).x;
+    const shareOf = test => crowd.filter(test).length / 20000;
+    assert.ok(Math.abs(shareOf(v => v >= 98) - 0.4) < TOL);
+    assert.ok(Math.abs(shareOf(v => v >= 99.9) - 0.4 * Math.cbrt(0.05)) < TOL);
+    assert.ok(Math.abs(shareOf(v => v < 98 - 15 * Math.LN2) - 0.3) < TOL);
 });
 
 test('a stand-in\'s truth is the mean of its draws, and its noise is what its recipe says', () => {
@@ -132,6 +140,22 @@ test('a stand-in\'s truth is the mean of its draws, and its noise is what its re
         assert.ok(Math.abs(sdOf(here.map(v => v - level)) / sd - 1) < 0.04);
     }
     assert.ok(Math.abs(SIGNALS['age-groups'].truth(36.5) - 0.6) < 1e-12); // a line across the gap
+    // the crowded top: 1.5 far below 100 and 3 at it; lognormal with mean 1 about the truth, the sd of its log
+    // 0.25 at 1.5 and 0.4 at 3, so the spread grows with the rate
+    const truth = SIGNALS['crowded-top'].truth;
+    assert.equal(truth(100), 3);
+    assert.ok(Math.abs(truth(10) - 1.5) < 1e-3 && Math.abs(truth(90) - (1.5 + 1.5 / Math.E)) < 1e-12);
+    const crowd = simulate('crowded-top', n, 0, 6);
+    const logsAt = (from, to) => Array.from(crowd.y).flatMap((v, i) => (crowd.x[i] >= from && crowd.x[i] <= to
+        ? [Math.log(v / crowd.f[i])] : []));
+    const sdLog = v => Math.sqrt(mean(v.map(r => (r - mean(v)) ** 2)));
+    const atTop = logsAt(99.9, 100);
+    const atLow = logsAt(10, 60);
+    assert.ok(atTop.length > 3000 && atLow.length > 1000, `${atTop.length}, ${atLow.length}`);
+    assert.ok(Math.abs(sdLog(atTop) / 0.4 - 1) < 0.04); // σ 0.398 to 0.4 there
+    assert.ok(Math.abs(sdLog(atLow) / 0.25 - 1) < 0.05); // 0.25 to 0.253
+    assert.ok(Math.abs(mean(Array.from(crowd.y, (v, i) => v / crowd.f[i])) - 1) < 0.01);
+    assert.ok(crowd.y.every(v => v > 0));
 });
 
 test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, in the region at the defaults', () => {

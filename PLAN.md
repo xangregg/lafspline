@@ -1522,6 +1522,10 @@ the default fit, toward straight, is a line.
       (the first six, three of 2011, four of 2020, the last four): they are all the agency's services, the buses
       and about 1% demand response. Its target is a draft, not reviewed, so the suite does not count it. 26
       examples.
+- [x] A fifth stand-in, `crowded-top` (2026-12-11): sparse and flat at low shares, crowded, rising and spread
+      out at the top, set by hand in round numbers off a summary in bins of x of a data set that cannot be
+      shared; every draw from 10 to 100. Its target is a draft (its level stretch cut back by hand to where the
+      truth is level), not reviewed, so the suite does not count it. 21 signals.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

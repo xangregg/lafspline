@@ -70,7 +70,7 @@ A data set that should not be published (its license does not allow redistributi
 git ignores it there, and the app lists it when run from this machine. See `localdata/README.md`.
 
 What such a data set is here for, its shape, can be shared as a simulated stand-in: `src/core/standins.js` has
-four, among the app's simulated signals (they were files here, one draw each, until 2026-12-10), each a curve, a
+five, among the app's simulated signals (four were files here, one draw each, until 2026-12-10), each a curve, a
 noise and a spread of x set by hand, in round numbers read off a summary of the original in bins of x, drawn anew
 for a seed with the truth on the chart, and with the same x range on every draw. A stand-in is on its original's
 scale (the same range of x, levels and spread of the same size) and holds none of its measurements; one, the

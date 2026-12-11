@@ -204,7 +204,7 @@ with a logistic probability. Most have evenly spaced x and one noise level; six 
 most of its x near 0, a logistic ramp with no x where it rises, a straight line whose noise grows with x, a
 rise to a plateau that is sparse and noisy at high x, a quadratic arch that is sparse and noisy at both edges,
 and counts that decline to a level stretch just above zero, none below zero and their variance falling with
-their mean. The last four signals are stand-ins, each with the shape and the scale of a data set that cannot be
+their mean. The last five signals are stand-ins, each with the shape and the scale of a data set that cannot be
 shared and none of its measurements (`src/core/standins.js`); every draw of one has the same x range. The
 measurements are not covered by lafspline's license; their own
 terms apply. Two of them

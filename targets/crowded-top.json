@@ -1,0 +1,12 @@
+{
+    "id": "crowded-top",
+    "reviewed": false,
+    "note": "Drafted from the fit at seed 1; its level stretch then ended at 82.7, where the true curve has risen 0.27 already, and was cut back to 70 by hand (risen 0.07) so that the truth meets it.",
+    "view": "http://localhost:8002/#source=crowded-top",
+    "draftedFrom": "the fit under shaped bends at the app's defaults: 2·0·1·1 (bends·extremes·inflections·steps)",
+    "features": [
+        { "kind": "flat", "from": 10, "to": 70, "weight": 1 },
+        { "kind": "up", "from": 82.7, "to": 100, "weight": 1 },
+        { "kind": "bends", "from": 10, "to": 100, "count": [0, 2], "weight": 0.25 }
+    ]
+}

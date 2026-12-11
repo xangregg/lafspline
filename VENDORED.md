@@ -214,6 +214,8 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   place of the four files `data/*-simulated.csv`, their script `tools/make-stand-ins.mjs` and its `STAND_INS`.
   Every draw of one has the same x range (the lowest and highest x placed at its ends), since a target's stretches
   may not reach outside the data.
+- `src/core/standins.js`: a fifth stand-in, `crowded-top` (2026-12-11), with `crowdTruth` and its draw: most units
+  crowded at the top of the shares, the rate flat and then rising there, lognormal noise growing with the rate.
 - `src/core/signals.js` `designPoints`: tᵢ = i/(n − 1), i = 0..n − 1, from 0 to 1 with both ends, where the
   earlier project and the paper (§1) have tᵢ = i/n, i = 1..n; a signal with drawn x has its lowest x placed at 0
   and its highest at 1. So a signal's x range is the same at every n and seed, which a target scored at several n
