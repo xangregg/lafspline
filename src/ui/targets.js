@@ -24,6 +24,7 @@
 import {
     scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, sharpestOf, directionAt, valueAt,
     localHalf, bendingShare, KINDS, median, SHARP_WINDOW, SHARP_COST, TURN_MOST, BENDING_FLOOR, FLAT_TOL,
+    TURN_RISE, CHANGE_RISE,
 } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
@@ -72,6 +73,64 @@ function roundTo(v, span) {
     const unit = 10 ** (Math.floor(Math.log10(span)) - ROUND_DIGITS + 1);
     return Number((Math.round(v / unit) * unit).toPrecision(12));
 }
+
+// What each kind asks and how it is read, shown under the editor for the selected feature alone (since
+// 2026-12-11; all of them at once made a wall of text). Heights are in half-widths of the region, local ones
+// where the kind says so.
+const KIND_HINTS = {
+    flat: 'Flat asks that the fit be level on the stretch. Its violation is the fit\'s range of values there, in '
+        + `local half-widths, beyond ${FLAT_TOL}.`,
+    straight: 'Straight asks for a straight line at any slope. Its violation is the fit\'s largest distance from '
+        + `the line through its two ends there, in local half-widths, beyond ${FLAT_TOL}.`,
+    convex: 'Convex asks that the fit bend up only on the stretch (its slope never falls), at any amount of bend; '
+        + 'a straight line is convex. Its violation is how far the fit rises above its convex hull, in local '
+        + `half-widths, beyond ${FLAT_TOL}, and not the sign of its curvature, which wiggles where the fit is `
+        + 'nearly straight.',
+    concave: 'Concave asks that the fit bend down only on the stretch (its slope never rises), at any amount of '
+        + 'bend; a straight line is concave. Its violation is how far the fit falls below its concave hull, in '
+        + `local half-widths, beyond ${FLAT_TOL}, and not the sign of its curvature, which wiggles where the fit `
+        + 'is nearly straight.',
+    bow: 'A bow is the fit\'s average second derivative over the stretch as a height in half-widths (straight is '
+        + '0, positive bends up; an empty end is open); it sees only the slopes at the two ends, and grows with the '
+        + 'square of the stretch\'s length. Its violation is how far the bow is outside the range, as a share of '
+        + 'the range. The chart draws each limit as an arc on the chord between the fit\'s two ends of the '
+        + 'stretch, with a knob to drag, and dashed the fit\'s own reading as the same kind of arc: compare arc '
+        + 'with arcs, since the reading comes from the slopes at the two ends and not from where the fit lies.',
+    bending: 'A bending is all the bending over the stretch, whichever way, as a height in half-widths (the size '
+        + 'of the bow where the fit bends one way only): the amount of bend, however many bends make it up. Its '
+        + 'violation is a share of the range\'s end.',
+    sharpest: 'A sharpest bend is the most the fit turns, in degrees, over any piece of its curve '
+        + `${100 * SHARP_WINDOW}% of the frame's width long inside the stretch, in a frame as wide as the x range `
+        + 'and as tall as the data\'s y range: an upper limit asks for a smooth bend, a lower one for a corner; a '
+        + `bend that fits inside one piece reads like a kink. Its violation is ${SHARP_COST} a degree outside the `
+        + 'range. The chart marks the piece that turns most, and from its end draws straight on (thin), each '
+        + 'limit as a direction with a knob to drag, and dashed the direction the fit leaves in; the angle on '
+        + 'screen is the degrees given only when the view has the frame\'s shape.',
+    up: 'Up asks that the fit rise over the stretch and not turn back. Its violation is the farthest it falls '
+        + `back, in half-widths, beyond ${TURN_RISE}, and 1 more unless it ends at least ${CHANGE_RISE} higher `
+        + 'than it starts.',
+    down: 'Down asks that the fit fall over the stretch and not turn back. Its violation is the farthest it rises '
+        + `back, in half-widths, beyond ${TURN_RISE}, and 1 more unless it ends at least ${CHANGE_RISE} lower than `
+        + 'it starts.',
+    'not-falling': 'Not falling asks that the fit not turn back down on the stretch; it may be level. Its '
+        + `violation is the farthest it falls back, in half-widths, beyond ${TURN_RISE}.`,
+    'not-rising': 'Not rising asks that the fit not turn back up on the stretch; it may be level. Its violation '
+        + `is the farthest it rises back, in half-widths, beyond ${TURN_RISE}.`,
+    max: 'A max asks that the fit\'s highest over its area lie on the stretch, a level top that reaches it '
+        + 'counting. Drag the knobs along the top of the plot to move the area\'s ends (the whole x range when '
+        + 'left empty). Its violation is the distance from the stretch to the top, as a share of the way to the '
+        + 'area\'s end.',
+    min: 'A min asks that the fit\'s lowest over its area lie on the stretch, a level bottom that reaches it '
+        + 'counting. Drag the knobs along the top of the plot to move the area\'s ends (the whole x range when '
+        + 'left empty). Its violation is the distance from the stretch to the bottom, as a share of the way to '
+        + 'the area\'s end.',
+    band: 'A band asks that the fit stay between two y values on the stretch; drag the knobs on the y axis to '
+        + 'move them. Its violation is the fit\'s distance outside, averaged over the stretch, in local '
+        + 'half-widths.',
+    bends: 'A bend count asks that the number of the fitter\'s bends whose middle is on the stretch be within '
+        + 'its least and most. Each bend too many costs 1 / (most + 1), each too few 1 / least. Only shaped bends '
+        + 'count bends; under another penalty it is not judged.',
+};
 
 /**
  * A feature with the fields its kind needs and no others, keeping what it has: a band gets lo and hi around the
@@ -168,7 +227,7 @@ export function createTargets(container, chart, opts) {
     const working = new Map(); // key → the target as edited here
     let ctx = null;
     const editing = opts.editable; // on this machine the editor is open wherever there is a target
-    let selected = 0;
+    let selected = -1; // the feature selected in the editor, −1 for none
     let message = '';
     let shown = 0; // counts show() calls, so a fetch that returns late does not draw over a newer data set
     let bendingRead = { g: null, kept: null }; // the bending share of the fit last read, by its curve
@@ -301,7 +360,8 @@ export function createTargets(container, chart, opts) {
             onSelect: i => {
                 if (!editing)
                     return;
-                selected = i;
+                // the selected bar clicked again leaves it
+                selected = i === selected ? -1 : i;
                 render();
             },
             onMove: (field, value) => move(field, value),
@@ -371,10 +431,29 @@ export function createTargets(container, chart, opts) {
     }
 
     /** The score line, the rows' penalties and the chart's marks, after a change that leaves the rows as they are. */
+    /**
+     * The hint under the editor: what the selected feature's kind asks and how it is read, with how to move its
+     * ends; with none selected, how to select one.
+     */
+    function hint(target) {
+        const p = container.querySelector('.target-hint');
+        if (!p)
+            return;
+        const f = target.features[selected];
+        if (!f) {
+            p.replaceChildren('Click a row or its bar on the chart to select it, for its knobs on the chart and what '
+                + 'its kind asks. Hover a violation for what the fit shows.');
+            return;
+        }
+        p.replaceChildren(el('strong', { text: f.kind }), ` [${f.from}, ${f.to}]: ${KIND_HINTS[f.kind]} Drag the `
+            + 'knobs on the x axis to move its ends; click the row again (not in a field) or its bar to leave it.');
+    }
+
     function refresh() {
         const target = working.get(ctx.key);
         const { result, reason } = scored(target);
         summarize(target, result, reason);
+        hint(target);
         container.querySelectorAll('tr[data-index]').forEach(row => {
             const p = result ? result.penalties[Number(row.dataset.index)] : NaN;
             const cell = row.querySelector('.target-penalty');
@@ -541,12 +620,15 @@ export function createTargets(container, chart, opts) {
             extra.push(el('label', { text: 'at least ' }, [count(0)]), el('label', { text: ' at most ' }, [count(1)]));
         }
         return el('tr', { 'data-index': i, class: i === selected ? 'selected' : '', onclick: event => {
-            if (i === selected || event.target.closest('button'))
+            if (event.target.closest('button'))
                 return;
-            selected = i;
+            // the selected row clicked again, but not in one of its fields, leaves it
+            if (i === selected && event.target.closest('input, select, label'))
+                return;
+            selected = i === selected ? -1 : i;
             // the row stays as it is, so a click into one of its inputs keeps the focus
             container.querySelectorAll('tr[data-index]').forEach(row => row.classList.toggle('selected',
-                Number(row.dataset.index) === i));
+                Number(row.dataset.index) === selected));
             refresh();
         } }, [
             el('td', {}, [kind]),
@@ -558,7 +640,8 @@ export function createTargets(container, chart, opts) {
             el('td', {}, [el('button', { type: 'button', text: '×', title: 'Delete this feature',
                 'aria-label': 'Delete this feature', onclick: () => {
                     target.features.splice(i, 1);
-                    selected = Math.min(selected, target.features.length - 1);
+                    // the selection stays on its feature, or goes with it
+                    selected = i === selected ? -1 : selected - (i < selected ? 1 : 0);
                     render();
                 } })]),
         ]);
@@ -577,32 +660,7 @@ export function createTargets(container, chart, opts) {
                         + 'its median half-width. Hover a value for what the fit shows.' : null })))]),
                 el('tbody', {}, rows),
             ]),
-            el('p', { class: 'target-hint', text: 'Click a row or its bar on the chart to select it; drag the knobs on '
-                + 'the x axis to move its ends (a band: also the knobs on the y axis). A max or min asks that the '
-                + 'fit\'s highest or lowest over its area lie on its stretch, a level top or bottom counting: drag '
-                + 'the knobs along the top of the plot to move the area\'s ends (the whole x range when left '
-                + 'empty). Convex asks that the fit bend up only on the stretch (its slope never falls), concave '
-                + 'that it bend down only, either allowing a straight line, at any amount of bend; a fit is read by '
-                + `how far it leaves its convex or concave hull, beyond ${FLAT_TOL} local half-widths, and not by `
-                + 'the sign of its curvature, which wiggles where the fit is nearly straight. '
-                + 'A bow is the fit\'s average second derivative over the stretch as a height in '
-                + 'half-widths (straight is 0; an empty end is open); it sees only the slopes at the two ends, and '
-                + 'grows with the square of the stretch\'s length. A bending is all the bending over the stretch, '
-                + 'whichever way, as the same height (the size of the bow where the fit bends one way only): the '
-                + 'amount of bend, however many bends make it up; its violation is a share of the range\'s end. '
-                + 'For a bow the chart draws each limit as an arc on the chord between the fit\'s two ends of the '
-                + 'stretch, with a knob to drag, and dashed the fit\'s own reading as the same kind of arc: '
-                + 'compare arc with arcs, since the reading comes from the slopes at the two ends and not from '
-                + 'where the fit lies. A sharpest bend is the most the fit turns, in degrees, over any piece of '
-                + `its curve ${100 * SHARP_WINDOW}% of the frame's width long inside the stretch, in a frame as `
-                + 'wide as the x range and as tall as the data\'s y range: an upper limit asks for a smooth bend, '
-                + 'a lower one for a corner; a bend that fits inside one piece reads like a kink; its violation '
-                + `is ${SHARP_COST} a degree outside the range. The chart marks the piece that turns most, and `
-                + 'from its end draws '
-                + 'straight on (thin), each limit as a direction with a knob to drag, and dashed the direction '
-                + 'the fit leaves in; the angle on screen is the degrees given only when the view has the '
-                + 'frame\'s shape. '
-                + 'Hover a violation for what the fit shows.' }),
+            el('p', { class: 'target-hint' }),
             el('div', { class: 'target-actions' }, [
                 el('button', { type: 'button', text: 'Add a feature', onclick: () => {
                     target.features.push({ kind: 'flat', from: roundTo(grid[0] + NEW_FROM * range, range),
@@ -641,7 +699,7 @@ export function createTargets(container, chart, opts) {
                             working.set(ctx.key, JSON.parse(text));
                         else
                             working.delete(ctx.key);
-                        selected = 0;
+                        selected = -1;
                         message = '';
                         render();
                     } }),
@@ -732,7 +790,7 @@ export function createTargets(container, chart, opts) {
                         onclick: () => {
                             working.set(ctx.key, { id: ctx.id, reviewed: false, note: '',
                                 view: `${opts.appUrl}#source=${encodeURIComponent(ctx.source)}`, features: [] });
-                            selected = 0;
+                            selected = -1;
                             render();
                         } })]));
             }
@@ -756,7 +814,7 @@ export function createTargets(container, chart, opts) {
         const key = next && next.id !== null ? dir + next.id : null;
         if (key !== (ctx?.key ?? null)) {
             autoSave(ctx);
-            selected = 0;
+            selected = -1;
         }
         ctx = next && { ...next, dir, key };
         if (ctx && ctx.id !== null && !saved.has(ctx.key)) {

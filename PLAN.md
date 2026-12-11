@@ -1555,6 +1555,11 @@ the default fit, toward straight, is a line.
       with curvature of the wrong sign, which on the one-way bows of the reviewed targets read 35% to 70% where
       the fit was within 0.04 of its hull. `SCORING` is 7. No target uses them yet: which bows to replace is for
       the targets' review.
+- [x] The target editor's hint says what the selected feature's kind asks and how it is read, one kind at a time
+      (KIND_HINTS, every kind, eight of which had no text before), or with none selected how to select one, in
+      place of a paragraph on every kind at once (2026-12-11). No feature is selected when a data set is opened
+      or a target reverted, and a second click on the selected row or bar leaves it. The targets UI check reads
+      the hint with none selected, on selecting a row, for a max, and on leaving the row.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

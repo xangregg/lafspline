@@ -177,7 +177,11 @@ When a data set has a target, the app shows its score under the chart: how much 
 misses (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served from this machine (`npm run serve`), the panel
 is the target's editor, always open where the data set has a target (or **Add a target** where it has none): a row
 per feature with its kind, stretch, weight and violation,
-bars on the chart for the stretches, and for the selected row a knob on the x axis at each end (a `band`: two
+bars on the chart for the stretches. No row is selected when a data set is opened; a click on a row or its bar
+selects it, and a second click (on the row, not in one of its fields, or on the bar) leaves it. Under the rows a
+hint says what the selected feature's kind asks and how it is read, or with none selected how to select one
+(since 2026-12-11; it was a paragraph on every kind at once). For the selected row there is a knob on the x axis
+at each end (a `band`: two
 more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). A selected `bow` is
 drawn on the chart as well: the chord of the fit over the stretch, an arc for each limit, the range between them
 shaded, and a dashed arc for the fit's own reading, red when it is outside. An arc is the parabola with that bow

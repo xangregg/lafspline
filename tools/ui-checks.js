@@ -11,7 +11,9 @@
 //    back. (Regression: the readouts read the region's ladder, which that path never computed, and threw.)
 // 4. Anchors typed in the Fit section reach the chart as diamonds (a set slope as a tick) and the readouts as a row.
 // 5. The data set's target is scored under the chart, and on this machine its editor is open with no button to
-//    open or close it; its knob on the x axis moves a
+//    open or close it and no feature selected, its hint saying how to select one; a click on a row selects it and
+//    the hint says what its kind asks (and a max's, once the kind is changed), a second click leaves it and the
+//    hint is back. The selected feature's knob on the x axis moves a
 //    feature's end, marks the target as unsaved, and Revert puts it back; a max has knobs along the top of the plot
 //    that move its area's ends; a bow has an arc on the chart for each limit, with a knob that moves the limit;
 //    a sharpest bend has the piece of the fit that turns most marked, and a direction with a knob for its limit.
@@ -139,13 +141,24 @@
     const scoredText = /^Target score \d/.test(panel.innerText);
     // the bending share is shown with the two bendings it is the ratio of
     const bendingText = /Bending kept \d+\.\d+ of the phase-1 fit's: the fit bends \d/.test(panel.innerText);
-    const open = Boolean(panel.querySelector('tr.selected')) && !button('Edit target') && !button('Done');
+    const open = Boolean(panel.querySelector('tr[data-index="0"]')) && !button('Edit target') && !button('Done');
+    // a click on a row (not in one of its fields) selects it, and on the selected row leaves it
+    const selectFirst = () => panel.querySelector('tr[data-index="0"]').click();
+    const hintText = () => panel.querySelector('.target-hint')?.textContent ?? '';
     if (!scoredText || !bendingText || !open) {
         console.error(`targets: score shown ${scoredText}, bending shown ${bendingText}, editor open with no `
             + `button to open or close it ${open}`);
         results.push({ key: 'targets', ok: false });
     }
     else {
+        const noneAtFirst = !panel.querySelector('tr.selected') && /^Click a row/.test(hintText());
+        selectFirst();
+        const firstKind = panel.querySelector('tr.selected select')?.value;
+        const kindHint = Boolean(firstKind) && hintText().startsWith(`${firstKind} [`)
+            && !/Click a row/.test(hintText());
+        selectFirst();
+        const left = !panel.querySelector('tr.selected') && /^Click a row/.test(hintText());
+        selectFirst();
         const to = () => panel.querySelector('tr.selected input[data-field="to"]').value;
         const before = to();
         const knob = svg().querySelector('.target-knob.to');
@@ -159,12 +172,14 @@
         const moved = Number(to()) < Number(before);
         const unsaved = /unsaved changes/.test(panel.innerText);
         button('Revert').click();
+        selectFirst();
         const reverted = !/unsaved changes/.test(panel.innerText) && to() === before;
         // a max has a local area: boxes in its row and knobs along the top of the plot, which move its ends
         const kind = panel.querySelector('tr.selected select');
         kind.value = 'max';
         kind.dispatchEvent(new Event('change', { bubbles: true }));
         const area = () => Number(panel.querySelector('tr.selected input[data-field="area1"]')?.value);
+        const maxHint = /^max \[.*A max asks/.test(hintText());
         const areaBefore = area();
         const areaKnob = svg().querySelector('.target-knob.area1');
         let areaMoved = false;
@@ -179,6 +194,7 @@
             areaMoved = area() > areaBefore;
         }
         button('Revert').click();
+        selectFirst();
         // a bow's limits are arcs on the chart, with a knob each. A positive bow hangs below its chord, so the
         // upper limit's knob dragged down the screen raises the limit (and moves away from the lower one)
         const bowKind = panel.querySelector('tr.selected select');
@@ -200,6 +216,7 @@
             hiMoved = hi() > hiBefore;
         }
         button('Revert').click();
+        selectFirst();
         // a sharpest bend's limit is a direction from the end of the piece that turns most; its knob dragged
         // sets the limit to the turn of the line under the pointer, a whole number of degrees
         const sharpKind = panel.querySelector('tr.selected select');
@@ -222,18 +239,21 @@
         button('Revert').click();
         const clean = !/unsaved changes/.test(panel.innerText);
         const ok = moved && unsaved && reverted && areaMoved && arcs === 2 && hiMoved && piece === 1 && turnMoved
-            && clean;
+            && clean && noneAtFirst && kindHint && left && maxHint;
         if (!ok) {
             console.error(`targets: knob moved the end ${moved}, marked unsaved ${unsaved}, reverted ${reverted}, `
                 + `area knob moved the area's end ${areaMoved}, a bow's limit arcs ${arcs}, its knob moved the `
                 + `limit ${hiMoved}, a sharpest bend's piece ${piece}, its knob moved the limit ${turnMoved}, `
-                + `nothing unsaved at the end ${clean}`);
+                + `nothing unsaved at the end ${clean}, none selected at first with the hint to select ${noneAtFirst}, `
+                + `the ${firstKind} row's hint on selecting it ${kindHint}, left on a second click ${left}, a max's `
+                + `hint ${maxHint}`);
         }
         results.push({ key: 'targets', ok });
 
         // leaving the data set with the target changed saves it: the save is answered here with a failure, so
         // nothing is written and the page must keep the changes; no file is downloaded either
         const hashBefore = location.hash;
+        selectFirst();
         const field = panel.querySelector('tr.selected input[data-field="to"]');
         const changedTo = String(Number((Number(field.value) - 0.01 * Math.abs(Number(field.value) || 1))
             .toPrecision(6)));
@@ -269,6 +289,7 @@
             .test(panel.innerText);
         location.hash = hashBefore;
         await wait(2500);
+        selectFirst();
         const kept = /unsaved changes/.test(panel.innerText)
             && panel.querySelector('tr.selected input[data-field="to"]')?.value === changedTo;
         button('Revert')?.click();
