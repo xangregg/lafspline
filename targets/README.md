@@ -225,7 +225,7 @@ y range.
 | `straight` | a straight line at any slope | its largest distance from the line through its two ends, in local half-widths (0.05 is allowed) |
 | `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range, as a share of its width `hi` − `lo` (with one end open, of the other limit's size; 0.1 at least), so a bow off by the width of its range is a miss |
 | `bending` | all its bending there, whichever way, as the same height, is between `lo` and `hi` (either may be left out) | how far the bending is outside the range, as a share: (bending − `hi`) / (`hi` + 1) over, (`lo` − bending) / `lo` under |
-| `sharpest` | its sharpest bend there, the most it turns over any piece of its curve 5% of the frame's width long, in degrees, is between `lo` and `hi` (either may be left out; `hi` above 0, both 180 at most) | how many degrees the turn is outside the range, at 0.1 a degree, so 10° off is a miss |
+| `sharpest` | its sharpest bend there, the most it turns over any piece of its curve 5% of the frame's width long, in degrees, is between `lo` and `hi` (either may be left out; `hi` above 0, both 180 at most) | how many degrees the turn is outside the range, at 0.05 a degree, so 20° off is a miss |
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
 | `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
@@ -324,10 +324,12 @@ sharpest bend halfway up, past the elbow.) So:
 - the frame's height is the data's y range, so an outlier in y makes every direction flatter, and on a
   simulated signal the reading changes a little with the seed.
 
-Its violation is 0.1 a degree outside the range (`SHARP_COST`), so a bend 10° sharper than allowed, or 10° short
+Its violation is 0.05 a degree outside the range (`SHARP_COST`), so a bend 20° sharper than allowed, or 20° short
 of a corner asked for, is a miss. Until 2026-12-11 it was a share of the limit, (turn − `hi`) / `hi` over and
 (`lo` − turn) / `lo` under, which at the limits written (35° to 117°) was about 0.01 a degree: a bend 10° off a
-limit of 95° cost 0.1, and a search hardly saw it. `hi` must be above 0; for no bend at all there is
+limit of 95° cost 0.1, and a search hardly saw it. It was then 0.1 a degree for a day, by which 45% of the
+sharpest bends missed at the defaults counted in full (misses of 5° to 10° being common at the limits written
+before), and was halved. `hi` must be above 0; for no bend at all there is
 `straight`.
 
 A `bow`'s violation is a share of its range for the same reason (2026-12-11): its distance outside in half-widths,
@@ -350,7 +352,7 @@ A fit's score on a data set is the share of the target it misses, from 0 (every 
 - each feature's violation counts up to 1. Heights are in half-widths of the region (see Features), the scale of
   what the data can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh
   the rest. The violations of `max`, `min`, `bends`, `bending` and `bow` are shares, 1 for a miss, and a `sharpest`'s is
-  0.1 a degree;
+  0.05 a degree;
 - the violations, times their weights, are added up and divided by the sum of the weights. So a weight says how
   much a feature matters beside the others of its target, and a data set does not count for more because more
   was written about it;

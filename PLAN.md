@@ -1538,6 +1538,11 @@ the default fit, toward straight, is a line.
       A failed automatic save keeps the changes in the page, says so and downloads nothing. A twelfth UI check,
       auto-save, answers the save itself with a failure, so nothing is written; with the save switched off it
       fails.
+- [x] A sharpest bend costs 0.05 a degree outside its range (2026-12-11), so 20° off is a miss, where the item
+      above made it 0.1: at 0.1, 45% of the sharpest bends missed at the defaults counted in full; at 0.05, 23%,
+      with a median of 0.34 (was 0.83), both on the targets as edited in the working tree. `SCORING` is 5. The
+      suite of 35 reviewed targets at seeds 1 to 5 reads 0.140 at the defaults as committed (0.144 at 0.1), and
+      0.116 with the targets as edited in the working tree (0.135).
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

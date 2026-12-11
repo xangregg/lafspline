@@ -60,8 +60,8 @@ export const VIOLATION_CAP = 1;
 // changes, so that scores kept from before (the log of a design's finished settings) are not taken for today's.
 // 2: a band's is its average distance outside, not its largest. 3: a run has its bending share. 4: a sharpest
 // bend's is SHARP_COST a degree outside its range, not a share of the limit; a bow's is a share of its range
-// (bowSpan), not its distance outside in half-widths.
-export const SCORING = 4;
+// (bowSpan), not its distance outside in half-widths. 5: SHARP_COST is 0.05, where it was 0.1.
+export const SCORING = 5;
 // A phase-1 fit that bends less than this (half-widths) counts as bending this much in a bending share: below
 // it the share would be the ratio of two bendings that the data cannot tell from none
 export const BENDING_FLOOR = 1;
@@ -75,10 +75,12 @@ export const SHARP_WINDOW = 0.05;
 const SHARP_STEPS = 4; // places a window starts at per grid interval of the stretch
 const DEGREES = 180 / Math.PI; // degrees per radian
 export const TURN_MOST = 180; // degrees: the graph of a function turns less than this, whatever its slopes
-// A sharpest bend's violation per degree outside its range, so that 10° off is a miss. It was a share of the
+// A sharpest bend's violation per degree outside its range, so that 20° off is a miss. It was a share of the
 // limit until 2026-12-11, about 0.01 a degree at the limits written (35° to 117°), which a search hardly saw:
-// a bend 10° off a limit of 95° cost 0.1. Degrees are the unit a limit is set in, read by eye on the chart.
-export const SHARP_COST = 0.1;
+// a bend 10° off a limit of 95° cost 0.1. Then 0.1 a degree for a day, by which 45% of the misses at the
+// defaults counted in full, the limits having been written when a few degrees cost little. Degrees are the unit
+// a limit is set in, read by eye on the chart.
+export const SHARP_COST = 0.05;
 // A bending this far outside its range is rounding, not bending (half-widths): slopes that are equal add up to
 // some 1e-14, which would show a straight fit as violating a range that allows none
 const BENDING_ROUNDING = 1e-9;
@@ -629,7 +631,7 @@ function bowRange(f, unit = '') {
  *   miss would count as VIOLATION_CAP. The 1 beside hi keeps a range that allows none (hi: 0) from dividing by
  *   0, and makes bending of 1 there a miss, as it is for straight;
  * - sharpest: how many degrees the size of its sharpest bend (sharpestOf, in the frame of height `height`) is
- *   outside [lo, hi], times SHARP_COST, so 10° off either way is a miss. Degrees are not half-widths: SHARP_COST
+ *   outside [lo, hi], times SHARP_COST, so 20° off either way is a miss. Degrees are not half-widths: SHARP_COST
  *   is what makes them add up with the other kinds' violations;
  * - bends: how far the number of bends with their middle on the stretch is outside count: [least, most], as a
  *   share of what was asked. Each bend over the most costs 1 / (most + 1), so a fit with twice the bends allowed
