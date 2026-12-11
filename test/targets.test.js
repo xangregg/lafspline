@@ -709,11 +709,19 @@ test('a fit made in another region is measured with the region at the defaults',
     assert.deepEqual([...run.nulls.keys()], ['blocks|0.08']);
     regionFor(run, { ...anKnobs, alpha: 0.95 });
     assert.equal(run.nulls.size, 1);
-    // a penalty that counts no bends is not judged on a bends feature, and is no failed fit
-    const smooth = scoreSettings(sets, { ...KNOB_DEFAULTS, penalty: 'quadratic' });
+    // a penalty that counts no bends is not judged on a bends feature, and is no failed fit. No target has a bends
+    // feature since the review of 2026-12-11, so one is added to the Nile's here
+    const withBends = sets.map(set => {
+        if (set.id !== 'nile-flow')
+            return set;
+        const { x: nx } = set.runs[0];
+        const count = { kind: 'bends', from: nx[0], to: nx[nx.length - 1], count: [0, 2], weight: 1 };
+        return { ...set, target: { ...set.target, features: [...set.target.features, count] } };
+    });
+    const smooth = scoreSettings(withBends, { ...KNOB_DEFAULTS, penalty: 'quadratic' });
     const nile = smooth.rows.find(row => row.id === 'nile-flow').runs[0];
-    const bends = sets.find(set => set.id === 'nile-flow').target.features.findIndex(f => f.kind === 'bends');
-    assert.ok(bends >= 0, 'the Nile\'s target should have a bends feature');
+    const bends = withBends.find(set => set.id === 'nile-flow').target.features.findIndex(f => f.kind === 'bends');
+    assert.ok(bends >= 0);
     assert.ok(Number.isNaN(nile.violations[bends]) && nile.violations.some(Number.isFinite));
     assert.deepEqual([nile.signature, nile.shape.bends, nile.fit.settled], ['smooth', undefined, true]);
     // a region that cannot be made fails its run, there and each time after: data on a line have no spread

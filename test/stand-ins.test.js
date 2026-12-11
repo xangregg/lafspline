@@ -1,7 +1,7 @@
 // The simulated stand-ins (src/core/standins.js), which are signals: every draw of one has the same x range, its
-// truth is the mean of its draws, and its truth shows every feature of its target. The last is read in the
-// half-widths of the region at the defaults, so a change of the default region can move it: then the target is
-// what to look at, not the truth.
+// truth is the mean of its draws, and its truth shows every feature of its target but those its review lets it
+// miss (TRUTH_MISSES). The last is read in the half-widths of the region at the defaults, so a change of the
+// default region can move it: then the target is what to look at, not the truth.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -158,18 +158,34 @@ test('a stand-in\'s truth is the mean of its draws, and its noise is what its re
     assert.ok(crowd.y.every(v => v > 0));
 });
 
+// Features of a stand-in's target its truth misses by the review's choice, each with the most it may count (of 1)
+// at seeds 1 to 5, so that a miss that grows is still caught; both added in the review of 2026-12-11. The share
+// rise's level end, at weight 0.25: the truth still rises over it, by 0.38 to 0.60 local half-widths (0.33 to 0.55
+// counted). The crowded top's last 1.1 of x called level, inside its rising stretch [82.7, 100]: the truth rises
+// 0.31 to 0.40 local half-widths over it (0.26 to 0.35 counted).
+const TRUTH_MISSES = {
+    'share-rise': [{ kind: 'flat', from: 70.6, to: 88.14, most: 0.6 }],
+    'crowded-top': [{ kind: 'flat', from: 98.9, to: 100, most: 0.4 }],
+};
+
 test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, in the region at the defaults', () => {
     for (const name of STAND_INS) {
         const spec = SIGNALS[name];
         const target = readTarget(name);
+        const known = TRUTH_MISSES[name] ?? [];
+        const listed = (f, k) => f.kind === k.kind && f.from === k.from && f.to === k.to;
+        // a listed miss is still in the target, or the list has gone stale
+        for (const k of known)
+            assert.ok(target.features.some(f => listed(f, k)), `${name}: no ${k.kind} [${k.from}, ${k.to}]`);
         for (const seed of SEEDS) {
             const { x, y } = simulate(name, spec.n, spec.sigma, seed);
             const region = defaultRegion(x, y);
             const g = Float64Array.from(region.grid, spec.truth);
             // the truth's bends are its corners, for a target that counts bends
             const result = scoreTarget(target, region, { g, bendAt: spec.corners }, frameHeight(y));
-            assert.equal(result.score, 0,
-                `${name} seed ${seed}: ${result.items.map(item => item.statement).join('; ')}`);
+            const missed = result.items.filter(item => !known.some(k => listed(target.features[item.index], k)
+                && item.counted <= k.most));
+            assert.deepEqual(missed.map(item => item.statement), [], `${name} seed ${seed}`);
             assert.equal(result.skipped, 0);
         }
     }
@@ -177,15 +193,19 @@ test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, 
 
 // Regression: the exam pass rates' curve rose through the stretches its target calls level (a slope of 1.5 in the
 // log odds per hour), so the truth scored 0.08 to 0.10 against a reviewed target, missing three features, and a
-// search was drawn away from it. At a slope of 3 it misses one, the first level stretch, by a little (0.013 to
+// search was drawn away from it. At a slope of 3 it missed one, the first level stretch, by a little (0.013 to
 // 0.018; at 5 it misses none, and was not kept: signals.js EXAM_SLOPE). Like the stand-ins' test above, this is
 // read in the half-widths of the region at today's defaults. Those scores were the mean of the violations; by the
-// root mean square (since 2026-12-11) the same miss reads 0.029 to 0.044, and the limit, 0.02, went up in step.
+// root mean square (since 2026-12-11) the same miss read 0.029 to 0.044, and the limit, 0.02, went up in step.
+// Since the review of 2026-12-11 the first level stretch ends at 1.32, not 1.96, and the truth meets every level
+// stretch and band; it misses one feature, the lower limit of the sharpest bend over [1.77, 2.72] (17.9° against
+// 20°), and scores 0.033 at each seed.
 const EXAM_TRUTH_SCORE = 0.045; // the true curve's score against its target, at most
-test('the exam pass rates\' true curve shows its target but for the first level stretch, at seeds 1 to 5', () => {
+test('the exam pass rates\' true curve shows its level stretches, at seeds 1 to 5', () => {
     const target = readTarget('exam-pass');
     assert.equal(target.reviewed, true);
-    assert.deepEqual([target.features[0].kind, target.features[0].from, target.features[0].to], ['flat', 0.59, 1.96]);
+    const level = target.features.filter(f => f.kind === 'flat').map(f => [f.from, f.to]);
+    assert.deepEqual(level, [[0.59, 1.32], [4.99, 6.49]]);
     const spec = SIGNALS['exam-pass'];
     const truth = signalFunction('exam-pass', spec.n);
     for (const seed of [1, 2, 3, 4, 5]) {
@@ -195,7 +215,9 @@ test('the exam pass rates\' true curve shows its target but for the first level 
         const result = scoreTarget(target, region, { g: region.grid.map(truth), bendAt: [] }, frameHeight(y));
         const missed = result.items.map(item => item.statement).join('; ');
         assert.ok(result.score <= EXAM_TRUTH_SCORE, `seed ${seed}: ${result.score}: ${missed}`);
-        assert.deepEqual(result.items.map(item => item.index), [0], `seed ${seed}: ${missed}`);
+        // no level stretch or band missed: the regression was a curve that rose through them
+        assert.ok(result.items.every(item => !['flat', 'band'].includes(target.features[item.index].kind)),
+            `seed ${seed}: ${missed}`);
         assert.equal(result.skipped, 0);
     }
 });
