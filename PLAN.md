@@ -1515,6 +1515,13 @@ the default fit, toward straight, is a line.
       before the design moved) and 0.130 with the sizes; shaped bends 0.104 and 0.117. Not done: the app shows
       one n at a time and has no view of the sizes; the knobs' screen does not use them; no search has been run
       with them.
+- [x] A new example, `chapel-hill-bus-rides` (2026-12-10): rides per day on Chapel Hill's transit by month of
+      the year, 291 months from January 2002 to March 2026, from the Federal Transit Administration's National
+      Transit Database (US government data, public domain). Staged by hand as rides per day; the file here has
+      the year and the month's rides beside them, and its totals were checked against the source at 17 months
+      (the first six, three of 2011, four of 2020, the last four): they are all the agency's services, the buses
+      and about 1% demand response. Its target is a draft, not reviewed, so the suite does not count it. 26
+      examples.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project
