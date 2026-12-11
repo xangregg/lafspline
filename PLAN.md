@@ -1526,6 +1526,13 @@ the default fit, toward straight, is a line.
       out at the top, set by hand in round numbers off a summary in bins of x of a data set that cannot be
       shared; every draw from 10 to 100. Its target is a draft (its level stretch cut back by hand to where the
       truth is level), not reviewed, so the suite does not count it. 21 signals.
+- [x] A sharpest bend's violation is 0.1 a degree outside its range (`SHARP_COST`, 2026-12-11), so 10° off is a
+      miss; it was a share of the limit, about 0.01 a degree at the limits written. `SCORING` is 4, so a
+      design's log does not go on. The 35 reviewed targets as committed read 0.148 at the defaults, from 0.130:
+      the Nile 0.200 to 0.428, bike rentals, the Colorado's peaks, ozone, the commute and Cleveland's curve 0.05
+      to 0.10 worse each. Measured for every kind at the defaults: when violated, a bow's median violation was
+      0.049 half-widths, against 0.11 to 0.21 for band, flat, straight and sharpest; so a bow's violation is now
+      a share of its range, hi − lo (with one end open, the other limit's size; at least `BOW_SPAN_FLOOR`, 0.1).
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

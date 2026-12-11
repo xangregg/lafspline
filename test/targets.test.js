@@ -11,7 +11,8 @@ import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
     targetIndex, prepareTargets, scoreSettings, regionFor, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
     directionAt, frameHeight, localHalf, outsideOf, bendingShare, weighedScore, parseBendingWeight, KINDS,
-    VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, BENDING_FLOOR, BENDING_WEIGHT, DRAFT_KNOBS,
+    VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, SHARP_COST, BOW_SPAN_FLOOR, bowSpan, BENDING_FLOOR,
+    BENDING_WEIGHT, DRAFT_KNOBS,
     wantsLocalData, parseArgs,
 } from '../tools/targets.mjs';
 import { parseArgs as searchArgs } from '../tools/search-settings.mjs';
@@ -171,13 +172,22 @@ test('a bow is the average second derivative over the stretch, as the height of 
     assert.ok(Math.abs(bow(kink(0.3), 0.2, 0.7).bow - bow(kink(0.6), 0.2, 0.7).bow) < TOL);
     assert.ok(Math.abs(bow(kink(0.3), 0.2, 0.7).bow - 0.5 / 8) < TOL);
 
-    // the violation is how far the bow is outside the range, in half-widths; an end left out is open
+    // the violation is how far the bow is outside the range as a share of its width (bowSpan); with an end left
+    // open, of the other limit's size; never of less than BOW_SPAN_FLOOR
     const at = (lo, hi) => scoreOf([{ kind: 'bow', from: 0.2, to: 0.7, lo, hi }], parabola);
     assert.equal(at(0.2, 0.3).total, 0);
-    assert.ok(Math.abs(at(0, 0.1).total - 0.15) < TOL);
-    assert.ok(Math.abs(at(0.4, undefined).total - 0.15) < TOL);
+    assert.ok(Math.abs(at(0, 0.2).total - 0.25) < TOL); // 0.05 off a range 0.2 wide
+    assert.ok(Math.abs(at(0.4, undefined).total - 0.375) < TOL); // 0.15 short of 0.4
     assert.equal(at(undefined, 0.3).total, 0);
-    assert.match(at(0.4, undefined).items[0].statement, /bows 0\.25 half-widths .* of 8\.00 .*wanted at least 0\.4/);
+    assert.ok(Math.abs(at(0.3, 0.3).total - 0.5) < TOL); // a range of one value: 0.05 of the floor, 0.1
+    assert.ok(Math.abs(at(undefined, 0).total - 1) < TOL); // 0.25 over an open 0 counts as a miss (2.5)
+    assert.equal(BOW_SPAN_FLOOR, 0.1);
+    assert.deepEqual([bowSpan({ lo: 30, hi: 50 }), bowSpan({ lo: -5 }), bowSpan({ hi: 0.02 }), bowSpan({ lo: 1, hi: 1 })],
+        [20, 5, 0.1, 0.1]);
+    // Regression: in half-widths a miss of 0.02 cost 0.02 on a narrow range; now ten times that on one 0.1 wide
+    assert.ok(Math.abs(at(0.13, 0.23).total - 0.2) < TOL);
+    assert.match(at(0.4, undefined).items[0].statement,
+        /bows 0\.25 half-widths .* of 8\.00 .*wanted at least 0\.4: 0\.15 off, as a share of 0\.4/);
     // every feature has a reading, violated or not
     assert.match(at(0.2, 0.3).readings[0], /bows 0\.25 half-widths/);
 });
@@ -281,23 +291,27 @@ test('the sharpest bend is the most the curve turns over a piece of fixed length
     assert.ok(elbow.from > 0.4 && elbow.to < 0.7, `${elbow.from} to ${elbow.to}`);
     assert.ok(bow(climb, 0.95, 1) > 2 * bow(climb, elbow.from, elbow.from + W));
 
-    // the violation is a share of the limit: over hi by (size − hi) / hi, under lo by (lo − size) / lo
+    // the violation is 0.1 a degree outside [lo, hi] (SHARP_COST), so 10° off either way is a miss
+    assert.equal(SHARP_COST, 0.1);
     const at = (lo, hi, f = kink) => scoreOf([{ kind: 'sharpest', from: 0.2, to: 0.7, lo, hi }], f, [], 1);
     assert.equal(at(undefined, 45 + 1e-6).total, 0);
     assert.equal(at(40, 50).total, 0);
-    assert.ok(Math.abs(at(undefined, 36).violations[0] - 0.25) < TOL);
-    assert.ok(Math.abs(at(90, undefined).violations[0] - 0.5) < TOL);
-    // twice the limit is a miss, and more counts no further; the size is what counts, whichever way it turns
-    assert.ok(Math.abs(at(undefined, 22.5).violations[0] - 1) < 1e-6);
+    assert.ok(Math.abs(at(undefined, 42).violations[0] - 0.3) < TOL);
+    assert.ok(Math.abs(at(47, undefined).violations[0] - 0.2) < TOL);
+    // Regression: as a share of the limit, 3° over a limit of 42° cost 0.07, and a search hardly saw it
+    assert.ok(at(undefined, 42).violations[0] > 4 * 3 / 42);
+    // more than 10° off counts no further; the size is what counts, whichever way it turns
+    assert.ok(Math.abs(at(undefined, 35).violations[0] - 1) < 1e-6);
+    assert.ok(Math.abs(at(undefined, 36).violations[0] - 0.9) < TOL);
     assert.equal(at(undefined, 10).score, 1);
-    assert.ok(Math.abs(at(undefined, 36, x => -kink(x)).violations[0] - 0.25) < TOL);
+    assert.ok(Math.abs(at(undefined, 42, x => -kink(x)).violations[0] - 0.3) < TOL);
     assert.match(at(undefined, 36).items[0].statement, /its sharpest bend turns 45\.0° over \[0\.\d+, 0\.\d+\]/);
-    assert.match(at(undefined, 36).items[0].statement, /wanted at most 36°: 9\.0° over, as a share of 36°/);
-    assert.match(at(90, undefined).items[0].statement, /wanted at least 90°: 45\.0° short, as a share of 90°/);
+    assert.match(at(undefined, 36).items[0].statement, /wanted at most 36°: 9\.0° over, at 0\.1 a degree/);
+    assert.match(at(90, undefined).items[0].statement, /wanted at least 90°: 45\.0° short, at 0\.1 a degree/);
     assert.match(at(40, 50).readings[0], /its sharpest bend turns 45\.0° over .* wanted 40° to 50°/);
-    // a straight line has no bend to be too sharp, and all of a wanted corner is missing
+    // a straight line has no bend to be too sharp, and a wanted corner of 20° or more is missing
     assert.equal(at(undefined, 10, x => 3 * x).violations[0], 0);
-    assert.ok(Math.abs(at(20, undefined, x => 3 * x).violations[0] - 1) < TOL);
+    assert.ok(at(20, undefined, x => 3 * x).violations[0] >= 2 - TOL);
     // the frame's height is the data's, which the curve does not have: without it the feature cannot be read
     assert.throws(() => scoreOf([{ kind: 'sharpest', from: 0.2, to: 0.7, hi: 40 }], kink), /frame's height/);
     assert.equal(scoreOf([{ kind: 'flat', from: 0, to: 0.2 }], kink).total, 0);

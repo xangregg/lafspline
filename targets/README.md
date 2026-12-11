@@ -159,6 +159,18 @@ region=boot`) the suite with the sizes reads 0.101 + 0.2 × 0.198 = 0.141 and no
 did not fail before: the one failure is the exam pass rates at their own n and seed 5 (a half-width of 0). The
 tables of a search or a design have a column `n` beside `seed`.
 
+**A fifth stand-in, `crowded-top`** (2026-12-11): a rate against a share, sparse and flat at low shares and
+crowded at the top, where it rises and spreads out. Set by hand in round numbers off a summary of a data set
+that cannot be shared, in bins of x (`src/core/standins.js` CROWD): 200 units from 10 to 100%, 40% of them
+within 2 points of 100 (2·U³ below it, so most at the very top) and the rest 2 points and an exponential of mean
+15 below; a mean of 1.5 + 1.5·e^(−(100 − share)/10); lognormal noise of mean 1 whose log has an sd of 0.25 at a
+rate of 1.5 and 0.4 at 3, so the spread grows with the rate (an sd of about 0.4 at the low end and 1.2 at the
+top) and is skewed to the high side. Its target is a draft from its fit at seed 1, not reviewed, with one change
+by hand: the level stretch the draft gave, 10 to 82.7, is where the true curve has risen 0.27 already, and it
+was cut back to 70 (risen 0.07), so that the truth meets it (0 at its three sizes and seeds 1 to 5 but 0.001 at
+n = 33, seed 2). The fit at the defaults scores 0.021 on average over its sizes and seeds, 0.285 on its worst
+draw (n = 33, seed 2). The suite of 35 reviewed targets does not count it and reads as before.
+
 ## In the app
 
 When a data set has a target, the app shows its score under the chart: the share of the target missed by the fit
@@ -206,9 +218,9 @@ y range.
 |---|---|---|
 | `flat` | level | its range of values there, in local half-widths (0.05 is allowed) |
 | `straight` | a straight line at any slope | its largest distance from the line through its two ends, in local half-widths (0.05 is allowed) |
-| `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range |
+| `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range, as a share of its width `hi` − `lo` (with one end open, of the other limit's size; 0.1 at least), so a bow off by the width of its range is a miss |
 | `bending` | all its bending there, whichever way, as the same height, is between `lo` and `hi` (either may be left out) | how far the bending is outside the range, as a share: (bending − `hi`) / (`hi` + 1) over, (`lo` − bending) / `lo` under |
-| `sharpest` | its sharpest bend there, the most it turns over any piece of its curve 5% of the frame's width long, in degrees, is between `lo` and `hi` (either may be left out; `hi` above 0, both 180 at most) | how far the turn is outside the range, as a share of the limit: (turn − `hi`) / `hi` over, (`lo` − turn) / `lo` under |
+| `sharpest` | its sharpest bend there, the most it turns over any piece of its curve 5% of the frame's width long, in degrees, is between `lo` and `hi` (either may be left out; `hi` above 0, both 180 at most) | how many degrees the turn is outside the range, at 0.1 a degree, so 10° off is a miss |
 | `up`, `down` | moves that way and does not turn back | how far it turns back, plus 1 if it does not move that way at all |
 | `not-falling`, `not-rising` | does not turn back; may be level | how far it turns back |
 | `max`, `min` | its highest or lowest over the local area `area: [from, to]` lies on the stretch | the distance in x from the stretch to that top or bottom, as a share of the way from the stretch to the area's end: 0 to 1 |
@@ -307,9 +319,17 @@ sharpest bend halfway up, past the elbow.) So:
 - the frame's height is the data's y range, so an outlier in y makes every direction flatter, and on a
   simulated signal the reading changes a little with the seed.
 
-Its violation is a share of the limit, like a bending's: (turn − `hi`) / `hi` over the range, (`lo` − turn) /
-`lo` under it, so a bend twice as sharp as allowed is a miss. `hi` must be above 0; for no bend at all there is
+Its violation is 0.1 a degree outside the range (`SHARP_COST`), so a bend 10° sharper than allowed, or 10° short
+of a corner asked for, is a miss. Until 2026-12-11 it was a share of the limit, (turn − `hi`) / `hi` over and
+(`lo` − turn) / `lo` under, which at the limits written (35° to 117°) was about 0.01 a degree: a bend 10° off a
+limit of 95° cost 0.1, and a search hardly saw it. `hi` must be above 0; for no bend at all there is
 `straight`.
+
+A `bow`'s violation is a share of its range for the same reason (2026-12-11): its distance outside in half-widths,
+which it was, cost little on the narrow ranges most bows have (0.02 off a range of 0 to 0.1 cost 0.02; when
+violated, the median bow cost 0.049 at the defaults) and all on the wide ones (5 off 30 to 50). Now the miss is
+divided by `hi` − `lo`, or with one end open by the size of the other limit, and by 0.1 at least
+(`BOW_SPAN_FLOOR`), so a range of one value or a limit of 0 does not divide by 0.
 
 A `bends` count is violated by a share of what was asked, so that a fit one bend over is told from a fit ten
 over. Each bend over the most costs 1 / (most + 1): with at most 3, one too many is 0.25, and 7 bends or more
@@ -324,7 +344,8 @@ A fit's score on a data set is the share of the target it misses, from 0 (every 
 
 - each feature's violation counts up to 1. Heights are in half-widths of the region (see Features), the scale of
   what the data can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh
-  the rest. The violations of `max`, `min`, `bends`, `bending` and `sharpest` are shares, 1 for a miss;
+  the rest. The violations of `max`, `min`, `bends`, `bending` and `bow` are shares, 1 for a miss, and a `sharpest`'s is
+  0.1 a degree;
 - the violations, times their weights, are added up and divided by the sum of the weights. So a weight says how
   much a feature matters beside the others of its target, and a data set does not count for more because more
   was written about it;

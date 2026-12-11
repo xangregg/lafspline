@@ -471,8 +471,8 @@ export function createTargets(container, chart, opts) {
             const name = { bow: 'Bow', bending: 'Bending', sharpest: 'Sharpest bend' }[f.kind];
             const turned = f.kind === 'sharpest'; // degrees, not half-widths
             // either end may be left empty (open), not both: an emptied box that would leave none is put back;
-            // so is a size below 0, and a sharpest bend's limit over 180° or upper limit of 0 (its violation is a
-            // share of it)
+            // so is a size below 0, and a sharpest bend's limit over 180° or upper limit of 0 (no bend at all is a
+            // straight)
             const end = field => el('input', { type: 'number', step: 'any', value: f[field] ?? null,
                 min: sized ? 0 : null, max: turned ? TURN_MOST : null, placeholder: 'any', 'data-field': field,
                 'aria-label': `${name} at ${field === 'lo' ? 'least' : 'most'} `

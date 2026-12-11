@@ -13,12 +13,13 @@
 // - band: the fit stays between two y values (lo, hi);
 // - bow: the fit's average second derivative over the stretch, as a height (bowOf), is between lo and hi, either
 //   of which may be left out: straight is a bow of 0, a soft bend a small one, the corner of a step a large one;
+//   a miss counts as a share of the range (bowSpan);
 // - bending: all the fit's bending over the stretch, whichever way, as a height (bendingOf), is between lo and
 //   hi: the amount of bend where a count of bends would take many small ones for more than a few sharp ones;
 // - sharpest: the fit's sharpest bend there, the most it turns over any piece of its curve of a fixed length
 //   inside the stretch (sharpestOf), in degrees, is between lo and hi: an upper limit asks for a smooth bend,
 //   which a bow and a bending cannot (a kink and a soft bend have the same end slopes and the same total), a
-//   lower one for a corner;
+//   lower one for a corner; each degree outside costs SHARP_COST;
 // - bends: the number of the fitter's bends whose middle is there is within count: [least, most]; each bend too
 //   many costs 1 / (most + 1), each too few 1 / least.
 // A fit's score on a data set is the weighted share of the target it misses (scoreTarget): each feature's
@@ -57,8 +58,10 @@ export const VIOLATION_CAP = 1;
 
 // The scoring's version: raised whenever a kind's violation is measured otherwise, or what is kept of a run
 // changes, so that scores kept from before (the log of a design's finished settings) are not taken for today's.
-// 2: a band's is its average distance outside, not its largest. 3: a run has its bending share.
-export const SCORING = 3;
+// 2: a band's is its average distance outside, not its largest. 3: a run has its bending share. 4: a sharpest
+// bend's is SHARP_COST a degree outside its range, not a share of the limit; a bow's is a share of its range
+// (bowSpan), not its distance outside in half-widths.
+export const SCORING = 4;
 // A phase-1 fit that bends less than this (half-widths) counts as bending this much in a bending share: below
 // it the share would be the ratio of two bendings that the data cannot tell from none
 export const BENDING_FLOOR = 1;
@@ -72,10 +75,17 @@ export const SHARP_WINDOW = 0.05;
 const SHARP_STEPS = 4; // places a window starts at per grid interval of the stretch
 const DEGREES = 180 / Math.PI; // degrees per radian
 export const TURN_MOST = 180; // degrees: the graph of a function turns less than this, whatever its slopes
+// A sharpest bend's violation per degree outside its range, so that 10° off is a miss. It was a share of the
+// limit until 2026-12-11, about 0.01 a degree at the limits written (35° to 117°), which a search hardly saw:
+// a bend 10° off a limit of 95° cost 0.1. Degrees are the unit a limit is set in, read by eye on the chart.
+export const SHARP_COST = 0.1;
 // A bending this far outside its range is rounding, not bending (half-widths): slopes that are equal add up to
 // some 1e-14, which would show a straight fit as violating a range that allows none
 const BENDING_ROUNDING = 1e-9;
 const BOW_PARABOLA = 8; // a parabola of second derivative c is c·L²/8 off its chord at the middle of a stretch L
+// The least a bow's miss is divided by (half-widths; bowSpan), so that a range of one value or an open limit of 0
+// does not divide by 0. It is the narrowest range the targets had when it was set (0 to 0.1).
+export const BOW_SPAN_FLOOR = 0.1;
 const FEATURE_FIELDS = Object.freeze(['kind', 'from', 'to', 'area', 'lo', 'hi', 'count', 'weight', 'note']);
 
 /** The median of the values (the region's half-widths: the unit of the heights here). */
@@ -553,7 +563,7 @@ export function validateTarget(target, xl, xr) {
                 fail(`${where}: lo and hi must be 0 or more (bending has no direction)`);
             if (f.kind === 'sharpest' && given.some(v => v < 0 || v > TURN_MOST))
                 fail(`${where}: lo and hi must be 0 to ${TURN_MOST} (the sharpest bend is a turn in degrees)`);
-            // its violation is a share of the limit; a stretch with no bend at all is a straight
+            // the reading is never exactly 0 on a fit with any curve; a stretch with no bend at all is a straight
             if (f.kind === 'sharpest' && f.hi === 0)
                 fail(`${where}: hi must be above 0 (for no bend at all, use straight)`);
         }
@@ -572,6 +582,18 @@ export function validateTarget(target, xl, xr) {
             && !(Array.isArray(f.count) && f.count.length === 2 && f.count[0] >= 0 && f.count[0] <= f.count[1]))
             fail(`${where}: count must be [least, most]`);
     }
+}
+
+/**
+ * What a bow's miss is divided by: the width of its range, hi − lo; with one end open, the size of the other
+ * limit, which says the scale of the bow asked for; and BOW_SPAN_FLOOR at least.
+ *
+ * @param {{lo?: number, hi?: number}} f
+ * @returns {number}  half-widths
+ */
+export function bowSpan(f) {
+    const span = f.lo !== undefined && f.hi !== undefined ? f.hi - f.lo : Math.abs(f.lo ?? f.hi);
+    return Math.max(span, BOW_SPAN_FLOOR);
 }
 
 /** A bow, bending or sharpest feature's range in words; unit: written after each number ('°'). */
@@ -597,16 +619,18 @@ function bowRange(f, unit = '') {
  * - band: its distance outside [lo, hi], averaged over the stretch (outsideOf): a fit outside all along by a
  *   half-width is a miss, one that leaves at one end costs by how much of the stretch it is outside and how
  *   far. The largest distance outside, which this was, cannot tell the two apart;
- * - bow: how far its bow (bowOf) is outside [lo, hi];
+ * - bow: how far its bow (bowOf) is outside [lo, hi], as a share of the range's width, hi − lo (bowSpan), so a
+ *   bow off by the width of its range is a miss. Bows written in targets run from tenths of a half-width to
+ *   tens, and their ranges with them: in half-widths a miss of 0.02 on a range of 0 to 0.1 cost 0.02, and of 5 on
+ *   30 to 50 a miss in full;
  * - bending: how far its bending (bendingOf) is outside [lo, hi], as a share of what was asked, like the bend
  *   count it stands in for: over hi by (bending − hi) / (hi + 1), under lo by (lo − bending) / lo. A height
  *   would not do: over a long stretch the bending is many half-widths (a sine's four turns: some 90), and any
  *   miss would count as VIOLATION_CAP. The 1 beside hi keeps a range that allows none (hi: 0) from dividing by
  *   0, and makes bending of 1 there a miss, as it is for straight;
- * - sharpest: how far the size of its sharpest bend (sharpestOf, degrees, in the frame of height `height`) is
- *   outside [lo, hi], as a share of the limit: over hi by (size − hi) / hi, so twice the limit is a miss, under
- *   lo by (lo − size) / lo, so no bend is one. Degrees are not half-widths, and a share adds up with the other
- *   kinds' violations where a count of degrees would not;
+ * - sharpest: how many degrees the size of its sharpest bend (sharpestOf, in the frame of height `height`) is
+ *   outside [lo, hi], times SHARP_COST, so 10° off either way is a miss. Degrees are not half-widths: SHARP_COST
+ *   is what makes them add up with the other kinds' violations;
  * - bends: how far the number of bends with their middle on the stretch is outside count: [least, most], as a
  *   share of what was asked. Each bend over the most costs 1 / (most + 1), so a fit with twice the bends allowed
  *   and one more is a miss (and one bend where none was allowed); each bend short of the least costs 1 / least,
@@ -646,9 +670,12 @@ function violation(f, region, s, fit, height) {
     }
     if (f.kind === 'bow') {
         const { bow, rate } = bowOf(grid, fit.g, f.from, f.to, s);
-        return { penalty: Math.max((f.lo ?? -Infinity) - bow, bow - (f.hi ?? Infinity), 0),
-            found: `bows ${bow.toFixed(2)} half-widths (an average second derivative of ${rate.toPrecision(3)} `
-                + `half-widths per x range squared), wanted ${bowRange(f)}` };
+        const off = Math.max((f.lo ?? -Infinity) - bow, bow - (f.hi ?? Infinity), 0);
+        const span = bowSpan(f);
+        const shown = `bows ${bow.toFixed(2)} half-widths (an average second derivative of ${rate.toPrecision(3)} `
+            + `half-widths per x range squared), wanted ${bowRange(f)}`;
+        return { penalty: off / span,
+            found: off > 0 ? `${shown}: ${off.toFixed(2)} off, as a share of ${Number(span.toPrecision(3))}` : shown };
     }
     if (f.kind === 'bending') {
         const total = bendingOf(grid, fit.g, f.from, f.to, s);
@@ -675,13 +702,12 @@ function violation(f, region, s, fit, height) {
             + `[${Number(sharp.from.toPrecision(5))}, ${Number(sharp.to.toPrecision(5))}], wanted `
             + bowRange(f, '°');
         if (size > (f.hi ?? Infinity)) {
-            return { penalty: (size - f.hi) / f.hi,
-                found: `${shown}: ${(size - f.hi).toFixed(1)}° over, as a share of ${f.hi}°` };
+            return { penalty: (size - f.hi) * SHARP_COST,
+                found: `${shown}: ${(size - f.hi).toFixed(1)}° over, at ${SHARP_COST} a degree` };
         }
-        // lo is above 0 here, the size being 0 or more
         if (size < (f.lo ?? 0)) {
-            return { penalty: (f.lo - size) / f.lo,
-                found: `${shown}: ${(f.lo - size).toFixed(1)}° short, as a share of ${f.lo}°` };
+            return { penalty: (f.lo - size) * SHARP_COST,
+                found: `${shown}: ${(f.lo - size).toFixed(1)}° short, at ${SHARP_COST} a degree` };
         }
         return { penalty: 0, found: shown };
     }
