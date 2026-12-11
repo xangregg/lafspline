@@ -387,15 +387,17 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
         assert.equal(weighedScore(scores, 0.3), rows[0].setting_score + 0.3 * rows[0].setting_bending);
     }
 
-    // every feature of every run, violated or not; a run's penalties add up to its score times the weights
+    // every feature of every run, violated or not; a run's score is the root mean square of its features'
+    // capped violations by weight, each the penalty over the weight
     const count = drafted.reduce((a, set) => a + set.target.features.length * set.runs.length, 0);
     assert.equal(tables.features.rows.length, count);
     for (const run of tables.runs.rows) {
         const rows = tables.features.rows.filter(row => row.data_set === run.data_set && row.seed === run.seed);
         const weight = rows.reduce((a, row) => a + row.weight, 0);
         for (const at of ['defaults', 'result']) {
-            const total = rows.reduce((a, row) => a + row[`penalty_${at}`], 0);
-            assert.ok(Math.abs(total / weight - run[`score_${at}`]) < 1e-12, `${run.data_set} ${run.seed} ${at}`);
+            const squares = rows.reduce((a, row) => a + row[`penalty_${at}`] ** 2 / row.weight, 0);
+            assert.ok(Math.abs(Math.sqrt(squares / weight) - run[`score_${at}`]) < 1e-12,
+                `${run.data_set} ${run.seed} ${at}`);
             assert.ok(rows.every(row => row[`reading_${at}`].length > 0));
         }
         assert.ok(rows.every(row => row.length_share > 0 && row.length_share <= 1));

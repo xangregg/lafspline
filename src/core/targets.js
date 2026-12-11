@@ -22,17 +22,19 @@
 //   lower one for a corner; each degree outside costs SHARP_COST;
 // - bends: the number of the fitter's bends whose middle is there is within count: [least, most]; each bend too
 //   many costs 1 / (most + 1), each too few 1 / least.
-// A fit's score on a data set is the weighted share of the target it misses (scoreTarget): each feature's
-// violation counts up to VIOLATION_CAP, times its weight, and the sum is divided by the weights' sum, so 0 is a fit
-// that shows every feature and 1 one that misses them all, however many features a target has and whatever the
-// size of its weights. A fit that leaves the region scores 1. Scores of several data sets are combined by their
-// mean, with the worst beside it (combineScores). All but bends judge the curve itself, on the region's grid,
-// never the settings or the fitter's bookkeeping.
+// A fit's score on a data set is how much of the target it misses (scoreTarget): each feature's violation counts
+// up to VIOLATION_CAP, and the score is their root mean square, each counting by its weight, so 0 is a fit that
+// shows every feature and 1 one that misses them all, whatever the size of the weights. The root mean square,
+// not the mean (since 2026-12-11): by the mean, a miss among many features that are met was diluted by their
+// number (one in six read 0.167), so a target with more features counted each miss for less in a combined score;
+// squared, one in six reads 0.41, and every feature still counts. A fit that leaves the region scores 1. Scores
+// of several data sets are combined by their mean, with the worst beside it (combineScores). All but bends judge
+// the curve itself, on the region's grid, never the settings or the fitter's bookkeeping.
 //
 // Beside what a target says, two things are asked of every fit. It stays inside the region, or it scores 1. And
 // it is no more ambitious than it needs to be, which no feature says: the share of the phase-1 fit's bending it
 // keeps (bendingShare) is read for every fit and reported beside the score, not as part of it, so that the score
-// stays the share of the target missed. A search may add it with a weight (tools/targets.mjs weighedScore).
+// stays what the target says is missed. A search may add it with a weight (tools/targets.mjs weighedScore).
 //
 // The files (targets/<id>.json), their drafting and the command line are in tools/targets.mjs; the app shows a
 // target's score and edits it (src/ui/targets.js).
@@ -60,8 +62,9 @@ export const VIOLATION_CAP = 1;
 // changes, so that scores kept from before (the log of a design's finished settings) are not taken for today's.
 // 2: a band's is its average distance outside, not its largest. 3: a run has its bending share. 4: a sharpest
 // bend's is SHARP_COST a degree outside its range, not a share of the limit; a bow's is a share of its range
-// (bowSpan), not its distance outside in half-widths. 5: SHARP_COST is 0.05, where it was 0.1.
-export const SCORING = 5;
+// (bowSpan), not its distance outside in half-widths. 5: SHARP_COST is 0.05, where it was 0.1. 6: a target's
+// score is the root mean square of its features' violations, not their mean.
+export const SCORING = 6;
 // A phase-1 fit that bends less than this (half-widths) counts as bending this much in a bending share: below
 // it the share would be the ratio of two bendings that the data cannot tell from none
 export const BENDING_FLOOR = 1;
@@ -731,10 +734,11 @@ function violation(f, region, s, fit, height) {
 }
 
 /**
- * A fit's score against a target: the weighted share of the target it misses, 0 to 1. Each feature's violation
- * counts up to VIOLATION_CAP, times its weight (1 when left out), and the sum (total) is divided by the sum of the
- * weights, so the weights say how much a feature matters beside the others of its target, not how much the data
- * set matters beside other data sets. A fit that leaves the region misses the whole target: its score is 1, and
+ * A fit's score against a target: how much of the target it misses, 0 to 1. Each feature's violation
+ * counts up to VIOLATION_CAP, and the score is their root mean square by weight (1 when left out):
+ * √(Σ weight · violation² / Σ weight). So the weights say how much a feature matters beside the others of its
+ * target, not how much the data set matters beside other data sets, and a miss is not diluted by the number of
+ * features met as it is in a mean. A fit that leaves the region misses the whole target: its score is 1, and
  * its features are still read, for the report.
  *
  * @param {object} target
@@ -744,11 +748,13 @@ function violation(f, region, s, fit, height) {
  *     whether it leaves the region (fit.js LEAVE_TOL)
  * @param {number} [height]  the height of the frame a sharpest bend is read in: the data's y range (frameHeight),
  *     units of y. Only sharpest features need it, and with one of them its absence throws
- * @returns {{score: number, total: number, weight: number, leaves: boolean,
- *     items: {statement: string, penalty: number, index: number}[], violations: number[], penalties: number[],
- *     readings: string[], skipped: number}}  score: 0 to 1; total: the weighted, capped violations added up;
- *     weight: the sum of the weights of the features judged; items: the violated features only, penalty with the
- *     cap and the weight applied, index in target.features; violations: every feature's as measured, without cap
+ * @returns {{score: number, total: number, squares: number, weight: number, leaves: boolean,
+ *     items: {statement: string, penalty: number, counted: number, index: number}[], violations: number[],
+ *     penalties: number[], readings: string[], skipped: number}}  score: 0 to 1; total: the weighted, capped
+ *     violations added up; squares: the weighted squares of the capped violations added up, which the score is
+ *     the root of over weight; weight: the sum of the weights of the features judged; items: the violated
+ *     features only, penalty with the cap and the weight applied, counted with the cap alone, index in
+ *     target.features; violations: every feature's as measured, without cap
  *     or weight; penalties: every feature's with both; readings: what the fit shows for every feature, violated or
  *     not; skipped: features not judged, which total and weight leave out (NaN and '' in the three lists)
  */
@@ -782,13 +788,14 @@ export function scoreTarget(target, region, fit, height) {
             const weighted = weight === 1 ? '' : `${counted.toFixed(2)} × weight ${weight}`;
             const how = [capped, weighted].filter(Boolean).join(', ');
             items.push({ statement: `${f.kind} [${f.from}, ${f.to}]: ${found}${how ? ` (${how})` : ''}`,
-                penalty: weight * counted, index });
+                penalty: weight * counted, counted, index });
         }
     });
     const total = items.reduce((a, item) => a + item.penalty, 0);
+    const squares = items.reduce((a, item) => a + item.penalty * item.counted, 0);
     const leaves = Boolean(fit.leaves);
-    return { score: leaves ? 1 : (weights > 0 ? total / weights : 0), total, weight: weights, leaves, items,
-        violations, penalties, readings, skipped };
+    return { score: leaves ? 1 : (weights > 0 ? Math.sqrt(squares / weights) : 0), total, squares,
+        weight: weights, leaves, items, violations, penalties, readings, skipped };
 }
 
 /**

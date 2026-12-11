@@ -173,8 +173,8 @@ draw (n = 33, seed 2). The suite of 35 reviewed targets does not count it and re
 
 ## In the app
 
-When a data set has a target, the app shows its score under the chart: the share of the target missed by the fit
-drawn (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served from this machine (`npm run serve`), the panel
+When a data set has a target, the app shows its score under the chart: how much of the target the fit drawn
+misses (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served from this machine (`npm run serve`), the panel
 is the target's editor, always open where the data set has a target (or **Add a target** where it has none): a row
 per feature with its kind, stretch, weight and violation,
 bars on the chart for the stretches, and for the selected row a knob on the x axis at each end (a `band`: two
@@ -347,15 +347,23 @@ All but `bends` are read from the curve itself; `bends` uses the fitter's own co
 
 ## Scores
 
-A fit's score on a data set is the share of the target it misses, from 0 (every feature shown) to 1 (all missed):
+A fit's score on a data set is how much of the target it misses, from 0 (every feature shown) to 1 (all missed):
 
 - each feature's violation counts up to 1. Heights are in half-widths of the region (see Features), the scale of
   what the data can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh
   the rest. The violations of `max`, `min`, `bends`, `bending` and `bow` are shares, 1 for a miss, and a `sharpest`'s is
   0.05 a degree;
-- the violations, times their weights, are added up and divided by the sum of the weights. So a weight says how
-  much a feature matters beside the others of its target, and a data set does not count for more because more
-  was written about it;
+- the score is the violations' root mean square, each counting by its weight: √(Σ weight × violation² / Σ weight).
+  So a weight says how much a feature matters beside the others of its target, and a data set does not count
+  for more because more was written about it. Until 2026-12-11 it was the mean, Σ weight × violation / Σ weight,
+  by which a miss among many features that are met was diluted by their number: one miss among six equal
+  features read 1/6 = 0.167, so a thorough target counted each miss for less in the suite than a sketchy one.
+  By the root mean square it reads √(1/6) = 0.41, and violations that are all the same size read as they did.
+  Every feature still counts, unlike a score from the worst few. The suite of 35 reviewed targets at seeds 1 to
+  5 reads 0.180 at the defaults (0.099 by the mean), the worst the Nile at 0.651 (0.428); the largest changes,
+  0.18 to 0.25 each, are the xkcd curve, the bike rentals, the Nile, the methane growth, Cleveland's curve and
+  the box. The truth's small misses read about 2.2 times higher, and the two tests that bound them went from
+  0.02 to 0.045;
 - a fit that leaves the region, or fails, scores 1.
 
 Over several data sets the scores are combined by their mean, with the worst beside it, so that a better mean
@@ -391,7 +399,7 @@ that bends as much as phase 1 found; a fit with sharper corners than the phase-1
 - **The phase-1 fit** is the P-spline the region is built around, what the chart draws as the phase-1 fit. One
   that bends less than 1 half-width counts as bending 1, so that the share is not the ratio of two bendings the
   data cannot tell from none.
-- **It is not part of a score.** A score stays the share of the target missed. A data set's bending share is the
+- **It is not part of a score.** A score stays what the target says is missed. A data set's bending share is the
   mean over its seeds, and a setting's the mean over the reviewed data sets, combined as the scores are.
 - **A weight makes it count.** A search minimizes the mean score + w × the mean bending share, and the scores
   and the design tool print that sum beside the score. w is 0.2 unless `--bending-weight` gives another

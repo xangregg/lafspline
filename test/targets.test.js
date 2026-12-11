@@ -370,7 +370,7 @@ test('a band is scored by the average distance of the fit outside it, over x', (
     assert.ok(Math.abs(whole.violations[0] - 2) < TOL);
     assert.equal(whole.score, 1);
     assert.ok(Math.abs(end.violations[0] - 1 / 6) < TOL);
-    assert.ok(Math.abs(end.score - 1 / 6) < TOL);
+    assert.ok(Math.abs(end.score - 1 / 6) < TOL); // one feature: its root mean square is itself
     assert.match(end.items[0].statement, /averages 0\.17 .* outside over 17% of the stretch, by 2\.00 at most/);
     // below the band counts as above it does
     assert.ok(Math.abs(of(band, () => -1.5).violations[0] - 0.5) < TOL);
@@ -504,19 +504,26 @@ test('a feature\'s weight multiplies its violation, and a weight of 0 leaves it 
     assert.ok(Math.abs(mixed.total - (5 * one + 0.5 * (1 - FLAT_TOL))) < TOL);
 });
 
-test('a target\'s score is the weighted share of it that the fit misses, each feature counting up to the cap', () => {
+test('a target\'s score is the root mean square of its features\' violations by weight, each up to the cap', () => {
     const lost = { kind: 'up', from: 0.3, to: 0.7 }; // the wave falls there: more than 1, counted as 1
     const held = { kind: 'max', from: 0.2, to: 0.3 };
     const part = { kind: 'flat', from: 0, to: 0.05 }; // the wave rises 0.31 there: 0.26 beyond what flat allows
     const some = scoreOf([part], wave).violations[0];
     assert.ok(some > 0.2 && some < 0.3);
 
-    // one of two equal features missed is half the target, whatever the size of the weights
-    assert.equal(scoreOf([lost, held], wave).score, 0.5);
-    assert.equal(scoreOf([{ ...lost, weight: 10 }, { ...held, weight: 10 }], wave).score, 0.5);
-    // the weights say how much each matters beside the others
-    assert.ok(Math.abs(scoreOf([{ ...lost, weight: 5 }, held, { ...part, weight: 2 }], wave).score
-        - (5 + 2 * some) / 8) < TOL);
+    // one of two equal features missed is √(1/2), whatever the size of the weights
+    assert.ok(Math.abs(scoreOf([lost, held], wave).score - Math.SQRT1_2) < TOL);
+    assert.ok(Math.abs(scoreOf([{ ...lost, weight: 10 }, { ...held, weight: 10 }], wave).score - Math.SQRT1_2) < TOL);
+    // the weights say how much each matters beside the others; squares is what the score is the root of
+    const mixed = scoreOf([{ ...lost, weight: 5 }, held, { ...part, weight: 2 }], wave);
+    assert.ok(Math.abs(mixed.score - Math.sqrt((5 + 2 * some ** 2) / 8)) < TOL);
+    assert.ok(Math.abs(mixed.squares - (5 + 2 * some ** 2)) < TOL);
+    assert.ok(Math.abs(mixed.total - (5 + 2 * some)) < TOL);
+    // Regression: by the mean, one miss among six features met read 1/6, a miss diluted by the features met;
+    // by the root mean square it reads √(1/6) = 0.41. Equal violations read as they did by the mean
+    const six = [lost, held, held, held, held, held];
+    assert.ok(Math.abs(scoreOf(six, wave).score - Math.sqrt(1 / 6)) < TOL);
+    assert.ok(Math.abs(scoreOf([part, { ...part, weight: 3 }], wave).score - some) < TOL);
     // every feature missed is 1, none is 0; a target without features, or with weights of 0 only, scores 0
     assert.equal(scoreOf([lost, { ...lost, from: 0.35 }], wave).score, 1);
     assert.equal(scoreOf([held], wave).score, 0);
@@ -530,7 +537,7 @@ test('a target\'s score is the weighted share of it that the fit misses, each fe
     const unjudged = scoreTarget({ id: 't', reviewed: true,
         features: [lost, held, { kind: 'bends', from: 0, to: 1, count: [0, 0] }] }, region, { g: grid.map(wave) });
     assert.equal(unjudged.weight, 2);
-    assert.equal(unjudged.score, 0.5);
+    assert.ok(Math.abs(unjudged.score - Math.SQRT1_2) < TOL);
 
     // a fit that leaves the region misses the whole target; its features are still read
     const left = scoreTarget({ id: 't', reviewed: true, features: [lost, held] }, region,

@@ -23,7 +23,7 @@
 
 import {
     scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, sharpestOf, directionAt, valueAt,
-    localHalf, bendingShare, KINDS, median, SHARP_WINDOW, TURN_MOST, BENDING_FLOOR,
+    localHalf, bendingShare, KINDS, median, SHARP_WINDOW, SHARP_COST, TURN_MOST, BENDING_FLOOR,
 } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
@@ -416,9 +416,12 @@ export function createTargets(container, chart, opts) {
             return;
         }
         const violated = result.items.length;
-        // the score is a share: the sum and what it is divided by are shown, so the list below adds up to it
-        const share = `weighted violations ${result.total.toFixed(PENALTY_DIGITS)} of a total weight of `
-            + `${Number(result.weight.toFixed(PENALTY_DIGITS))}`;
+        // the score is a root mean square: the sum of the squares and what it is divided by are shown, so that
+        // the list below, each violation as counted and its weight, gives it back
+        const squares = result.squares.toFixed(PENALTY_DIGITS + 1);
+        const share = `the root mean square of the violations by weight, √(${squares} / `
+            + `${Number(result.weight.toFixed(PENALTY_DIGITS))}), the squares of the violations times their `
+            + 'weights over the total weight';
         head.replaceChildren(el('strong', { text: `Target score ${result.score.toFixed(SCORE_DIGITS)}` }),
             ` (0 best, 1 worst) for the fit drawn, at these settings (${state}): `
             + (result.leaves ? `the fit leaves the region, which counts as missing the whole target; its features `
@@ -426,7 +429,7 @@ export function createTargets(container, chart, opts) {
             + `; ${violated} of ${target.features.length} features violated`
             + `${result.skipped ? `; ${result.skipped} not judged (bend counts need shaped bends)` : ''}.`);
         for (const item of result.items)
-            list.append(el('li', { text: `${item.penalty.toFixed(PENALTY_DIGITS)}  ${item.statement}` }));
+            list.append(el('li', { text: `${item.counted.toFixed(PENALTY_DIGITS)}  ${item.statement}` }));
     }
 
     /**
@@ -590,7 +593,8 @@ export function createTargets(container, chart, opts) {
                 + `its curve ${100 * SHARP_WINDOW}% of the frame's width long inside the stretch, in a frame as `
                 + 'wide as the x range and as tall as the data\'s y range: an upper limit asks for a smooth bend, '
                 + 'a lower one for a corner; a bend that fits inside one piece reads like a kink; its violation '
-                + 'is a share of the limit. The chart marks the piece that turns most, and from its end draws '
+                + `is ${SHARP_COST} a degree outside the range. The chart marks the piece that turns most, and `
+                + 'from its end draws '
                 + 'straight on (thin), each limit as a direction with a knob to drag, and dashed the direction '
                 + 'the fit leaves in; the angle on screen is the degrees given only when the view has the '
                 + 'frame\'s shape. '

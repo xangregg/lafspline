@@ -1543,6 +1543,12 @@ the default fit, toward straight, is a line.
       with a median of 0.34 (was 0.83), both on the targets as edited in the working tree. `SCORING` is 5. The
       suite of 35 reviewed targets at seeds 1 to 5 reads 0.140 at the defaults as committed (0.144 at 0.1), and
       0.116 with the targets as edited in the working tree (0.135).
+- [x] A target's score is the root mean square of its features' violations by weight, √(Σ w·v² / Σ w), not their
+      mean (2026-12-11), so that a miss among many features that are met is not diluted by their number (one in
+      six read 0.167, now 0.41). `SCORING` is 6. The suite at the defaults: 0.099 + 0.2 × 0.204 = 0.140 as
+      committed becomes 0.180 + 0.2 × 0.204 = 0.221; 0.076 → 0.122 on the targets as edited. The bending weight
+      of 0.2 was chosen beside scores by the mean, and now counts for less beside them. The truth's two bounds
+      in the tests went from 0.02 to 0.045.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

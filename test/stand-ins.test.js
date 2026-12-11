@@ -179,8 +179,9 @@ test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, 
 // log odds per hour), so the truth scored 0.08 to 0.10 against a reviewed target, missing three features, and a
 // search was drawn away from it. At a slope of 3 it misses one, the first level stretch, by a little (0.013 to
 // 0.018; at 5 it misses none, and was not kept: signals.js EXAM_SLOPE). Like the stand-ins' test above, this is
-// read in the half-widths of the region at today's defaults.
-const EXAM_TRUTH_SCORE = 0.02; // the true curve's score against its target, at most
+// read in the half-widths of the region at today's defaults. Those scores were the mean of the violations; by the
+// root mean square (since 2026-12-11) the same miss reads 0.029 to 0.044, and the limit, 0.02, went up in step.
+const EXAM_TRUTH_SCORE = 0.045; // the true curve's score against its target, at most
 test('the exam pass rates\' true curve shows its target but for the first level stretch, at seeds 1 to 5', () => {
     const target = readTarget('exam-pass');
     assert.equal(target.reviewed, true);

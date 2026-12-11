@@ -16,7 +16,10 @@ import {
 } from '../src/core/signals.js';
 
 const SEEDS = [1, 2, 3, 4, 5];
-const TRUTH_SLACK = 0.02; // how much worse than at its own n the true curve may score at another size
+// How much worse than at its own n the true curve may score at another size. It was 0.02 when a score was the
+// mean of the violations; the root mean square (since 2026-12-11) reads the same small misses 2.2 to 2.3 times
+// higher (level-fall at n = 1500: 0.009 above its own n by the mean, 0.021 by the root mean square)
+const TRUTH_SLACK = 0.045;
 
 test('a signal is scored at its own n, a third and a sixth, unless it says otherwise', () => {
     assert.deepEqual(SIZE_FACTORS, [1, 1 / 3, 1 / 6]);
