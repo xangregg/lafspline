@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
     targetIndex, prepareTargets, scoreSettings, regionFor, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
-    directionAt, frameHeight, localHalf, outsideOf, bendingShare, weighedScore, parseBendingWeight, KINDS,
+    directionAt, frameHeight, localHalf, outsideOf, offHull, bendingShare, weighedScore, parseBendingWeight, KINDS,
     VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, SHARP_COST, BOW_SPAN_FLOOR, bowSpan, BENDING_FLOOR,
     BENDING_WEIGHT, DRAFT_KNOBS,
     wantsLocalData, parseArgs,
@@ -315,6 +315,52 @@ test('the sharpest bend is the most the curve turns over a piece of fixed length
     // the frame's height is the data's, which the curve does not have: without it the feature cannot be read
     assert.throws(() => scoreOf([{ kind: 'sharpest', from: 0.2, to: 0.7, hi: 40 }], kink), /frame's height/);
     assert.equal(scoreOf([{ kind: 'flat', from: 0, to: 0.2 }], kink).total, 0);
+});
+
+test('convex and concave are how far the fit leaves its convex or concave hull, beyond FLAT_TOL', () => {
+    const of = (kind, f, from = 0, to = 1) => scoreOf([{ kind, from, to }], f);
+    const bowl = x => 4 * (x - 0.5) ** 2;
+    // a bowl is convex all along, and not concave: 1 below the chord at its middle
+    assert.equal(of('convex', bowl).total, 0);
+    assert.ok(Math.abs(of('concave', bowl).violations[0] - (1 - FLAT_TOL)) < TOL);
+    assert.equal(of('concave', x => -bowl(x)).total, 0);
+    // a straight line and a kink that turns up are convex at any amount of bend; a line is concave too
+    assert.equal(of('convex', x => 3 * x - 1).total, 0);
+    assert.equal(of('concave', x => 3 * x - 1).total, 0);
+    assert.equal(of('convex', x => Math.max(0, 10 * (x - 0.6))).total, 0);
+    // a hump of 0.3 on a straight line is 0.3 above the line, which is the convex hull under it
+    const hump = x => x + 0.3 * Math.max(0, 1 - Math.abs(x - 0.5) / 0.1);
+    assert.ok(Math.abs(of('convex', hump).violations[0] - (0.3 - FLAT_TOL)) < TOL);
+    assert.match(of('convex', hump).items[0].statement,
+        /0\.30 local half-widths \(1 each\) above its convex hull, by more than 0\.05 over 17% of the stretch/);
+    // Regression of the reading asked for first, the share of the stretch whose curvature has the wrong sign: a
+    // ripple of 0.001 on a steep convex curve flips the sign over half the stretch and was half a miss; it is
+    // within FLAT_TOL of the hull
+    const ripple = x => bowl(x) + 0.001 * Math.sin(40 * Math.PI * x);
+    assert.equal(of('convex', ripple).total, 0);
+    // only the stretch counts: a sine is convex over its second half and not over its first
+    assert.equal(of('convex', wave, 0.5, 1).total, 0);
+    assert.ok(of('convex', wave, 0, 0.5).violations[0] > 0.5);
+    // read in local half-widths, as straight is: the hump in a region 2 wide there is 0.15
+    const wide = { grid, half: new Float64Array(G).fill(2) };
+    const humped = scoreTarget({ id: 't', reviewed: true, features: [{ kind: 'convex', from: 0, to: 1 }] }, wide,
+        fitOf(hump));
+    assert.ok(Math.abs(humped.violations[0] - (0.15 - FLAT_TOL)) < TOL);
+    // a convex or concave feature has no lo or hi
+    assert.throws(() => validateTarget({ id: 't', reviewed: true,
+        features: [{ kind: 'convex', from: 0, to: 1, lo: 0 }] }, 0, 1), /only band, bow, bending and sharpest/);
+});
+
+test('offHull: the gap from the hull, and the share of the stretch where it is above the tolerance', () => {
+    // a tent of height 1 from 0 to 1 sits 1 above its convex hull, the chord, at its peak, and above 0.5 over
+    // half of the stretch; as concave it is its own hull
+    const xs = [0, 0.25, 0.5, 0.75, 1];
+    const ys = [0, 0.5, 1, 0.5, 0];
+    assert.deepEqual(offHull(xs, ys, 1, 0.5), { gap: 1, share: 0.5 });
+    assert.deepEqual(offHull(xs, ys, -1, 0.5), { gap: 0, share: 0 });
+    // collinear points and two points have no gap
+    assert.equal(offHull([0, 1, 2], [1, 2, 3], 1, 0).gap, 0);
+    assert.equal(offHull([0, 1], [5, 2], -1, 0).gap, 0);
 });
 
 test('flat, straight and band are read in half-widths of the region on their stretch, the rest in its median', () => {

@@ -213,8 +213,8 @@ after it 1, the rise after it 0.5, and a straight start to the fall 0.25.
 
 ## Features
 
-Heights are in half-widths of the region, the scale of what the data can tell apart. For `flat`, `straight` and
-`band`, which ask where the fit is on the stretch, it is the region's half-width there (**local**: the median of
+Heights are in half-widths of the region, the scale of what the data can tell apart. For `flat`, `straight`,
+`convex`, `concave` and `band`, which ask where the fit is on the stretch, it is the region's half-width there (**local**: the median of
 its half-widths over the stretch); for the rest it is the median half-width of the whole region. A `sharpest`
 alone is not a height: it is a turn in degrees, read in a frame as wide as the x range and as tall as the data's
 y range.
@@ -223,6 +223,7 @@ y range.
 |---|---|---|
 | `flat` | level | its range of values there, in local half-widths (0.05 is allowed) |
 | `straight` | a straight line at any slope | its largest distance from the line through its two ends, in local half-widths (0.05 is allowed) |
+| `convex`, `concave` | bends one way only, or not at all: `convex` up (its slope never falls), `concave` down (its slope never rises), at any amount of bend | its largest distance from its convex hull (under it) or concave hull (over it), in local half-widths (0.05 is allowed) |
 | `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range, as a share of its width `hi` − `lo` (with one end open, of the other limit's size; 0.1 at least), so a bow off by the width of its range is a miss |
 | `bending` | all its bending there, whichever way, as the same height, is between `lo` and `hi` (either may be left out) | how far the bending is outside the range, as a share: (bending − `hi`) / (`hi` + 1) over, (`lo` − bending) / `lo` under |
 | `sharpest` | its sharpest bend there, the most it turns over any piece of its curve 5% of the frame's width long, in degrees, is between `lo` and `hi` (either may be left out; `hi` above 0, both 180 at most) | how many degrees the turn is outside the range, at 0.05 a degree, so 20° off is a miss |
@@ -337,6 +338,17 @@ which it was, cost little on the narrow ranges most bows have (0.02 off a range 
 violated, the median bow cost 0.049 at the defaults) and all on the wide ones (5 off 30 to 50). Now the miss is
 divided by `hi` − `lo`, or with one end open by the size of the other limit, and by 0.1 at least
 (`BOW_SPAN_FLOOR`), so a range of one value or a limit of 0 does not divide by 0.
+
+`convex` and `concave` (2026-12-11) say which way a stretch bends without saying how much, which a `bow` with
+one end at 0 said before: a `bow` still asks for an amount, and a `sharpest` for how smooth the bend is (a kink is
+convex). A fit is read by its distance from its hull, the greatest convex curve under it for `convex`, the least
+concave curve over it for `concave`, and not by the share of the stretch whose curvature has the wrong sign,
+which was asked for first: where a fit is nearly straight its curvature flips sign at random. On the one-way
+bows of the reviewed targets, at the defaults and seed 1, the wrong sign covered 35% to 70% of four stretches
+whose fits are within 0.01 to 0.04 local half-widths of their hulls, and still 27% to 37% when a bend had to be
+of some size to count; the distance from the hull flags the one stretch with a hump that can be seen (CO2
+growth, 1970.8 to 2007.8: 0.21). A straight stretch is both convex and concave. The reading also gives the share
+of the stretch where the fit is more than 0.05 from its hull.
 
 A `bends` count is violated by a share of what was asked, so that a fit one bend over is told from a fit ten
 over. Each bend over the most costs 1 / (most + 1): with at most 3, one too many is 0.25, and 7 bends or more

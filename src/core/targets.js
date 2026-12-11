@@ -4,6 +4,9 @@
 // weight saying how much it matters (1 when left out):
 // - flat: the fit is level there;
 // - straight: the fit is a straight line there, at any slope;
+// - convex, concave: the fit bends one way only there, or not at all: convex, its slope never falls (a valley, a
+//   rise that steepens), concave, its slope never rises; read as how far it leaves its convex or concave hull
+//   (offHull), not by the sign of its curvature, which flips at random where the fit is nearly straight;
 // - up, down: the fit moves that way over the stretch and does not turn back;
 // - not-falling, not-rising: the fit does not turn back, and may be level;
 // - max, min: the fit's highest or lowest over a local area (area: [from, to], around the stretch; the whole x
@@ -39,15 +42,16 @@
 // The files (targets/<id>.json), their drafting and the command line are in tools/targets.mjs; the app shows a
 // target's score and edits it (src/ui/targets.js).
 
-// Reading a curve. Heights are in half-widths of the region: its median half-width, but for flat, straight and
-// band, which read the fit against the region on their own stretch and use the median half-width there
-// (localHalf). Lengths are in shares of the x range. A sharpest bend alone is read as a shape, in a frame as wide
-// as the x range and as tall as the data's y range (frameHeight): a length of curve and a direction need x and y
-// in one unit.
+// Reading a curve. Heights are in half-widths of the region: its median half-width, but for flat, straight,
+// convex, concave and band, which read the fit against the region on their own stretch and use the median
+// half-width there (localHalf). Lengths are in shares of the x range. A sharpest bend alone is read as a shape,
+// in a frame as wide as the x range and as tall as the data's y range (frameHeight): a length of curve and a
+// direction need x and y in one unit.
 // A turn of the curve counts when the fit leaves it by more than this on both sides (curveTurns); and where the fit
 // is within this of its lowest or highest over an area, it is at its bottom or top there (max, min)
 export const TURN_RISE = 0.05;
-export const FLAT_TOL = 0.05; // a flat or straight stretch may be off by this much (local half-widths)
+// a flat, straight, convex or concave stretch may be off by this much (local half-widths)
+export const FLAT_TOL = 0.05;
 export const CHANGE_RISE = 0.05; // up and down must move the fit at least this far
 // A grid interval is level when its slope, kept up over the whole x range, would rise less than this many median
 // half-widths. Exactly flat pieces pass; a slow drift does not.
@@ -63,14 +67,15 @@ export const VIOLATION_CAP = 1;
 // 2: a band's is its average distance outside, not its largest. 3: a run has its bending share. 4: a sharpest
 // bend's is SHARP_COST a degree outside its range, not a share of the limit; a bow's is a share of its range
 // (bowSpan), not its distance outside in half-widths. 5: SHARP_COST is 0.05, where it was 0.1. 6: a target's
-// score is the root mean square of its features' violations, not their mean.
-export const SCORING = 6;
+// score is the root mean square of its features' violations, not their mean. 7: the convex and concave kinds,
+// which change no score of a target without them.
+export const SCORING = 7;
 // A phase-1 fit that bends less than this (half-widths) counts as bending this much in a bending share: below
 // it the share would be the ratio of two bendings that the data cannot tell from none
 export const BENDING_FLOOR = 1;
 
-export const KINDS = Object.freeze(['flat', 'straight', 'bow', 'bending', 'sharpest', 'up', 'down', 'not-falling',
-    'not-rising', 'max', 'min', 'band', 'bends']);
+export const KINDS = Object.freeze(['flat', 'straight', 'convex', 'concave', 'bow', 'bending', 'sharpest', 'up',
+    'down', 'not-falling', 'not-rising', 'max', 'min', 'band', 'bends']);
 // The length of curve a sharpest bend is read over, in the frame (frame widths): where the curve is level that
 // is this share of the x range, the fitter's default bend length (fit.js SHAPE_DEFAULTS.length), and less of x
 // the steeper the curve
@@ -232,8 +237,9 @@ export function outsideOf(xs, ys, lo, hi) {
 
 /**
  * The half-width of the region on a stretch: the median of its half-widths at the two ends and at the grid points
- * between them. It is the unit of flat, straight and band, which ask where the fit is on the stretch: what the
- * data can tell apart there. Where the region is several times its median width (the ends, sparse data) a fit
+ * between them. It is the unit of flat, straight, convex, concave and band, which ask where the fit is on the
+ * stretch: what the data can tell apart there. Where the region is several times its median width (the ends,
+ * sparse data) a fit
  * moves several median half-widths without leaving it, and in that unit such a feature would be missed long before
  * the fit is anywhere near the region's edge.
  *
@@ -516,6 +522,56 @@ function setback(ys, dir) {
     return worst;
 }
 
+/**
+ * How far a curve leaves its convex hull from below (dir +1: the hull a convex curve lies on, the greatest convex
+ * curve under it) or its concave hull from above (dir −1), over a stretch: 0 for a curve that bends that way only,
+ * or not at all. A curve that is both convex and concave is straight, and then the gap is its distance from the
+ * chord (offChord). The hull is built over the points by Andrew's monotone chain, O(n), the points being in
+ * order of x. Besides the largest gap, the share of the stretch where the gap is above tol says where it is.
+ *
+ * @param {number[]} xs  the curve's points over the stretch, ascending (pointsOver)
+ * @param {number[]} ys
+ * @param {number} dir  +1 for convex, −1 for concave
+ * @param {number} tol  units of y: the gap above which a part of the stretch counts in share
+ * @returns {{gap: number, share: number}}  gap: units of y; share: 0 to 1, of the stretch's length in x
+ */
+export function offHull(xs, ys, dir, tol) {
+    const v = ys.map(y => y * dir);
+    const hull = [];
+    for (let i = 0; i < xs.length; i++) {
+        // keep the turn from the last hull edge to the new point a left one (a convex chain from below)
+        while (hull.length >= 2) {
+            const a = hull[hull.length - 2];
+            const b = hull[hull.length - 1];
+            if ((xs[b] - xs[a]) * (v[i] - v[a]) - (v[b] - v[a]) * (xs[i] - xs[a]) > 0)
+                break;
+            hull.pop();
+        }
+        hull.push(i);
+    }
+    let gap = 0;
+    let over = 0;
+    for (let h = 0; h + 1 < hull.length; h++) {
+        const a = hull[h];
+        const b = hull[h + 1];
+        const slope = (v[b] - v[a]) / (xs[b] - xs[a]);
+        for (let k = a; k <= b; k++)
+            gap = Math.max(gap, v[k] - v[a] - slope * (xs[k] - xs[a]));
+        // the length of x where the gap is above tol, the gap taken as straight between points
+        for (let k = a; k < b; k++) {
+            const p = v[k] - v[a] - slope * (xs[k] - xs[a]) - tol;
+            const q = v[k + 1] - v[a] - slope * (xs[k + 1] - xs[a]) - tol;
+            const w = xs[k + 1] - xs[k];
+            if (p > 0 && q > 0)
+                over += w;
+            else if (p > 0 || q > 0)
+                over += w * Math.max(p, q) / Math.abs(p - q);
+        }
+    }
+    const length = xs[xs.length - 1] - xs[0];
+    return { gap, share: length > 0 ? over / length : 0 };
+}
+
 /** The values' largest distance from the straight line through the first and the last of them. */
 function offChord(xs, ys) {
     const last = xs.length - 1;
@@ -612,10 +668,12 @@ function bowRange(f, unit = '') {
 
 /**
  * One feature's violation by a fit, before its weight; 0 when the feature holds. Heights are in median
- * half-widths of the region (s), but for flat, straight and band, which are in half-widths of the region on the
- * stretch (localHalf):
+ * half-widths of the region (s), but for flat, straight, convex, concave and band, which are in half-widths of the
+ * region on the stretch (localHalf):
  * - flat: the fit's range of values on the stretch, beyond FLAT_TOL;
  * - straight: its largest distance from the line through its two ends there, beyond FLAT_TOL;
+ * - convex, concave: its largest distance from its convex or concave hull there (offHull), beyond FLAT_TOL, so
+ *   that a straight stretch meets both, and a wiggle the data cannot tell from none is not a miss;
  * - not-falling, not-rising: the farthest it turns back, beyond TURN_RISE (what makes a turn);
  * - up, down: the same, plus 1 unless it moves more than CHANGE_RISE that way between the two ends;
  * - max, min: the distance in x from the stretch to the fit's top or bottom over the feature's area (extremeOff,
@@ -657,6 +715,15 @@ function violation(f, region, s, fit, height) {
     if (f.kind === 'straight') {
         const off = offChord(xs, ys) / local;
         return { penalty: Math.max(off - FLAT_TOL, 0), found: `${off.toFixed(2)} ${unit} off a straight line` };
+    }
+    if (f.kind === 'convex' || f.kind === 'concave') {
+        const convex = f.kind === 'convex';
+        const { gap, share } = offHull(xs, ys, convex ? 1 : -1, FLAT_TOL * local);
+        const off = gap / local;
+        const where = off > FLAT_TOL ? `, by more than ${FLAT_TOL} over ${(100 * share).toFixed(0)}% of the stretch`
+            : '';
+        return { penalty: Math.max(off - FLAT_TOL, 0),
+            found: `${off.toFixed(2)} ${unit} ${convex ? 'above its convex' : 'below its concave'} hull${where}` };
     }
     if (f.kind === 'up' || f.kind === 'down' || f.kind === 'not-falling' || f.kind === 'not-rising') {
         const dir = f.kind === 'up' || f.kind === 'not-falling' ? 1 : -1;

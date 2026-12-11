@@ -1549,6 +1549,12 @@ the default fit, toward straight, is a line.
       committed becomes 0.180 + 0.2 × 0.204 = 0.221; 0.076 → 0.122 on the targets as edited. The bending weight
       of 0.2 was chosen beside scores by the mean, and now counts for less beside them. The truth's two bounds
       in the tests went from 0.02 to 0.045.
+- [x] Two kinds of feature, `convex` and `concave` (2026-12-11): the fit bends one way only on the stretch, or
+      not at all, at any amount of bend. The violation is the fit's largest distance from its convex or concave
+      hull (`offHull`), in local half-widths, beyond `FLAT_TOL`, as for `straight`; not the share of the stretch
+      with curvature of the wrong sign, which on the one-way bows of the reviewed targets read 35% to 70% where
+      the fit was within 0.04 of its hull. `SCORING` is 7. No target uses them yet: which bows to replace is for
+      the targets' review.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

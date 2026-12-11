@@ -23,7 +23,7 @@
 
 import {
     scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, sharpestOf, directionAt, valueAt,
-    localHalf, bendingShare, KINDS, median, SHARP_WINDOW, SHARP_COST, TURN_MOST, BENDING_FLOOR,
+    localHalf, bendingShare, KINDS, median, SHARP_WINDOW, SHARP_COST, TURN_MOST, BENDING_FLOOR, FLAT_TOL,
 } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
@@ -573,15 +573,19 @@ export function createTargets(container, chart, opts) {
                 el('thead', {}, [el('tr', {}, ['kind', 'from (x)', 'to (x)', '', 'weight', 'violation', '']
                     .map(text => el('th', { text, title: text === 'violation' ? 'The feature\'s violation, counted '
                         + 'up to 1, times its weight. Heights are in half-widths of the region: for flat, '
-                        + 'straight and band its half-width on the stretch (local), for the rest its median '
-                        + 'half-width. Hover a value for what the fit shows.' : null })))]),
+                        + 'straight, convex, concave and band its half-width on the stretch (local), for the rest '
+                        + 'its median half-width. Hover a value for what the fit shows.' : null })))]),
                 el('tbody', {}, rows),
             ]),
             el('p', { class: 'target-hint', text: 'Click a row or its bar on the chart to select it; drag the knobs on '
                 + 'the x axis to move its ends (a band: also the knobs on the y axis). A max or min asks that the '
                 + 'fit\'s highest or lowest over its area lie on its stretch, a level top or bottom counting: drag '
                 + 'the knobs along the top of the plot to move the area\'s ends (the whole x range when left '
-                + 'empty). A bow is the fit\'s average second derivative over the stretch as a height in '
+                + 'empty). Convex asks that the fit bend up only on the stretch (its slope never falls), concave '
+                + 'that it bend down only, either allowing a straight line, at any amount of bend; a fit is read by '
+                + `how far it leaves its convex or concave hull, beyond ${FLAT_TOL} local half-widths, and not by `
+                + 'the sign of its curvature, which wiggles where the fit is nearly straight. '
+                + 'A bow is the fit\'s average second derivative over the stretch as a height in '
                 + 'half-widths (straight is 0; an empty end is open); it sees only the slopes at the two ends, and '
                 + 'grows with the square of the stretch\'s length. A bending is all the bending over the stretch, '
                 + 'whichever way, as the same height (the size of the bow where the fit bends one way only): the '
