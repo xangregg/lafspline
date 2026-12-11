@@ -1424,6 +1424,17 @@ body.gallery #targets-panel {
     white-space: nowrap;
 }
 
+/* room at both ends of a row to click it (select or leave it) without landing in one of its fields */
+.target-editor th:first-child,
+.target-editor td:first-child {
+    padding-left: 20px;
+}
+
+.target-editor th:last-child,
+.target-editor td:last-child {
+    padding-right: 20px;
+}
+
 .target-editor tr.selected td {
     background: var(--highlight);
 }
