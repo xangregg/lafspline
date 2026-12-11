@@ -10,11 +10,14 @@
 // 3. An upper bound a newly computed band lies above says "No fit" in the readouts, and clearing it brings the fit
 //    back. (Regression: the readouts read the region's ladder, which that path never computed, and threw.)
 // 4. Anchors typed in the Fit section reach the chart as diamonds (a set slope as a tick) and the readouts as a row.
-// 5. The data set's target is scored under the chart, and on this machine its editor's knob on the x axis moves a
+// 5. The data set's target is scored under the chart, and on this machine its editor is open with no button to
+//    open or close it; its knob on the x axis moves a
 //    feature's end, marks the target as unsaved, and Revert puts it back; a max has knobs along the top of the plot
 //    that move its area's ends; a bow has an arc on the chart for each limit, with a knob that moves the limit;
 //    a sharpest bend has the piece of the fit that turns most marked, and a direction with a knob for its limit.
-//    Nothing is saved.
+//    Then a changed target is saved when its data set is left: the check answers the save itself with a failure
+//    (nothing is written), and the page sends the changed target, says it was not saved and that the changes are
+//    kept, downloads nothing, and on coming back still has them, which Revert puts back.
 // 6. A link to a data set that is not here, put in the address of the open page, shows the default data set and
 //    says so. (Regression: only a link the page was opened with was checked; on a change of the hash the name went
 //    to the simulator as a signal's, which threw, and the page kept the chart of the data set before.)
@@ -136,13 +139,13 @@
     const scoredText = /^Target score \d/.test(panel.innerText);
     // the bending share is shown with the two bendings it is the ratio of
     const bendingText = /Bending kept \d+\.\d+ of the phase-1 fit's: the fit bends \d/.test(panel.innerText);
-    if (!scoredText || !bendingText || !button('Edit target')) {
-        console.error(`targets: score shown ${scoredText}, bending shown ${bendingText}, Edit button `
-            + `${Boolean(button('Edit target'))}`);
+    const open = Boolean(panel.querySelector('tr.selected')) && !button('Edit target') && !button('Done');
+    if (!scoredText || !bendingText || !open) {
+        console.error(`targets: score shown ${scoredText}, bending shown ${bendingText}, editor open with no `
+            + `button to open or close it ${open}`);
         results.push({ key: 'targets', ok: false });
     }
     else {
-        button('Edit target').click();
         const to = () => panel.querySelector('tr.selected input[data-field="to"]').value;
         const before = to();
         const knob = svg().querySelector('.target-knob.to');
@@ -217,17 +220,66 @@
             turnMoved = hi() !== turnBefore && Number.isInteger(hi()) && hi() >= 1 && hi() <= 180;
         }
         button('Revert').click();
-        button('Done').click();
-        const arcsGone = svg().querySelectorAll('.target-arc, .target-piece').length === 0;
+        const clean = !/unsaved changes/.test(panel.innerText);
         const ok = moved && unsaved && reverted && areaMoved && arcs === 2 && hiMoved && piece === 1 && turnMoved
-            && arcsGone;
+            && clean;
         if (!ok) {
             console.error(`targets: knob moved the end ${moved}, marked unsaved ${unsaved}, reverted ${reverted}, `
                 + `area knob moved the area's end ${areaMoved}, a bow's limit arcs ${arcs}, its knob moved the `
                 + `limit ${hiMoved}, a sharpest bend's piece ${piece}, its knob moved the limit ${turnMoved}, `
-                + `marks gone when done ${arcsGone}`);
+                + `nothing unsaved at the end ${clean}`);
         }
         results.push({ key: 'targets', ok });
+
+        // leaving the data set with the target changed saves it: the save is answered here with a failure, so
+        // nothing is written and the page must keep the changes; no file is downloaded either
+        const hashBefore = location.hash;
+        const field = panel.querySelector('tr.selected input[data-field="to"]');
+        const changedTo = String(Number((Number(field.value) - 0.01 * Math.abs(Number(field.value) || 1))
+            .toPrecision(6)));
+        field.value = changedTo;
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+        const marked = /unsaved changes/.test(panel.innerText);
+        const sent = [];
+        let downloads = 0;
+        const realFetch = window.fetch;
+        const realObjectUrl = URL.createObjectURL;
+        window.fetch = (url, init = {}) => {
+            if (init.method === 'PUT') {
+                sent.push({ url: String(url), body: String(init.body) });
+                return Promise.resolve(new Response('refused by the check', { status: 500 }));
+            }
+            return realFetch(url, init);
+        };
+        URL.createObjectURL = blob => {
+            downloads++;
+            return realObjectUrl(blob);
+        };
+        try {
+            location.hash = '#source=example%3Aozone-wind-new-york';
+            await wait(2500);
+        }
+        finally {
+            window.fetch = realFetch;
+            URL.createObjectURL = realObjectUrl;
+        }
+        const put = sent.length === 1 && /^targets\/[a-z0-9-]+\.json$/.test(sent[0].url)
+            && JSON.parse(sent[0].body).features.some(f => String(f.to) === changedTo);
+        const said = /had changes when its data set was left: not saved \(HTTP 500\)\. The changes are kept/
+            .test(panel.innerText);
+        location.hash = hashBefore;
+        await wait(2500);
+        const kept = /unsaved changes/.test(panel.innerText)
+            && panel.querySelector('tr.selected input[data-field="to"]')?.value === changedTo;
+        button('Revert')?.click();
+        const reverted2 = !/unsaved changes/.test(panel.innerText);
+        const saveOk = marked && put && said && downloads === 0 && kept && reverted2;
+        if (!saveOk) {
+            console.error(`auto-save: marked unsaved ${marked}, ${sent.length} save(s) sent with the change ${put} `
+                + `(${sent.map(s => s.url).join(', ')}), failure said ${said}, ${downloads} download(s), changes `
+                + `kept on coming back ${kept}, reverted ${reverted2}`);
+        }
+        results.push({ key: 'auto-save', ok: saveOk });
     }
 
     {

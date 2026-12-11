@@ -12,6 +12,11 @@
 // an error in the console). Saving is a PUT to the dev server (tools/serve.py), which writes the file and the
 // index; another server gets a download to put in targets/ by hand.
 //
+// On this machine the editor is always open where a data set has a target (since 2026-12-11, for reviewing every
+// target in turn), and leaving a data set, for another or for the gallery, saves its target if it was changed
+// (autoSave). A save that fails then keeps the changes in the page, says so, and downloads nothing: a download at
+// every change of data set would be worse than the message. Revert is the way to leave changes unsaved.
+//
 // A data set in localdata/ (this machine only) has its target beside it, in localdata/targets/ with an index of
 // its own, so that nothing about it is committed. Here a target is known by its file's path without the
 // extension (key), since a local data set may have the id of a bundled one.
@@ -149,7 +154,8 @@ function shapedFor(feature, kind, ctx) {
  * @param {HTMLElement} container
  * @param {{setTargets: function(object|null): void}} chart  the main chart (chart.js)
  * @param {{editable: boolean, appUrl: string, localTargets?: function(): boolean}} opts  editable: the page is
- *     served from this machine, so targets can be added, edited and saved; appUrl: the page's address without its
+ *     served from this machine, so targets can be added, edited and saved, the editor is open wherever there is a
+ *     target, and a changed target is saved when its data set is left; appUrl: the page's address without its
  *     hash, for a new target's view link; localTargets: whether localdata/targets/ has an index to ask for
  * @returns {{show: function(object|null): void}}  show: the data set and fit now drawn, {id, local, source,
  *     region, fit, reason}: id null for data without a file name (pasted), local for a data set in localdata/;
@@ -161,7 +167,7 @@ export function createTargets(container, chart, opts) {
     const saved = new Map(); // key → the target as last read or saved (JSON text), or null without one
     const working = new Map(); // key → the target as edited here
     let ctx = null;
-    let editing = false;
+    const editing = opts.editable; // on this machine the editor is open wherever there is a target
     let selected = 0;
     let message = '';
     let shown = 0; // counts show() calls, so a fetch that returns late does not draw over a newer data set
@@ -618,7 +624,8 @@ export function createTargets(container, chart, opts) {
                         target.note = event.target.value;
                         refresh();
                     } })]),
-                el('button', { type: 'button', class: 'target-save', text: 'Save', onclick: () => save(target) }),
+                el('button', { type: 'button', class: 'target-save', text: 'Save',
+                    onclick: () => save(target, ctx) }),
                 el('button', { type: 'button', text: 'Revert', title: 'Back to the target as last saved',
                     onclick: () => {
                         const text = saved.get(ctx.key);
@@ -628,25 +635,28 @@ export function createTargets(container, chart, opts) {
                             working.delete(ctx.key);
                         selected = 0;
                         message = '';
-                        editing = Boolean(text);
                         render();
                     } }),
-                el('button', { type: 'button', text: 'Done', onclick: () => {
-                    editing = false;
-                    render();
-                } }),
             ]),
         ]);
     }
 
-    async function save(target) {
-        const { grid } = ctx.region;
-        const { dir, id, key } = ctx;
+    /**
+     * Writes a target to its file. at: the data set it belongs to ({dir, id, key, region}), which by the time an
+     * automatic save is made is no longer the one on show. auto: saved because its data set was left, so a failure
+     * keeps the changes here and downloads nothing.
+     */
+    async function save(target, at, auto = false) {
+        const { dir, id, key } = at;
+        const how = auto ? `${key}.json had changes when its data set was left: ` : '';
         try {
+            if (!at.region)
+                throw new Error('it has no fit to check its stretches against');
+            const { grid } = at.region;
             validateTarget(target, grid[0], grid[grid.length - 1]);
         }
         catch (err) {
-            message = `Not saved: ${err.message ?? err}`;
+            message = `${how}not saved: ${err.message ?? err}${auto ? '. The changes are kept in this page.' : ''}`;
             render();
             return;
         }
@@ -661,7 +671,10 @@ export function createTargets(container, chart, opts) {
         catch (err) {
             failure = err.message ?? String(err);
         }
-        if (failure) {
+        if (failure && auto) {
+            message = `${how}not saved (${failure}). The changes are kept in this page.`;
+        }
+        else if (failure) {
             // a server that does not take writes (any but tools/serve.py): the file, to put there by hand
             const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
             const a = el('a', { href: url, download: `${id}.json` });
@@ -673,10 +686,24 @@ export function createTargets(container, chart, opts) {
         else {
             saved.set(key, text);
             indexes.get(dir).add(id);
-            message = `Saved ${key}.json.`;
+            message = auto ? `Saved ${key}.json, changed before its data set was left.` : `Saved ${key}.json.`;
         }
-        if (ctx?.key === key)
+        // an automatic save says so on whatever is on show now
+        if (auto || ctx?.key === key)
             render();
+    }
+
+    /**
+     * Saves the target of a data set being left if it was changed here: one that has a file, or a new one with at
+     * least a feature (an empty target just added is not worth a file).
+     */
+    function autoSave(at) {
+        if (!opts.editable || !at?.key || !dirty(at.key))
+            return;
+        const target = working.get(at.key);
+        if (saved.get(at.key) === null && target.features.length === 0)
+            return;
+        save(target, at, true);
     }
 
     function render() {
@@ -697,7 +724,6 @@ export function createTargets(container, chart, opts) {
                         onclick: () => {
                             working.set(ctx.key, { id: ctx.id, reviewed: false, note: '',
                                 view: `${opts.appUrl}#source=${encodeURIComponent(ctx.source)}`, features: [] });
-                            editing = true;
                             selected = 0;
                             render();
                         } })]));
@@ -706,14 +732,8 @@ export function createTargets(container, chart, opts) {
         }
         container.hidden = false;
         const canEdit = opts.editable && ctx.region;
-        container.append(el('div', { class: 'target-head' }, [
-            el('p', { class: 'target-score' }),
-            canEdit && !editing ? el('button', { type: 'button', text: 'Edit target', onclick: () => {
-                editing = true;
-                selected = 0;
-                render();
-            } }) : '',
-        ]), el('ul', { class: 'target-violations' }), el('p', { class: 'target-bending' }));
+        container.append(el('div', { class: 'target-head' }, [el('p', { class: 'target-score' })]),
+            el('ul', { class: 'target-violations' }), el('p', { class: 'target-bending' }));
         if (editing && canEdit)
             container.append(editor(target));
         if (message)
@@ -727,7 +747,7 @@ export function createTargets(container, chart, opts) {
         const dir = next?.local ? LOCAL_TARGET_DIR : TARGET_DIR;
         const key = next && next.id !== null ? dir + next.id : null;
         if (key !== (ctx?.key ?? null)) {
-            editing = false;
+            autoSave(ctx);
             selected = 0;
         }
         ctx = next && { ...next, dir, key };

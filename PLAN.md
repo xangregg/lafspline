@@ -1533,6 +1533,11 @@ the default fit, toward straight, is a line.
       to 0.10 worse each. Measured for every kind at the defaults: when violated, a bow's median violation was
       0.049 half-widths, against 0.11 to 0.21 for band, flat, straight and sharpest; so a bow's violation is now
       a share of its range, hi − lo (with one end open, the other limit's size; at least `BOW_SPAN_FLOOR`, 0.1).
+- [x] On this machine the target editor is always open where the data set has a target (Edit target and Done are
+      gone), and leaving a data set saves its target if it was changed (2026-12-11, for reviewing every target).
+      A failed automatic save keeps the changes in the page, says so and downloads nothing. A twelfth UI check,
+      auto-save, answers the save itself with a failure, so nothing is written; with the save switched off it
+      fails.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

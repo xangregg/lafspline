@@ -174,8 +174,9 @@ draw (n = 33, seed 2). The suite of 35 reviewed targets does not count it and re
 ## In the app
 
 When a data set has a target, the app shows its score under the chart: the share of the target missed by the fit
-drawn (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served by `npm run serve` on this machine, the panel
-also has **Edit target** (or **Add a target**): a row per feature with its kind, stretch, weight and violation,
+drawn (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served from this machine (`npm run serve`), the panel
+is the target's editor, always open where the data set has a target (or **Add a target** where it has none): a row
+per feature with its kind, stretch, weight and violation,
 bars on the chart for the stretches, and for the selected row a knob on the x axis at each end (a `band`: two
 more on the y axis; a `max` or `min`: two more along the top of the plot, for its area). A selected `bow` is
 drawn on the chart as well: the chord of the fit over the stretch, an arc for each limit, the range between them
@@ -190,7 +191,11 @@ that frame's shape.
 Under the violated features the panel says how much of the phase-1 fit's bending the fit keeps (see Bending
 under Scores), with the two bendings in half-widths; it is not part of the score.
 **Save** writes the file here (a local data set's: in `localdata/targets/`) and `index.json`, the list of targets the app reads; other
-servers get a download instead. A target is not a setting: it is not in links or the undo history.
+servers get a download instead. Leaving a data set, for another or for the gallery, saves its target if it was
+changed (since 2026-12-11), and the panel says so; where that save fails (a server that does not take writes, or
+a target that is not valid) the changes stay in the page, the panel says so, and nothing is downloaded. **Revert**
+puts a target back as last saved, which is the way to leave changes unsaved. Closing or reloading the page does not
+save. A target is not a setting: it is not in links or the undo history.
 
 ## Reviewing a file
 
