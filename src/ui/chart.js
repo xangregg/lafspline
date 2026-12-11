@@ -45,6 +45,7 @@ const MIN_BOX = 5; // px: a shift-drag box narrower than this leaves that axis a
 const TARGET_BAR = 4; // px: height of a feature's bar along the bottom of the plot
 const TARGET_LANE = 6; // px from one feature's bar to the next above it
 const TARGET_KNOB = 7; // px: radius of a knob on an axis
+const TARGET_KNOB_HIT = 12; // px: radius around a knob that takes its drag, over the bars and the axis strip under it
 const TARGET_REACH = 1; // px: height of the line through a max or min feature's bar that shows its local area
 const TARGET_ARC_POINTS = 32; // segments a bow's limit arc is drawn with
 const MIN_HEIGHT = 200; // px, the shortest plot the resize grip allows
@@ -181,6 +182,8 @@ export function createMainChart(container, opts = {}) {
     // a bow's limit arcs and a sharpest bend's directions, clipped to the plot and under the bars and knobs (which
     // sit on its edges, unclipped)
     const gTargetArcs = gTargets ? gTargets.append('g').attr('clip-path', `url(#${clipId})`) : null;
+    // the knobs, kept above the bars (a bar added later would otherwise be drawn over them and take their clicks)
+    const gKnobs = gTargets ? gTargets.append('g').attr('class', 'target-knobs') : null;
     const resetButton = interactive
         ? plot.append('button').attr('type', 'button').attr('class', 'reset-view').attr('hidden', '')
             .text('Reset axes').attr('title', 'Show all the data again (or double-click the plot)')
@@ -714,6 +717,47 @@ export function createMainChart(container, opts = {}) {
             drawTargets();
     }
 
+    /**
+     * A drag begun by a mousedown alone, followed on the window until the button is let go. Safari sends no
+     * pointerdown for the first press after a native menu (a <select>) was used: the menu kept that press's
+     * pointerup, so Safari takes the button for still down and sends the next press as a mousedown alone, with no
+     * pointer to capture. Pointer events still come meanwhile, so `move` and `up` may run twice for one change.
+     */
+    function followMouse(move, up) {
+        const end = event => {
+            window.removeEventListener('mousemove', move);
+            window.removeEventListener('mouseup', end);
+            up(event);
+        };
+        window.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', end);
+    }
+
+    /** A knob's drag begun, by a pointerdown or (Safari, after a native menu) a mousedown alone. */
+    function knobStart(node, d) {
+        knobDrag = d;
+        d3.select(node).classed('dragging', true);
+        hideTooltip();
+        cross.attr('visibility', 'hidden');
+    }
+
+    /** The dragged knob's value under the pointer, reported to the target's editor. */
+    function knobMove(event) {
+        if (!knobDrag)
+            return;
+        const [mx, my] = d3.pointer(event, svg.node());
+        const onX = knobDrag.field !== 'lo' && knobDrag.field !== 'hi';
+        const x = sx.invert(mx);
+        const y = sy.invert(my);
+        // a limit drawn as an arc or a direction: the value whose line is under the pointer, not the y there
+        targetSpec.onMove(knobDrag.field, knobDrag.toValue ? knobDrag.toValue(x, y) : (onX ? x : y));
+    }
+
+    function knobEnd(node) {
+        knobDrag = null;
+        d3.select(node).classed('dragging', false);
+    }
+
     function drawTargets() {
         if (!gTargets)
             return;
@@ -820,33 +864,41 @@ export function createMainChart(container, opts = {}) {
         gTargetArcs.selectAll('path.target-arc').data(arcs).join('path').attr('class', d => `target-arc ${d.key}`)
             .attr('d', d => d.d)
             .selectAll('title').data(d => [d]).join('title').text(d => d.title);
-        gTargets.selectAll('circle.target-knob').data(knobs, d => d.field).join(
-            enter => enter.append('circle').attr('class', d => `target-knob ${d.field}`).attr('r', TARGET_KNOB)
+        // each knob a group: the dot drawn, and a wider transparent circle that takes the drag, so a press a few
+        // pixels off the dot moves it, where it would select another feature's bar or pan the axis under it
+        gKnobs.raise();
+        gKnobs.selectAll('g.target-knob').data(knobs, d => d.field).join(
+            enter => enter.append('g').attr('class', d => `target-knob ${d.field}`)
+                .call(g => g.append('circle').attr('class', 'knob-hit').attr('r', TARGET_KNOB_HIT))
+                .call(g => g.append('circle').attr('class', 'knob-dot').attr('r', TARGET_KNOB))
+                .on('pointerenter', () => {
+                    if (drag)
+                        return;
+                    hideTooltip();
+                    cross.attr('visibility', 'hidden');
+                })
                 .on('pointerdown', function (event, d) {
                     if (event.button !== 0)
                         return;
                     event.preventDefault();
                     event.stopPropagation();
                     this.setPointerCapture(event.pointerId);
-                    knobDrag = d;
-                    hideTooltip();
-                    cross.attr('visibility', 'hidden');
+                    knobStart(this, d);
                 })
-                .on('pointermove', event => {
-                    if (!knobDrag)
+                // a press that comes as a mousedown alone (Safari, after a native menu; see followMouse)
+                .on('mousedown', function (event, d) {
+                    if (event.button !== 0 || knobDrag)
                         return;
-                    const [mx, my] = d3.pointer(event, svg.node());
-                    const onX = knobDrag.field !== 'lo' && knobDrag.field !== 'hi';
-                    const x = sx.invert(mx);
-                    const y = sy.invert(my);
-                    // a limit drawn as an arc or a direction: the value whose line is under the pointer, not the
-                    // y there
-                    targetSpec.onMove(knobDrag.field, knobDrag.toValue ? knobDrag.toValue(x, y) : (onX ? x : y));
+                    event.preventDefault();
+                    event.stopPropagation();
+                    knobStart(this, d);
+                    followMouse(knobMove, () => knobEnd(this));
                 })
-                .on('pointerup pointercancel', () => {
-                    knobDrag = null;
+                .on('pointermove', knobMove)
+                .on('pointerup pointercancel', function () {
+                    knobEnd(this);
                 }))
-            .attr('cx', d => d.cx).attr('cy', d => d.cy);
+            .attr('transform', d => `translate(${d.cx},${d.cy})`);
     }
 
     /**
@@ -975,7 +1027,8 @@ export function createMainChart(container, opts = {}) {
     }
 
     overlay.on('pointermove', event => {
-        if (!model || drag)
+        // a knob dragged without capture (from a mousedown alone) passes over the plot: no crosshair then
+        if (!model || drag || knobDrag)
             return;
         const [px] = d3.pointer(event);
         const i = cellIndex(model.edges, sx.invert(px));
@@ -1098,11 +1151,17 @@ export function createMainChart(container, opts = {}) {
             });
         };
 
+        // a pointerdown, or a mousedown alone (Safari, after a native menu; see followMouse), which a pointerdown
+        // that is let through would have suppressed
         const onDown = (event, axes) => {
-            if (!model || event.button !== 0 || event.pointerType === 'touch')
+            const mouseOnly = !('pointerId' in event);
+            if (!model || event.button !== 0 || event.pointerType === 'touch' || (mouseOnly && drag))
                 return;
             event.preventDefault();
-            event.currentTarget.setPointerCapture(event.pointerId);
+            if (mouseOnly)
+                followMouse(onMove, onUp);
+            else
+                event.currentTarget.setPointerCapture(event.pointerId);
             const [px, py] = d3.pointer(event, svg.node());
             drag = { axes, box: axes === 'xy' && event.shiftKey, px, py, sx: sx.copy(), sy: sy.copy(),
                 target: event.currentTarget };
@@ -1150,6 +1209,7 @@ export function createMainChart(container, opts = {}) {
         for (const [el, axes] of [[overlay, 'xy'], [hitX, 'x'], [hitY, 'y']]) {
             el.node().addEventListener('wheel', event => onWheel(event, axes), { passive: false });
             el.on('pointerdown', event => onDown(event, axes))
+                .on('mousedown', event => onDown(event, axes))
                 .on('pointermove.view', onMove)
                 .on('pointerup', onUp)
                 .on('pointercancel', onUp)
@@ -1160,27 +1220,36 @@ export function createMainChart(container, opts = {}) {
         // the grip below the plot sets its height; the choice is kept in this browser
         const grip = d3.select(container).select('.resize-grip');
         let resize = null;
-        grip.on('pointerdown', event => {
-            if (event.button !== 0)
+        const gripMove = event => {
+            if (!resize)
+                return;
+            H = Math.round(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, resize.h + event.clientY - resize.y)));
+            schedule();
+        };
+        const gripUp = () => {
+            if (!resize)
+                return;
+            resize = null;
+            grip.classed('dragging', false);
+            storeHeight(H);
+        };
+        // a pointerdown, or a mousedown alone (Safari, after a native menu; see followMouse)
+        const gripDown = event => {
+            const mouseOnly = !('pointerId' in event);
+            if (event.button !== 0 || (mouseOnly && resize))
                 return;
             event.preventDefault();
-            grip.node().setPointerCapture(event.pointerId);
+            if (mouseOnly)
+                followMouse(gripMove, gripUp);
+            else
+                grip.node().setPointerCapture(event.pointerId);
             resize = { y: event.clientY, h: H };
             grip.classed('dragging', true);
-        })
-            .on('pointermove', event => {
-                if (!resize)
-                    return;
-                H = Math.round(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, resize.h + event.clientY - resize.y)));
-                schedule();
-            })
-            .on('pointerup pointercancel', () => {
-                if (!resize)
-                    return;
-                resize = null;
-                grip.classed('dragging', false);
-                storeHeight(H);
-            })
+        };
+        grip.on('pointerdown', gripDown)
+            .on('mousedown', gripDown)
+            .on('pointermove', gripMove)
+            .on('pointerup pointercancel', gripUp)
             .on('dblclick', () => {
                 H = HEIGHT;
                 storeHeight(null);

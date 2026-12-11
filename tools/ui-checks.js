@@ -6,7 +6,11 @@
 //    the plot's clip and hover rects got width −38 when the charts were squeezed below the margins, as they are for
 //    a moment while the Claude desktop app's browser pane opens.)
 // 2. A zoomed view of the main chart survives a change of a fit setting. (Regression: simulated data are rebuilt on
-//    every change, and the chart took the new arrays for a new data set and reset the view.)
+//    every change, and the chart took the new arrays for a new data set and reset the view.) Then a drag of the
+//    plot and of the height grip that comes as mouse events alone, with no pointer events, pans the x axis and
+//    changes the plot's height, and Reset axes and a drag back undo them (the height kept in this browser is put
+//    back). (Regression: Safari sends a mousedown alone for the first press after a native menu was used, and the
+//    drags heard pointerdown alone.)
 // 3. An upper bound a newly computed band lies above says "No fit" in the readouts, and clearing it brings the fit
 //    back. (Regression: the readouts read the region's ladder, which that path never computed, and threw.)
 // 4. Anchors typed in the Fit section reach the chart as diamonds (a set slope as a tick) and the readouts as a row.
@@ -14,7 +18,8 @@
 //    open or close it and no feature selected, its hint saying how to select one; a click on a row selects it and
 //    the hint says what its kind asks (and a max's, once the kind is changed), a second click leaves it and the
 //    hint is back. The selected feature's knob on the x axis moves a
-//    feature's end, marks the target as unsaved, and Revert puts it back; a max has knobs along the top of the plot
+//    feature's end, marks the target as unsaved, and Revert puts it back, and so does a press on it that comes as
+//    mouse events alone (as in item 2); a max has knobs along the top of the plot
 //    that move its area's ends; a bow has an arc on the chart for each limit, with a knob that moves the limit;
 //    a sharpest bend has the piece of the fit that turns most marked, and a direction with a knob for its limit.
 //    Then a changed target is saved when its data set is left: the check answers the save itself with a failure
@@ -88,6 +93,46 @@
     slider.dispatchEvent(new Event('input', { bubbles: true }));
     slider.dispatchEvent(new Event('change', { bubbles: true }));
     await wait(3000);
+
+    {
+        // drags that come as mouse events alone: down on the element, moves and the release on the document
+        const mouseDrag = async (node, dx, dy) => {
+            const r = node.getBoundingClientRect();
+            const x = r.x + r.width / 2;
+            const y = r.y + r.height / 2;
+            const fire = (target, type, mx, my) => target.dispatchEvent(new MouseEvent(type, { bubbles: true,
+                cancelable: true, clientX: mx, clientY: my, button: 0, buttons: type === 'mouseup' ? 0 : 1 }));
+            fire(node, 'mousedown', x, y);
+            fire(document, 'mousemove', x + dx, y + dy);
+            fire(document, 'mouseup', x + dx, y + dy);
+            await wait(200);
+        };
+        const xTicks = () => [...svg().querySelectorAll('.axis')][0].textContent;
+        const xBefore = xTicks();
+        await mouseDrag(svg().querySelector('rect.overlay'), 60, 0);
+        const panned = xTicks() !== xBefore;
+        document.querySelector('#main-chart .reset-view').click();
+        await wait(200);
+        const HEIGHT_KEY = 'lafspline:chart-height';
+        const stored = localStorage.getItem(HEIGHT_KEY);
+        const height = () => svg().getBoundingClientRect().height;
+        const hBefore = height();
+        const grip = document.querySelector('#main-chart .resize-grip');
+        await mouseDrag(grip, 0, 30);
+        const taller = height() > hBefore;
+        await mouseDrag(grip, 0, -30);
+        const back = height() === hBefore;
+        if (stored === null)
+            localStorage.removeItem(HEIGHT_KEY);
+        else
+            localStorage.setItem(HEIGHT_KEY, stored);
+        const ok = panned && taller && back;
+        if (!ok) {
+            console.error(`drags as mouse events alone: the plot panned ${panned}, the grip made it taller ${taller}, `
+                + `and back ${back}`);
+        }
+        results.push({ key: 'mouse-only drags', ok });
+    }
 
     const SETTLE = 3000; // ms: inputs are debounced, then the fit is recomputed
     const readoutText = () => document.getElementById('readouts').innerText;
@@ -174,6 +219,20 @@
         button('Revert').click();
         selectFirst();
         const reverted = !/unsaved changes/.test(panel.innerText) && to() === before;
+        // a press that comes as a mousedown alone, with no pointerdown, also drags the knob: Safari sends that
+        // for the first press after a native menu was used, which was lost when the knob heard pointerdown alone
+        const mouseKnob = svg().querySelector('.target-knob.to');
+        const m = mouseKnob.getBoundingClientRect();
+        const mouse = (node, type, dx) => node.dispatchEvent(new MouseEvent(type, { bubbles: true,
+            cancelable: true, clientX: m.x + m.width / 2 + dx, clientY: m.y + m.height / 2, button: 0,
+            buttons: type === 'mouseup' ? 0 : 1 }));
+        mouse(mouseKnob, 'mousedown', 0);
+        const grabbed = mouseKnob.classList.contains('dragging');
+        mouse(document, 'mousemove', -15);
+        mouse(document, 'mouseup', -15);
+        const mouseMoved = grabbed && Number(to()) < Number(before) && !mouseKnob.classList.contains('dragging');
+        button('Revert').click();
+        selectFirst();
         // a max has a local area: boxes in its row and knobs along the top of the plot, which move its ends
         const kind = panel.querySelector('tr.selected select');
         kind.value = 'max';
@@ -239,14 +298,14 @@
         button('Revert').click();
         const clean = !/unsaved changes/.test(panel.innerText);
         const ok = moved && unsaved && reverted && areaMoved && arcs === 2 && hiMoved && piece === 1 && turnMoved
-            && clean && noneAtFirst && kindHint && left && maxHint;
+            && clean && noneAtFirst && kindHint && left && maxHint && mouseMoved;
         if (!ok) {
             console.error(`targets: knob moved the end ${moved}, marked unsaved ${unsaved}, reverted ${reverted}, `
                 + `area knob moved the area's end ${areaMoved}, a bow's limit arcs ${arcs}, its knob moved the `
                 + `limit ${hiMoved}, a sharpest bend's piece ${piece}, its knob moved the limit ${turnMoved}, `
                 + `nothing unsaved at the end ${clean}, none selected at first with the hint to select ${noneAtFirst}, `
                 + `the ${firstKind} row's hint on selecting it ${kindHint}, left on a second click ${left}, a max's `
-                + `hint ${maxHint}`);
+                + `hint ${maxHint}, a mousedown alone dragged the knob ${mouseMoved}`);
         }
         results.push({ key: 'targets', ok });
 

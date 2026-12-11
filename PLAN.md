@@ -1560,6 +1560,16 @@ the default fit, toward straight, is a line.
       place of a paragraph on every kind at once (2026-12-11). No feature is selected when a data set is opened
       or a target reverted, and a second click on the selected row or bar leaves it. The targets UI check reads
       the hint with none selected, on selecting a row, for a max, and on leaving the row.
+- [x] A target knob takes a press within 12 px of its center (`TARGET_KNOB_HIT`), not only on its 7 px dot, and
+      shows an open hand (closed while dragged) with its dot filled, where its resize arrows were the same as the
+      axis strip's under it (2026-12-11). A press just off the dot used to land on a feature's bar, which selected
+      another feature or left this one, or on the axis strip, which panned the axis. The knobs are a group kept
+      above the bars, which a feature added later was drawn over. A knob's drag also starts from a mousedown
+      alone: in Safari, a native menu (a feature's kind) keeps its press's pointerup, so Safari takes the button
+      for still down and sends the next press, on a knob, as a mousedown with no pointerdown, which was lost
+      (seen in an event log from Safari). The same holds for panning the plot or an axis, zooming to a box and
+      the height grip, which start from a mousedown alone too (`followMouse`). The targets UI check drags a knob
+      with mouse events alone, and a new check pans the plot and drags the grip with them.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

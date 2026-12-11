@@ -1518,17 +1518,30 @@ body.gallery #targets-panel {
     pointer-events: none;
 }
 
+/* a knob: an open hand, unlike the axis strip's resize arrows under it, so it shows when the pointer is on one;
+   its dot filled while hovered or dragged */
 .target-knob {
-    fill: var(--surface);
-    stroke: var(--series-7);
-    stroke-width: 2;
-    cursor: ew-resize;
+    cursor: grab;
     touch-action: none;
 }
 
-.target-knob.lo,
-.target-knob.hi {
-    cursor: ns-resize;
+.target-knob.dragging {
+    cursor: grabbing;
+}
+
+.target-knob .knob-hit {
+    fill: transparent;
+}
+
+.target-knob .knob-dot {
+    fill: var(--surface);
+    stroke: var(--series-7);
+    stroke-width: 2;
+}
+
+.target-knob:hover .knob-dot,
+.target-knob.dragging .knob-dot {
+    fill: var(--series-7);
 }
 
 /* a max or min feature's local area: a line through its bar, and when selected a span fainter than the stretch's
@@ -1549,8 +1562,8 @@ body.gallery #targets-panel {
     pointer-events: none;
 }
 
-.target-knob.area0,
-.target-knob.area1 {
+.target-knob.area0 .knob-dot,
+.target-knob.area1 .knob-dot {
     stroke-dasharray: 3 2;
 }
 
