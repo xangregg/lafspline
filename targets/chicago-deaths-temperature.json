@@ -10,6 +10,7 @@
         { "kind": "min", "from": 16.8, "to": 22.8, "area": [10.9, 28.5], "weight": 1 },
         { "kind": "up", "from": 22.8, "to": 29.9, "weight": 1 },
         { "kind": "not-falling", "from": 29.9, "to": 33.33, "weight": 1 },
-        { "kind": "sharpest", "from": 11.8, "to": 26.8, "hi": 13, "weight": 1 }
+        { "kind": "sharpest", "from": 11.8, "to": 26.8, "hi": 13, "weight": 1 },
+        { "kind": "convex", "from": 3.8, "to": 25, "weight": 1 }
     ]
 }

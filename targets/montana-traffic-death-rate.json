@@ -6,10 +6,11 @@
     "draftedFrom": "the fit at the app's defaults: 4·0·2·2 (bends·extremes·inflections·steps)",
     "features": [
         { "kind": "down", "from": 1980, "to": 1990.6, "weight": 1 },
-        { "kind": "flat", "from": 1990.6, "to": 2004.5, "weight": 1 },
+        { "kind": "flat", "from": 1991.4, "to": 2003.8, "weight": 1 },
         { "kind": "down", "from": 2004.5, "to": 2019.4, "weight": 1 },
         { "kind": "flat", "from": 2016.6, "to": 2023, "weight": 1 },
-        { "kind": "straight", "from": 1981.4, "to": 1986.7, "weight": 1 },
-        { "kind": "sharpest", "from": 1985.6, "to": 1992.1, "hi": 51, "weight": 1 }
+        { "kind": "sharpest", "from": 1981.4, "to": 1985.6, "hi": 8, "weight": 1 },
+        { "kind": "sharpest", "from": 1985.6, "to": 1992.1, "lo": 25, "hi": 51, "weight": 1 },
+        { "kind": "convex", "from": 1981.4, "to": 1990.4, "weight": 1 }
     ]
 }

@@ -1,0 +1,11 @@
+{
+    "id": "line-fan",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=line-fan",
+    "features": [
+        { "kind": "not-falling", "from": 0.76, "to": 1, "weight": 1 },
+        { "kind": "straight", "from": 0.92, "to": 1, "weight": 1 },
+        { "kind": "straight", "from": 0.12, "to": 0.76, "weight": 1 }
+    ]
+}

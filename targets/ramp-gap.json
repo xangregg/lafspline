@@ -1,0 +1,12 @@
+{
+    "id": "ramp-gap",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=ramp-gap",
+    "features": [
+        { "kind": "up", "from": 0.32, "to": 0.68, "weight": 1 },
+        { "kind": "flat", "from": 0, "to": 0.24, "weight": 1 },
+        { "kind": "flat", "from": 0.73, "to": 1, "weight": 1 },
+        { "kind": "sharpest", "from": 0.28, "to": 0.69, "hi": 35, "weight": 1 }
+    ]
+}

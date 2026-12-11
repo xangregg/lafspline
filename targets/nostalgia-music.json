@@ -7,9 +7,9 @@
     "features": [
         { "kind": "not-falling", "from": -40, "to": -13, "weight": 1 },
         { "kind": "max", "from": 9, "to": 19, "area": [1, 33], "weight": 1 },
-        { "kind": "bends", "from": -40, "to": 65, "count": [0, 4], "weight": 1 },
         { "kind": "bow", "from": 47, "to": 65, "lo": 0.25, "weight": 1 },
-        { "kind": "flat", "from": 61, "to": 65, "weight": 1 },
-        { "kind": "sharpest", "from": 2, "to": 23, "hi": 136, "weight": 1 }
+        { "kind": "flat", "from": 62, "to": 65, "weight": 1 },
+        { "kind": "sharpest", "from": 2, "to": 23, "lo": 80, "hi": 136, "weight": 1 },
+        { "kind": "convex", "from": -23, "to": 4, "weight": 1 }
     ]
 }

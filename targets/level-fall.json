@@ -5,11 +5,11 @@
     "view": "http://localhost:8002/#source=level-fall",
     "draftedFrom": "a reviewed target of another data set of this shape",
     "features": [
-        { "kind": "flat", "from": 6.7, "to": 25.3, "weight": 1 },
-        { "kind": "down", "from": 25.3, "to": 37.6, "weight": 1 },
-        { "kind": "sharpest", "from": 24.7, "to": 30.9, "lo": 50, "hi": 132, "weight": 0.25 },
+        { "kind": "flat", "from": 3.5, "to": 24.4, "weight": 1 },
+        { "kind": "down", "from": 21.9, "to": 41.6, "weight": 1 },
+        { "kind": "sharpest", "from": 24.7, "to": 30.9, "lo": 40, "hi": 120, "weight": 0.25 },
         { "kind": "flat", "from": 44.7, "to": 50, "weight": 1 },
-        { "kind": "sharpest", "from": 30.9, "to": 39.7, "hi": 21, "weight": 1 },
-        { "kind": "band", "from": 36.7, "to": 39.5, "lo": 29.2, "hi": 52, "weight": 1 }
+        { "kind": "sharpest", "from": 30.9, "to": 39.7, "hi": 25, "weight": 1 },
+        { "kind": "band", "from": 36.7, "to": 39.5, "lo": 33.3, "hi": 52, "weight": 1 }
     ]
 }

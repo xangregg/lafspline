@@ -5,12 +5,12 @@
     "view": "http://localhost:8002/#source=example%3Amontana-traffic-deaths-monthly",
     "draftedFrom": "the fit at the app's defaults: 2·0·1·1 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "flat", "from": 1987.0417, "to": 1996, "weight": 1 },
-        { "kind": "band", "from": 1999.3, "to": 2001.2, "lo": 16.08, "hi": 21.7, "weight": 0.25 },
-        { "kind": "flat", "from": 1998.6, "to": 2002, "weight": 1 },
-        { "kind": "flat", "from": 2003.2, "to": 2004.9583, "weight": 1 },
-        { "kind": "up", "from": 1996.5, "to": 1997.8, "weight": 1 },
+        { "kind": "flat", "from": 1987.0417, "to": 1995.7, "weight": 1 },
+        { "kind": "band", "from": 1999.3, "to": 2001.2, "lo": 18.71, "hi": 21.7, "weight": 0.25 },
+        { "kind": "flat", "from": 1998.6, "to": 2002, "weight": 0.5 },
+        { "kind": "flat", "from": 2003.2, "to": 2004.9583, "weight": 0.5 },
+        { "kind": "up", "from": 1996.5, "to": 1997.6, "weight": 0.5 },
         { "kind": "band", "from": 1991.1, "to": 1993.7, "lo": 15.03, "hi": 18.59, "weight": 1 },
-        { "kind": "band", "from": 1997.6, "to": 1997.8, "lo": 20.23, "hi": 29.67, "weight": 1 }
+        { "kind": "band", "from": 1997.6, "to": 1997.9, "lo": 20.23, "hi": 29.67, "weight": 1 }
     ]
 }

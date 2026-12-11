@@ -10,6 +10,8 @@
         { "kind": "down", "from": 830, "to": 1080, "weight": 1 },
         { "kind": "band", "from": 285.2, "to": 300, "lo": 26.4, "hi": 46.1, "weight": 1 },
         { "kind": "not-rising", "from": 1080, "to": 1408, "weight": 2 },
-        { "kind": "bow", "from": 350, "to": 510, "lo": -5, "hi": -1.7, "weight": 1 }
+        { "kind": "bow", "from": 350, "to": 510, "lo": -3, "hi": -1.7, "weight": 1 },
+        { "kind": "band", "from": 1130, "to": 1230, "lo": 52.3, "hi": 69.1, "weight": 1 },
+        { "kind": "concave", "from": 310, "to": 670, "weight": 1 }
     ]
 }

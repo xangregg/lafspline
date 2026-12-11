@@ -1,0 +1,11 @@
+{
+    "id": "decline-flat",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=decline-flat",
+    "features": [
+        { "kind": "flat", "from": 0.64, "to": 1, "weight": 1 },
+        { "kind": "down", "from": 0, "to": 0.6, "weight": 1 },
+        { "kind": "convex", "from": 0.16, "to": 0.52, "weight": 2 }
+    ]
+}

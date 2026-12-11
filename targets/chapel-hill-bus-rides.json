@@ -5,11 +5,11 @@
     "view": "http://localhost:8002/#source=example%3Achapel-hill-bus-rides",
     "draftedFrom": "the fit under shaped bends at the app's defaults: 1·0·4·2 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "down", "from": 1, "to": 6, "weight": 1 },
-        { "kind": "min", "from": 6, "to": 7.1, "area": [1, 10], "weight": 1 },
+        { "kind": "down", "from": 2.2, "to": 6, "weight": 1 },
+        { "kind": "band", "from": 5.8, "to": 6.6, "lo": 9300, "hi": 10950, "weight": 1 },
         { "kind": "up", "from": 7.1, "to": 9.4, "weight": 1 },
-        { "kind": "max", "from": 9.4, "to": 10.6, "area": [6.5, 12], "weight": 1 },
+        { "kind": "band", "from": 9.6, "to": 10.4, "lo": 18850, "hi": 20700, "weight": 1 },
         { "kind": "down", "from": 10.6, "to": 12, "weight": 1 },
-        { "kind": "bends", "from": 1, "to": 12, "count": [0, 1], "weight": 0.25 }
+        { "kind": "up", "from": 1, "to": 1.4, "weight": 0.1 }
     ]
 }

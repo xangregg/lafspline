@@ -9,6 +9,7 @@
         { "kind": "flat", "from": 9.3, "to": 15.3, "weight": 1 },
         { "kind": "band", "from": 0.1126, "to": 0.3, "lo": 0, "hi": 8, "weight": 1 },
         { "kind": "sharpest", "from": 3.7, "to": 7.7, "hi": 45, "weight": 1 },
-        { "kind": "band", "from": 0.9, "to": 2.4, "lo": 23.2, "hi": 53.2, "weight": 1 }
+        { "kind": "band", "from": 0.9, "to": 2.4, "lo": 23.2, "hi": 53.2, "weight": 1 },
+        { "kind": "concave", "from": 0.2, "to": 6.2, "weight": 4 }
     ]
 }

@@ -5,13 +5,14 @@
     "view": "http://localhost:8002/#source=step",
     "draftedFrom": "the fit at the app's defaults: 3·0·2·2 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "flat", "from": 0.002, "to": 0.302, "weight": 1 },
+        { "kind": "flat", "from": 0.002, "to": 0.302, "weight": 2 },
         { "kind": "up", "from": 0.256, "to": 0.396, "weight": 1 },
         { "kind": "flat", "from": 0.374, "to": 0.635, "weight": 1 },
         { "kind": "down", "from": 0.606, "to": 0.72, "weight": 1 },
-        { "kind": "flat", "from": 0.679, "to": 1, "weight": 1 },
+        { "kind": "flat", "from": 0.71, "to": 1, "weight": 2 },
         { "kind": "band", "from": 0.401, "to": 0.601, "lo": 0.95, "hi": 1.05, "weight": 1 },
         { "kind": "band", "from": 0.069, "to": 0.248, "lo": -0.05, "hi": 0.05, "weight": 1 },
-        { "kind": "band", "from": 0.751, "to": 0.97, "lo": 0.45, "hi": 0.55, "weight": 1 }
+        { "kind": "band", "from": 0.751, "to": 0.97, "lo": 0.45, "hi": 0.55, "weight": 1 },
+        { "kind": "convex", "from": 0.1, "to": 0.32, "weight": 1 }
     ]
 }

@@ -7,10 +7,9 @@
     "features": [
         { "kind": "flat", "from": 1871, "to": 1890.8, "weight": 1 },
         { "kind": "flat", "from": 1905, "to": 1930.4, "weight": 1 },
-        { "kind": "bends", "from": 1871, "to": 1970, "count": [0, 2], "weight": 0.25 },
         { "kind": "flat", "from": 1871, "to": 1877.7, "weight": 1 },
-        { "kind": "down", "from": 1965, "to": 1970, "weight": 0.2 },
-        { "kind": "sharpest", "from": 1897.9, "to": 1905.3, "lo": 65, "weight": 1 },
-        { "kind": "sharpest", "from": 1892.5, "to": 1897.7, "lo": 65, "weight": 1 }
+        { "kind": "down", "from": 1965, "to": 1970, "weight": 0.1 },
+        { "kind": "sharpest", "from": 1897.9, "to": 1905.3, "lo": 36, "weight": 1 },
+        { "kind": "sharpest", "from": 1892.5, "to": 1897.7, "lo": 47, "weight": 1 }
     ]
 }

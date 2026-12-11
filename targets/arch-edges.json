@@ -1,0 +1,12 @@
+{
+    "id": "arch-edges",
+    "reviewed": false,
+    "note": "",
+    "view": "http://localhost:8002/#source=arch-edges",
+    "features": [
+        { "kind": "up", "from": 0, "to": 0.31, "weight": 1 },
+        { "kind": "sharpest", "from": 0.37, "to": 0.62, "lo": 15, "hi": 40, "weight": 1 },
+        { "kind": "down", "from": 0.73, "to": 1, "weight": 1 },
+        { "kind": "band", "from": 0.46, "to": 0.53, "lo": 0.979, "hi": 1.023, "weight": 1 }
+    ]
+}
