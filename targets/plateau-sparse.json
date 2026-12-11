@@ -6,6 +6,7 @@
     "features": [
         { "kind": "flat", "from": 0.81, "to": 1, "weight": 1 },
         { "kind": "bow", "from": 0, "to": 0.23, "lo": -1, "hi": -0.4, "weight": 1 },
-        { "kind": "up", "from": 0.12, "to": 0.79, "weight": 1 }
+        { "kind": "up", "from": 0.12, "to": 0.79, "weight": 1 },
+        { "kind": "concave", "from": 0.02, "to": 0.52, "weight": 1 }
     ]
 }

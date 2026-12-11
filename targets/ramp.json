@@ -7,7 +7,7 @@
     "features": [
         { "kind": "flat", "from": 0.002, "to": 0.34, "weight": 2 },
         { "kind": "flat", "from": 0.712, "to": 1, "weight": 2 },
-        { "kind": "not-falling", "from": 0.104, "to": 1, "weight": 1 },
+        { "kind": "up", "from": 0.104, "to": 1, "weight": 1 },
         { "kind": "sharpest", "from": 0.445, "to": 0.601, "lo": 10, "hi": 22, "weight": 1 }
     ]
 }

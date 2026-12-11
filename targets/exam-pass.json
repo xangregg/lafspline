@@ -5,13 +5,15 @@
     "view": "http://localhost:8002/#source=exam-pass",
     "draftedFrom": "the fit at the app's defaults: 2·0·1·1 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "flat", "from": 0.59, "to": 1.32, "weight": 2 },
+        { "kind": "flat", "from": 0.59, "to": 1.32, "weight": 1 },
         { "kind": "up", "from": 1.96, "to": 4.54, "weight": 1 },
-        { "kind": "flat", "from": 4.99, "to": 6.49, "weight": 2 },
+        { "kind": "flat", "from": 4.99, "to": 6.49, "weight": 1 },
         { "kind": "band", "from": 0.6, "to": 1.29, "lo": -0.05, "hi": 0.05, "weight": 1 },
         { "kind": "band", "from": 5.7, "to": 6.49, "lo": 0.95, "hi": 1.05, "weight": 1 },
         { "kind": "sharpest", "from": 1.77, "to": 2.72, "lo": 20, "hi": 40, "weight": 1 },
         { "kind": "sharpest", "from": 3.53, "to": 5.03, "lo": 2, "hi": 40, "weight": 1 },
-        { "kind": "straight", "from": 2.72, "to": 3.29, "weight": 1 }
+        { "kind": "straight", "from": 2.72, "to": 3.16, "weight": 1 },
+        { "kind": "convex", "from": 1.28, "to": 2.83, "weight": 1 },
+        { "kind": "concave", "from": 3.01, "to": 4.77, "weight": 1 }
     ]
 }

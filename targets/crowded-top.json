@@ -6,7 +6,7 @@
     "draftedFrom": "the fit under shaped bends at the app's defaults: 2·0·1·1 (bends·extremes·inflections·steps)",
     "features": [
         { "kind": "flat", "from": 10, "to": 70, "weight": 1 },
-        { "kind": "up", "from": 82.7, "to": 100, "weight": 1 },
+        { "kind": "up", "from": 82.7, "to": 98.9, "weight": 1 },
         { "kind": "flat", "from": 98.9, "to": 100, "weight": 1 }
     ]
 }

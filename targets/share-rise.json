@@ -6,9 +6,8 @@
     "draftedFrom": "a reviewed target of another data set of this shape",
     "features": [
         { "kind": "up", "from": 1.9, "to": 88.14, "weight": 1 },
-        { "kind": "flat", "from": 70.6, "to": 88.14, "weight": 0.25 },
-        { "kind": "straight", "from": 27.5, "to": 54.9, "weight": 1 },
-        { "kind": "flat", "from": 1.9, "to": 6.3, "weight": 0.5 },
+        { "kind": "straight", "from": 24.1, "to": 54.9, "weight": 2 },
+        { "kind": "not-falling", "from": 1.9, "to": 6.3, "weight": 0.5 },
         { "kind": "not-falling", "from": 55.1, "to": 90, "weight": 1 }
     ]
 }

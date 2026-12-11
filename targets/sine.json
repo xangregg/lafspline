@@ -9,7 +9,7 @@
         { "kind": "band", "from": 0.354, "to": 0.408, "lo": -1.18, "hi": -0.9, "weight": 1 },
         { "kind": "band", "from": 0.608, "to": 0.655, "lo": 0.88, "hi": 1.12, "weight": 1 },
         { "kind": "band", "from": 0.852, "to": 0.892, "lo": -1.2, "hi": -0.89, "weight": 1 },
-        { "kind": "sharpest", "from": 0.029, "to": 0.491, "lo": 75, "hi": 95, "weight": 1 },
-        { "kind": "sharpest", "from": 0.538, "to": 0.955, "lo": 75, "hi": 95, "weight": 1 }
+        { "kind": "sharpest", "from": 0.029, "to": 0.491, "lo": 75, "hi": 105, "weight": 1 },
+        { "kind": "sharpest", "from": 0.538, "to": 0.955, "lo": 75, "hi": 105, "weight": 1 }
     ]
 }

@@ -159,12 +159,10 @@ test('a stand-in\'s truth is the mean of its draws, and its noise is what its re
 });
 
 // Features of a stand-in's target its truth misses by the review's choice, each with the most it may count (of 1)
-// at seeds 1 to 5, so that a miss that grows is still caught; both added in the review of 2026-12-11. The share
-// rise's level end, at weight 0.25: the truth still rises over it, by 0.38 to 0.60 local half-widths (0.33 to 0.55
-// counted). The crowded top's last 1.1 of x called level, inside its rising stretch [82.7, 100]: the truth rises
-// 0.31 to 0.40 local half-widths over it (0.26 to 0.35 counted).
+// at seeds 1 to 5, so that a miss that grows is still caught. The crowded top's last 1.1 of x, called level in the
+// review of 2026-12-11 after its rise (to 98.9): the truth still rises over it, by 0.31 to 0.40 local half-widths
+// (0.26 to 0.35 counted).
 const TRUTH_MISSES = {
-    'share-rise': [{ kind: 'flat', from: 70.6, to: 88.14, most: 0.6 }],
     'crowded-top': [{ kind: 'flat', from: 98.9, to: 100, most: 0.4 }],
 };
 
