@@ -2,14 +2,14 @@
 // larger ones for a signal that is small already. Two things make that sound: every draw of a signal has the same
 // x range whatever the n and the seed, since a target's stretches may not reach outside the data, and at each size
 // the true curve meets its target as well as it does at the signal's own n. The second is read in the half-widths
-// of the region at today's defaults, as the stand-ins' test is: when it fails, look at the target and at the
-// size, not at the truth.
+// of the yardstick every score is read in (targets.js YARDSTICK), as the stand-ins' test is: when it fails, look
+// at the target and at the size, not at the truth.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scoreTarget, frameHeight } from '../src/core/targets.js';
-import { defaultRegion, loadDataSets, drawOf } from '../tools/screen-knobs.mjs';
+import { scoreTarget, frameHeight, yardstickRegion } from '../src/core/targets.js';
+import { loadDataSets, drawOf } from '../tools/screen-knobs.mjs';
 import { readTarget, prepareTargets } from '../tools/targets.mjs';
 import {
     simulate, signalFunction, signalSizes, SIGNALS, SIZE_FACTORS, LARGER_SIZES,
@@ -101,7 +101,7 @@ test('at each of its sizes a signal\'s true curve meets its target as well as at
             let total = 0;
             for (const seed of SEEDS) {
                 const { x, y } = simulate(id, n, spec.sigma, seed);
-                const region = defaultRegion(x, y);
+                const region = yardstickRegion(x, y);
                 // a smooth curve has no corners to count as bends; a stand-in's truth has its own
                 const fit = { g: Float64Array.from(region.grid, signalFunction(id, n)), bendAt: spec.corners ?? [] };
                 total += scoreTarget(target, region, fit, frameHeight(y)).score;

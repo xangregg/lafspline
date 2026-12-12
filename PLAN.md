@@ -1714,6 +1714,14 @@ the default fit, toward straight, is a line.
 - [x] Previous and next data set beside the target editor's Save and Revert (2026-12-12, by Xan): arrows to the
       data sets before and after in the picker's order (picker.js pickerNeighbors), disabled at the ends, also
       where a data set has no target; leaving saves a changed target as the picker does. A UI check (item 5).
+- [x] A fixed yardstick for the targets' scores (2026-12-12, by Xan): every fit is read in the half-widths of one
+      region, the P-spline band (Bayesian) at 90% with λ by a feature scale of 6% (core/targets.js YARDSTICK), in
+      the tools and now in the app, whatever region it was made in; a fit still stays inside its own. The app read
+      the region on show, and the bootstrap band nearly closes on some level stretches (under 0.16 of this band's
+      half-width on a tenth of the reviewed flat stretches), which magnified their drift (the crowded top's fit in
+      the bootstrap band at 8%: 0.44 in its own half-widths, 0.17 in these). Fixed at today's default region, so
+      no score in the tools moves (0.184 + 0.2 × 0.200 = 0.224); it no longer follows the defaults. The panel says
+      when the region on show is another. A UI check (12, yardstick).
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

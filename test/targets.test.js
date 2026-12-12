@@ -14,11 +14,11 @@ import {
     VIOLATION_CAP, FLAT_TOL, HULL_TOL, STRAIGHT_TOL, STRAIGHT_MISS, STRAIGHT_FLOOR, TURN_RISE, SHARP_WINDOW, SHARP_COST,
     BOW_SPAN_FLOOR, bowSpan, BENDING_FLOOR,
     BENDING_WEIGHT, DRAFT_KNOBS,
-    wantsLocalData, parseArgs,
+    wantsLocalData, parseArgs, yardstickRegion,
 } from '../tools/targets.mjs';
 import { parseArgs as searchArgs } from '../tools/search-settings.mjs';
 import { parseArgs as exploreArgs } from '../tools/explore-settings.mjs';
-import { loadDataSets, defaultRegion, regionAt, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
+import { loadDataSets, defaultRegion, regionAt, isYardstick, fitAt, KNOB_DEFAULTS } from '../tools/screen-knobs.mjs';
 import { hashToState } from '../src/ui/urlstate.js';
 
 const G = 101;
@@ -746,10 +746,16 @@ test('settings are scored over data sets: a signal by its mean over seeds, revie
     assert.ok(reviewed.sets.every(set => set.target.reviewed));
 });
 
-test('a fit made in another region is measured with the region at the defaults', () => {
+test('a fit made in another region is measured with the yardstick, the region at the defaults of 2026-12-12', () => {
     const { sets } = prepareTargets({ data: new Set(['dog-ages', 'nile-flow']), seeds: [1] });
     const run = sets.find(set => set.id === 'dog-ages').runs[0];
     const { target } = sets.find(set => set.id === 'dog-ages');
+    // today the defaults' region is the yardstick, made once
+    assert.ok(isYardstick(KNOB_DEFAULTS));
+    assert.equal(run.yardstick, run.region);
+    assert.deepEqual(yardstickRegion(run.x, run.y).half, regionAt(run.x, run.y, KNOB_DEFAULTS).half);
+    assert.ok(!isYardstick({ ...KNOB_DEFAULTS, featureScale: 0.1 }));
+    assert.ok(!isYardstick({ ...KNOB_DEFAULTS, region: 'boot' }));
     // at the default region knobs the two regions are one: the score is the one in the region's own half-widths
     const at = scoreSettings(sets, KNOB_DEFAULTS);
     for (const row of at.rows) {
@@ -820,7 +826,7 @@ test('a fit made in another region is measured with the region at the defaults',
     // a region that cannot be made fails its run, there and each time after: data on a line have no spread
     const x = Float64Array.from({ length: 50 }, (_, i) => i / 49);
     const line = [{ id: 'line', target: { ...target, features: [{ kind: 'up', from: 0.2, to: 0.8 }] },
-        runs: [{ label: '', x, y: x.map(v => 2 * v), region: run.region, height: 2 }] }];
+        runs: [{ label: '', x, y: x.map(v => 2 * v), region: run.region, yardstick: run.yardstick, height: 2 }] }];
     // (in the bootstrap band, which refuses them; the P-spline band makes a band of no width of them)
     for (let k = 0; k < 2; k++) {
         const failed = scoreSettings(line, { ...wideKnobs, region: 'boot' }).rows[0].runs[0];
@@ -832,8 +838,15 @@ test('a fit made in another region is measured with the region at the defaults',
     assert.throws(() => scoreSettings(sets, older), /a setting needs every knob; it has no penalty, alpha/);
     // a region on another check grid than the yardstick's is no failed fit: it stops the scoring
     const other = [{ ...sets[0], runs: [{ ...sets[0].runs[0], regions: undefined,
-        region: sets[1].runs[0].region }] }];
+        yardstick: sets[1].runs[0].yardstick }] }];
     assert.throws(() => scoreSettings(other, wideKnobs), /another check grid/);
+    // were the defaults' region another (here the bootstrap band), the fit at the defaults would be made in it and
+    // still measured with the yardstick
+    const moved = regionAt(run.x, run.y, bootKnobs);
+    const elsewhere = scoreSettings([{ id: 'dog-ages', target, runs: [{ ...run, region: moved }] }], KNOB_DEFAULTS);
+    const there = fitAt(moved, KNOB_DEFAULTS, { data: { x: run.x, y: run.y } });
+    assert.equal(elsewhere.rows[0].runs[0].score, scoreTarget(target, run.yardstick, there, run.height).score);
+    assert.notEqual(elsewhere.rows[0].runs[0].scoreOwn, elsewhere.rows[0].runs[0].score);
 });
 
 test('a draft cuts the x range into stretches: level, rising or falling, and turns', () => {

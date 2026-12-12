@@ -54,6 +54,10 @@
 //    three across and eight two across, and the panes whose fit was kept were not drawn again, so they kept the
 //    old width, wider or narrower than the pane.) Whether 12 panes are three across depends on the viewport; the
 //    narrowed grid checks the redraw at any width, and the message says whether the columns changed.
+// 12. A target is scored in the yardstick (core/targets.js YARDSTICK) whatever region is on show: on the crowded
+//    top at the defaults the panel says its half-widths are the region on show's, and with the bootstrap band at 8%
+//    that they are not, while the half-widths its readings are in stay the same. (The panel read a fit in the
+//    region on show, and the bootstrap band nearly closes on some level stretches, which magnified their drift.)
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -634,6 +638,31 @@
                 + `${columnsAt8} columns at 8 panes, ${columnsAt12} at 12`);
         }
         results.push({ key: 'pane widths', ok, columns: `${columnsAt8} → ${columnsAt12}` });
+    }
+
+    {
+        const before = location.hash;
+        const panel = document.getElementById('targets-panel');
+        const read = () => ({ note: panel.querySelector('.target-yardstick')?.textContent ?? '',
+            units: [...panel.querySelectorAll('tr[data-index] td[title]')]
+                .map(td => td.title.match(/\(([\d.e+-]+) each\)/)?.[1]).filter(Boolean).join(' ') });
+        location.hash = '#source=crowded-top';
+        await wait(2500);
+        const band = read();
+        location.hash = '#source=crowded-top&region=boot&featureScale=0.08';
+        await wait(4000);
+        const boot = read();
+        location.hash = before;
+        await wait(1500);
+        const onShow = /the region on show\.$/.test(band.note);
+        const notOnShow = /not the region on show/.test(boot.note);
+        const same = band.units !== '' && band.units === boot.units;
+        const ok = onShow && notOnShow && same;
+        if (!ok) {
+            console.error(`yardstick: at the defaults the region on show ${onShow}, with the bootstrap band not `
+                + `${notOnShow}, the same half-widths ${same} (${band.units} | ${boot.units})`);
+        }
+        results.push({ key: 'yardstick', ok });
     }
 
     return results;

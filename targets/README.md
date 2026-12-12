@@ -221,7 +221,10 @@ after it 1, the rise after it 0.5, and a straight start to the fall 0.25.
 
 ## Features
 
-Heights are in half-widths of the region, the scale of what the data can tell apart. For `flat`, `straight`,
+Heights are in half-widths of the region, the scale of what the data can tell apart: always the same region, the
+yardstick (the P-spline band with Bayesian covariance at 90%, λ by a feature scale of 6%), whatever region a fit
+is made in or the app shows (since 2026-12-12; the panel says when the region on show is another).
+For `flat`, `straight`,
 `convex`, `concave` and `band`, which ask where the fit is on the stretch, it is the region's half-width there (**local**: the median of
 its half-widths over the stretch); for the rest it is the median half-width of the whole region. A `sharpest`
 alone is not a height: it is a turn in degrees, read in a frame as wide as the x range and as tall as the data's
@@ -572,18 +575,18 @@ reads a link written with them.
   link from `dataWeight` to `fitScale` has been measured to be needed. With no data term, the default, every
   cost of leveled differences is in units of ε, and `epsilon` acts through κ/ε alone: on a fit that reaches its
   region's edge, and by little (the reviewed targets score the same to three digits at 0.01 and 0.02).
-- **A fit is measured with the region at the defaults,** whatever region it was made in. It is made in its
-  setting's own region and must stay inside that one (else it scores 1). But a target's limits are in
-  half-widths, and over these grids the median half-width runs from some 0.6 to 1.3 times the default's: in its
-  own half-widths a wide region's fit would miss less for no other reason than that its unit is larger. So the
-  features, and the bending share and the phase-1 fit it is a share of, are read with the region at the app's
-  defaults, per data set and seed. At the default region knobs the two regions are one and the scores are what
-  they were before the region had knobs. The yardstick is the region at the defaults of the day: when a region
-  knob's default changes, every limit in half-widths is read in the new region's, and the targets should be
-  looked over again. That happened on 2026-12-09 (below, "The P-spline band is the default region"): the
-  yardstick was the bootstrap band at a feature scale of 8% until then and is the P-spline band at 6% since,
-  and no score from before can be set beside one from after. `score_own_region` in the tables is the score in the setting's own
-  half-widths, which is what the app's score panel shows at those settings.
+- **A fit is measured with the yardstick,** one fixed region, whatever region it was made in: the P-spline band
+  with Bayesian covariance at 90%, λ by a feature scale of 6% (`src/core/targets.js` `YARDSTICK`), per data set
+  and seed. It is made in its setting's own region and must stay inside that one (else it scores 1). But a
+  target's limits are in half-widths, and over these grids the median half-width runs from some 0.6 to 1.3 times
+  the default's: in its own half-widths a wide region's fit would miss less for no other reason than that its unit
+  is larger, and a region that nearly closes on a level stretch would magnify its drift. So the features, and the
+  bending share and the phase-1 fit it is a share of, are read in the yardstick. Until 2026-12-12 the yardstick
+  was the region at the defaults of the day, which moved every limit when a default did: it was the bootstrap
+  band at 8% until 2026-12-09 (below, "The P-spline band is the default region") and the P-spline band at 6%
+  since, and no score from before then can be set beside one from after. On 2026-12-12 it was fixed as that
+  band, so it no longer follows the defaults, and the app's score panel reads it too (it read the region on show
+  until then). `score_own_region` in the tables is the score in the setting's own half-widths.
 - **A fit in Aₙ is read as a curve.** Aₙ is not a band: its boxes are intervals of observations, each holding
   the fit's mean there, and it has no half-widths along x and no phase-1 fit. A fit made in it stays inside or
   leaves by its own boxes (the largest ratio is Aₙ's |w(I)|/c), and is then read from its coefficients on the

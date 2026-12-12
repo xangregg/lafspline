@@ -25,7 +25,7 @@ import {
     scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, sharpestOf, directionAt, valueAt,
     localHalf, bendingShare, KINDS, median, SHARP_WINDOW, SHARP_COST, TURN_MOST, BENDING_FLOOR, FLAT_TOL, HULL_TOL,
     STRAIGHT_TOL, STRAIGHT_MISS, STRAIGHT_FLOOR,
-    TURN_RISE, CHANGE_RISE,
+    TURN_RISE, CHANGE_RISE, YARDSTICK_LABEL,
 } from '../core/targets.js';
 
 const TARGET_DIR = 'targets/';
@@ -240,9 +240,11 @@ function shapedFor(feature, kind, ctx) {
  *     localTargets: whether localdata/targets/ has an index to ask for; neighbors and go: the data sets before
  *     and after the one on show, and how to go to one (a source), for the editor's previous and next buttons
  * @returns {{show: function(object|null): void}}  show: the data set and fit now drawn, {id, local, source,
- *     region, fit, reason}: id null for data without a file name (pasted), local for a data set in localdata/;
- *     region a band and fit {g, bendAt?} on its grid, or both null with the reason there is nothing to score;
- *     null hides the panel (the gallery)
+ *     region, shownIsYardstick, fit, reason}: id null for data without a file name (pasted), local for a data set
+ *     in localdata/; region the yardstick every score is read in (core/targets.js YARDSTICK), whatever region is
+ *     on show, and fit {g, bendAt?, leaves} on its grid (leaves: of the region on show), or both null with the
+ *     reason there is nothing to score; shownIsYardstick: the region on show is the yardstick; null hides the
+ *     panel (the gallery)
  */
 export function createTargets(container, chart, opts) {
     const indexes = new Map(); // directory → Set of the ids with a target there, once its index is read
@@ -512,6 +514,7 @@ export function createTargets(container, chart, opts) {
         const list = container.querySelector('.target-violations');
         list.replaceChildren();
         container.querySelector('.target-bending').textContent = result ? bendingText() : '';
+        container.querySelector('.target-yardstick').textContent = result ? yardstickText() : '';
         const state = `${target.reviewed ? 'reviewed' : 'a draft, not reviewed'}${dirty(ctx.key) ? ', unsaved changes' : ''}`;
         if (!result) {
             head.replaceChildren(el('strong', { text: 'Target not scored' }), ` (${state}): ${reason}.`);
@@ -550,6 +553,13 @@ export function createTargets(container, chart, opts) {
             + `${kept.fit.toFixed(BOW_DIGITS)} half-widths over the whole x range, the phase-1 fit `
             + `${kept.reference.toFixed(BOW_DIGITS)}${floored}. 0 is a straight line. It is read for every fit and `
             + 'is not part of the score.';
+    }
+
+    /** Which region the heights are in: always the yardstick, whatever region is on show. */
+    function yardstickText() {
+        const where = ctx.shownIsYardstick ? 'the region on show'
+            : 'not the region on show, which the fit is made in and must stay inside';
+        return `Half-widths here are those of the yardstick every score is read in, ${YARDSTICK_LABEL}: ${where}.`;
     }
 
     function number(f, field, i, extra = {}) {
@@ -857,7 +867,8 @@ export function createTargets(container, chart, opts) {
         container.hidden = false;
         const canEdit = opts.editable && ctx.region;
         container.append(el('div', { class: 'target-head' }, [el('p', { class: 'target-score' })]),
-            el('ul', { class: 'target-violations' }), el('p', { class: 'target-bending' }));
+            el('ul', { class: 'target-violations' }), el('p', { class: 'target-bending' }),
+            el('p', { class: 'target-yardstick' }));
         if (editing && canEdit)
             container.append(editor(target));
         if (message)

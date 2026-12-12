@@ -40,7 +40,7 @@ import { stateToHash, hashToState, AN_MAX_SEGMENTS, MAX_N, PANE_COUNTS, FEATURE_
 import { fmtExp, sentence } from './format.js';
 import { createMainChart, drawLegend } from './chart.js';
 import { createTargets } from './targets.js';
-import { frameHeight } from '../core/targets.js';
+import { frameHeight, YARDSTICK } from '../core/targets.js';
 import { cellEdges } from './layout.js';
 import { onThemeChange } from './theme.js';
 import { toCsv, fitTables } from './export.js';
@@ -342,6 +342,13 @@ function deriveData(st, exampleTexts, examples) {
         return { error: 'Need at least 4 distinct x values.', columns };
     return { columns, notes, label, story, axes, x, y, fAt, noise, n, m, dataKey, edges: cellEdges(x) };
 }
+
+// The yardstick every target's score is read in (core/targets.js YARDSTICK), as the app's state, so that it is made
+// as a band on show is (computeBand) and the same one is used where it is on show
+const YARDSTICK_STATE = Object.freeze({ region: 'band', alpha: YARDSTICK.alpha, covariance: YARDSTICK.covariance,
+    lambdaMode: YARDSTICK.criterion, featureScale: YARDSTICK.scale, nseg: null, diff: YARDSTICK.diff });
+if (BAND_B !== YARDSTICK.B || BAND_SEED !== YARDSTICK.seed)
+    throw new Error('the yardstick (core/targets.js YARDSTICK) is not made with the app\'s band draws and seed');
 
 function bandKey(st, data) {
     let lambda = `${st.lambdaMode}:${st.undersmooth}`;
@@ -1725,8 +1732,8 @@ async function startup() {
 
     /**
      * What the targets panel scores (targets.js): the data set's id (bundled examples and signals; null for pasted
-     * and local data, which have no target file), and the band and the fit on its grid, or the reason there is
-     * nothing to score. A target's features are read on a band's grid, so Aₙ has no score.
+     * and local data, which have no target file), and the yardstick (core/targets.js YARDSTICK) and the fit on its
+     * grid, whatever region is on show, or the reason there is nothing to score. A fit in Aₙ is not scored here.
      */
     function targetContext(view) {
         const source = state.source;
@@ -1743,11 +1750,35 @@ async function startup() {
             reason = 'targets are read on a band\'s grid, and the region is Aₙ';
         else if (!view.phase2)
             reason = `no fit (${view.fitError})`;
+        const yardstick = reason ? null : yardstickFor(view.data);
+        if (yardstick?.error)
+            reason = `no yardstick to measure with (${yardstick.error})`;
         if (reason)
             return { id, local, source, region: null, fit: null, reason };
+        // the fit is read on the yardstick's grid: the region's own unless its segments were set
         const { fit } = view.phase2;
-        return { id, local, source, region, height: frameHeight(view.data.y),
-            fit: { g: fit.g, bendAt: fit.bends?.map(b => b.x), leaves: fit.maxRatio > 1 + LEAVE_TOL }, reason };
+        const on = yardstick.region.grid;
+        const same = on.length === region.grid.length && on.every((v, j) => v === region.grid[j]);
+        const g = same ? fit.g : splineValues(fit.beta, on, fit.knots);
+        return { id, local, source, region: yardstick.region, height: frameHeight(view.data.y),
+            // the same band, with no bounds cutting it
+            shownIsYardstick: view.result === yardstick,
+            fit: { g, bendAt: fit.bends?.map(b => b.x), leaves: fit.maxRatio > 1 + LEAVE_TOL }, reason };
+    }
+
+    /**
+     * The yardstick for the data, made once per data set whatever the settings (computeBand at YARDSTICK_STATE),
+     * and kept with the bands: the band on show where that is the yardstick.
+     */
+    function yardstickFor(data) {
+        const st = { ...state, ...YARDSTICK_STATE };
+        const key = bandKey(st, data);
+        let result = regionCache.get(key);
+        if (!result) {
+            result = computeBand(st, data);
+            remember(regionCache, key, result);
+        }
+        return result;
     }
 
     /** The chart model and Aₙ boxes for a computed view, with the display settings' hidden layers. */

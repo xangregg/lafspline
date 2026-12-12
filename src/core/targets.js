@@ -38,6 +38,10 @@
 // of several data sets are combined by their mean, with the worst beside it (combineScores). All but bends judge
 // the curve itself, on the region's grid, never the settings or the fitter's bookkeeping.
 //
+// The region a score is read in is one fixed region, the yardstick (YARDSTICK, yardstickRegion), whatever region
+// the fit was made in: its half-widths are the unit of the heights, and its phase-1 fit the reference of the
+// bending. A fit must still stay inside its own region.
+//
 // Beside what a target says, two things are asked of every fit. It stays inside the region, or it scores 1. And
 // it is no more ambitious than it needs to be, which no feature says: the share of the phase-1 fit's bending it
 // keeps (bendingShare) is read for every fit and reported beside the score, not as part of it, so that the score
@@ -117,6 +121,31 @@ const BENDING_ROUNDING = 1e-9;
 const BOW_PARABOLA = 8; // a parabola of second derivative c is c·L²/8 off its chord at the middle of a stretch L
 // The least a bow's miss is divided by (half-widths; bowSpan), so that a range of one value or an open limit of 0
 // does not divide by 0. It is the narrowest range the targets had when it was set (0 to 0.1).
+import { bandRegion } from './band.js';
+
+// The yardstick: the P-spline band with Bayesian covariance at a coverage of 90%, its λ by a feature scale of 6% of
+// the x range, a penalty of order 2 and the default segments, as bandRegion takes it (B and seed as the app's and
+// the tools' band: main.js BAND_B and BAND_SEED, screen-knobs.mjs BAND_B and REGION_DEFAULTS.seed). Fixed on
+// 2026-12-12 by Xan as the default region of that day, so that scores keep their meaning when the region's options
+// or its default change: until then the app read a fit in the region on show, and a bootstrap band nearly closes
+// on some level stretches (on a tenth of the reviewed targets' flat stretches it was under 0.16 of this band's
+// half-width), so their drift read several times larger there (the crowded top's fit in the bootstrap band at 8%
+// scored 0.44 in its own half-widths, 0.17 in these).
+export const YARDSTICK = Object.freeze({ alpha: 0.9, covariance: 'bayes', criterion: 'scale', scale: 0.06, diff: 2,
+    B: 1000, seed: 1 });
+export const YARDSTICK_LABEL = 'the P-spline band (Bayesian covariance) at 90%, λ by a feature scale of 6%';
+
+/**
+ * The region every score is read in (YARDSTICK), for the data.
+ *
+ * @param {ArrayLike<number>} x
+ * @param {ArrayLike<number>} y
+ * @returns {ReturnType<typeof bandRegion>}  the band: grid, center, half (units of y), params
+ */
+export function yardstickRegion(x, y) {
+    return bandRegion(x, y, YARDSTICK);
+}
+
 export const BOW_SPAN_FLOOR = 0.1;
 const FEATURE_FIELDS = Object.freeze(['kind', 'from', 'to', 'area', 'lo', 'hi', 'count', 'weight', 'scale',
     'note']);

@@ -32,7 +32,7 @@
 // feature scale and are scored at each of its values.
 //
 // The region's knobs (its coverage and its choice of λ) are moved like the fit's. A fit is made in its setting's
-// own region, and measured with the region at the defaults (targets.mjs scoreSettings).
+// own region, and measured with the yardstick, one fixed region (targets.mjs scoreSettings).
 //
 // Usage: node tools/search-settings.mjs [--data ozone-annual,step] [--seeds 1,2,3] [--knobs logRatio,flat]
 //        [--set flat=0.2] [--rounds 20] [--gain 0.001] [--bending-weight 0.05] [--with-local] [--own-n]
@@ -224,13 +224,13 @@ export const RUN_COLUMNS = Object.freeze(['data_set', 'kind', 'seed', 'n', 'scor
  *
  * @param {string} id  the data set
  * @param {ReturnType<typeof scoreSettings>['rows'][0]['runs'][0]} run
- * @returns {object}  score: the run's, its features measured with the region at the defaults; score_own_region:
- *     the same measured with the setting's own region, which is what the app shows there (equal to score at the
- *     default region knobs); bending_share: the fit's bending over the whole x range as a share of the phase-1
+ * @returns {object}  score: the run's, its features measured with the yardstick (core/targets.js YARDSTICK);
+ *     score_own_region: the same measured with the setting's own region (equal to score where that is the
+ *     yardstick); bending_share: the fit's bending over the whole x range as a share of the phase-1
  *     fit's (bendingShare), which is not part of the score; bending_fit, bending_phase1: the two bendings, median
- *     half-widths, both of the region at the defaults; bends, extremes, inflections, steps: as the fit's penalty
+ *     half-widths, both of the yardstick; bends, extremes, inflections, steps: as the fit's penalty
  *     counts them (screen-knobs.mjs fitAt: empty where it does not); half_ratio: the median half-width of the
- *     setting's region over that of the region at the defaults; region_ed: the effective dimension of the
+ *     setting's region over that of the yardstick; region_ed: the effective dimension of the
  *     setting's phase-1 fit; clamped: 1 when the ambition asked for was above the top of its range, so that the fit is
  *     the one at the top, whatever logRatio and epsilon were; settled: 0 when the fitter's search stopped
  *     before its support stopped changing; max_ratio: the fit's largest distance from the region's center, in
@@ -374,7 +374,7 @@ export function searchTables(result, sets, atResult, atDefaults, scored) {
             }
             row.change = row.score_result - row.score_defaults;
             runs.push(row);
-            const { grid } = run.region;
+            const { grid } = run.yardstick;
             set.target.features.forEach((f, k) => {
                 const feature = { ...common, ...drawOf(set.id, run.label), feature: k + 1, feature_kind: f.kind,
                     from: f.from,
@@ -609,9 +609,9 @@ function main() {
     console.log('- Only reviewed targets were searched on. The drafts describe the fit at the defaults, so a change '
         + 'in their scores says the fit changed there, not that it got worse.');
     console.log('- A fit is made in its setting\'s own region and must stay inside it; its features and its bending '
-        + 'are measured with the region at the defaults, so that a wider region does not score better by its '
-        + 'larger half-widths. The app\'s score panel measures with the region drawn (score_own_region in the '
-        + 'tables), so it differs from these scores where the region knobs are not the defaults.');
+        + 'are measured with one fixed region, the yardstick (the P-spline band, Bayesian, at 90%, feature scale '
+        + '6%), as the app\'s score panel measures them, so that a wider region does not score better by its larger '
+        + 'half-widths (score_own_region in the tables: in the setting\'s own half-widths).');
     console.log('- Nothing here counts what a region claims: a lower coverage or a stiffer first fit gives a '
         + 'narrower region for a weaker statement, and only the targets judge the fits made in it.');
     console.log('- Only shaped bends count bends as a target\'s bends feature reads them: under another penalty '

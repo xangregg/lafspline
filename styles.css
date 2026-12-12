@@ -1393,12 +1393,14 @@ body.gallery #targets-panel {
     display: none;
 }
 
-.target-bending {
+.target-bending,
+.target-yardstick {
     margin: 0.3rem 0 0;
     color: var(--ink-2);
 }
 
-.target-bending:empty {
+.target-bending:empty,
+.target-yardstick:empty {
     display: none;
 }
 

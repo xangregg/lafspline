@@ -451,8 +451,8 @@ async function main() {
         console.log(`${settings.length - distinct.size} of them differ from another only in knobs that do not act `
             + `there (the table's inert column), so ${distinct.size} are scored.`);
     }
-    console.log('A fit is made in its setting\'s own region and measured with the region at the defaults '
-        + '(score; score_own_region is the app\'s reading). Nothing counts what a region claims.');
+    console.log('A fit is made in its setting\'s own region and measured with the yardstick, one fixed region '
+        + '(score; score_own_region: in its own region). Nothing counts what a region claims.');
     console.log(`${checkout() || 'not in a checkout'}; data sets, seeds and targets ${print}. `
         + `${distinct.size - waiting} already in ${log}, `
         + (waiting > 0 ? `${waiting} to score on ${Math.min(opts.jobs, waiting)} worker threads.` : 'none to score.'));

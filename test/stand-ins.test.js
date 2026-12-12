@@ -1,12 +1,11 @@
 // The simulated stand-ins (src/core/standins.js), which are signals: every draw of one has the same x range, its
 // truth is the mean of its draws, and its truth shows every feature of its target but those its review lets it
-// miss (TRUTH_MISSES). The last is read in the half-widths of the region at the defaults, so a change of the
-// default region can move it: then the target is what to look at, not the truth.
+// miss (TRUTH_MISSES). The last is read in the half-widths of the yardstick every score is read in (targets.js
+// YARDSTICK), the region at the defaults of 2026-12-12.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreTarget, frameHeight } from '../src/core/targets.js';
-import { defaultRegion } from '../tools/screen-knobs.mjs';
+import { scoreTarget, frameHeight, yardstickRegion } from '../src/core/targets.js';
 import { readTarget } from '../tools/targets.mjs';
 import { simulate, signalFunction, signalX, signalValues, readsSigma, SIGNALS } from '../src/core/signals.js';
 import { STAND_IN_SIGNALS } from '../src/core/standins.js';
@@ -172,7 +171,7 @@ const TRUTH_MISSES = {
     'level-fall': [{ kind: 'flat', from: 44.7, to: 50, most: 0.08 }],
 };
 
-test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, in the region at the defaults', () => {
+test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, in the yardstick', () => {
     for (const name of STAND_INS) {
         const spec = SIGNALS[name];
         const target = readTarget(name);
@@ -183,7 +182,7 @@ test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, 
             assert.ok(target.features.some(f => listed(f, k)), `${name}: no ${k.kind} [${k.from}, ${k.to}]`);
         for (const seed of SEEDS) {
             const { x, y } = simulate(name, spec.n, spec.sigma, seed);
-            const region = defaultRegion(x, y);
+            const region = yardstickRegion(x, y);
             const g = Float64Array.from(region.grid, spec.truth);
             // the truth's bends are its corners, for a target that counts bends
             const result = scoreTarget(target, region, { g, bendAt: spec.corners }, frameHeight(y));
@@ -199,8 +198,8 @@ test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, 
 // log odds per hour), so the truth scored 0.08 to 0.10 against a reviewed target, missing three features, and a
 // search was drawn away from it. At a slope of 3 it missed one, the first level stretch, by a little (0.013 to
 // 0.018; at 5 it misses none, and was not kept: signals.js EXAM_SLOPE). Like the stand-ins' test above, this is
-// read in the half-widths of the region at today's defaults. Those scores were the mean of the violations; by the
-// root mean square (since 2026-12-11) the same miss read 0.029 to 0.044, and the limit, 0.02, went up in step.
+// read in the half-widths of the yardstick (targets.js YARDSTICK). Those scores were the mean of the violations;
+// by the root mean square (since 2026-12-11) the same miss read 0.029 to 0.044, and the limit, 0.02, went up in step.
 // Since the review of 2026-12-11 the first level stretch ends at 1.32, not 1.96, and the truth meets every level
 // stretch and band; it misses one feature, the lower limit of the sharpest bend over [1.77, 2.72] (17.9° against
 // 20°), and scores 0.033 at each seed. Since the review of 2026-12-12 both level stretches have a scale of 3, and
@@ -218,7 +217,7 @@ test('the exam pass rates\' true curve shows its level stretches, at seeds 1 to 
     const truth = signalFunction('exam-pass', spec.n);
     for (const seed of [1, 2, 3, 4, 5]) {
         const { x, y } = simulate('exam-pass', spec.n, spec.sigma, seed);
-        const region = defaultRegion(x, y);
+        const region = yardstickRegion(x, y);
         // a smooth curve has no corners to count as bends
         const result = scoreTarget(target, region, { g: region.grid.map(truth), bendAt: [] }, frameHeight(y));
         const missed = result.items.map(item => item.statement).join('; ');

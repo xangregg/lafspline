@@ -34,11 +34,12 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 
 import { SIGNALS } from '../src/core/signals.js';
 import { readDataset, datasetId } from '../src/core/datasets.js';
 import {
-    loadDataSets, defaultRegion, regionAt, regionKey, fitAt, signature, knobApplies, KNOB_DEFAULTS, KNOB_VALUES,
+    loadDataSets, defaultRegion, regionAt, regionKey, isYardstick, fitAt, signature, knobApplies, KNOB_DEFAULTS,
+    KNOB_VALUES,
 } from './screen-knobs.mjs';
 import {
     curveTurns, levelRuns, valueAt, median, scoreTarget, combineScores, formatTarget, frameHeight, bendingShare,
-    TURN_RISE, CHANGE_RISE,
+    yardstickRegion, TURN_RISE, CHANGE_RISE,
 } from '../src/core/targets.js';
 
 export * from '../src/core/targets.js';
@@ -350,9 +351,11 @@ function draft(opts) {
         }
         const region = defaultRegion(x, y);
         const fit = fitAt(region, DRAFT_KNOBS);
-        const target = draftTarget(id, region, fit);
+        // a draft's heights are in the yardstick's half-widths, as its scores are
+        const yardstick = isYardstick(KNOB_DEFAULTS) ? region : yardstickRegion(x, y);
+        const target = draftTarget(id, yardstick, fit);
         // a draft must describe the fit it came from; if it does not, the drafting rules and the scoring disagree
-        const check = scoreTarget(target, region, fit, frameHeight(y));
+        const check = scoreTarget(target, yardstick, fit, frameHeight(y));
         if (check.total > 0)
             throw new Error(`${id}: its own draft scores ${check.total}: ${check.items[0].statement}`);
         writeFileSync(targetUrl(id), formatTarget(target));
@@ -370,16 +373,17 @@ function draft(opts) {
 /**
  * The data sets that have a target, each with its data and its region at the app's defaults: the part of scoring
  * that does not depend on the settings, done once so that many settings can be scored (scoreSettings). A
- * simulated signal has one region per seed, all judged by the signal's one target. The region at the defaults is
- * also the yardstick every fit is measured with, whatever region it was made in (scoreSettings).
+ * simulated signal has one region per seed, all judged by the signal's one target. Beside the region at the
+ * defaults, each has the yardstick every fit is measured with, whatever region it was made in (scoreSettings;
+ * core/targets.js YARDSTICK): one region when the defaults' is the yardstick.
  *
  * @param {{data: Set<string>|null, seeds: number[], reviewed?: boolean, localData?: boolean, localDir?: URL}} opts
  *     reviewed: reviewed targets only; localData: the local data sets too (local:<id>), from localDir (localdata/)
  * @returns {{sets: {id: string, target: object, runs: {label: string, x: Float64Array, y: Float64Array,
- *     region: object, height: number}[]}[], missing: string[]}}  a run's x and y: its data, for the regions at
- *     other settings; region: at the defaults; height: the data's y range (frameHeight), the frame of a sharpest
- *     bend. runs: one per seed of a signal (label: the seed, '' with one seed or for an example); missing: data
- *     sets without a target
+ *     region: object, yardstick: object, height: number}[]}[], missing: string[]}}  a run's x and y: its data,
+ *     for the regions at other settings; region: at the defaults; yardstick: what its fits are scored in;
+ *     height: the data's y range (frameHeight), the frame of a sharpest bend. runs: one per seed of a signal
+ *     (label: the seed, '' with one seed or for an example); missing: data sets without a target
  */
 export function prepareTargets(opts) {
     const byId = new Map();
@@ -400,7 +404,9 @@ export function prepareTargets(opts) {
         const set = byId.get(id);
         if (opts.reviewed && !set.target.reviewed)
             continue;
-        set.runs.push({ label: seed, x, y, region: defaultRegion(x, y), height: frameHeight(y) });
+        const yardstick = yardstickRegion(x, y);
+        const region = isYardstick(KNOB_DEFAULTS) ? yardstick : defaultRegion(x, y);
+        set.runs.push({ label: seed, x, y, region, yardstick, height: frameHeight(y) });
     }
     return { sets: [...byId.values()].filter(set => set.runs.length > 0), missing: [...missing] };
 }
@@ -418,6 +424,8 @@ export function regionFor(run, knobs) {
     const key = regionKey(knobs);
     if (key === regionKey(KNOB_DEFAULTS))
         return run.region;
+    if (isYardstick(knobs))
+        return run.yardstick;
     run.regions ??= new Map();
     run.nulls ??= new Map(); // Aₙ's calibration samples for this x, by its intervals (regionAt)
     let entry = run.regions.get(key);
@@ -438,12 +446,12 @@ export function regionFor(run, knobs) {
     }
     if (entry.error)
         throw entry.error;
-    // a band made in another basis could not be measured with the one at the defaults: no knob does that today.
-    // Aₙ is not on a check grid at all: its fit is read as a curve on the default band's (fitAt's yardstick)
-    const { grid } = run.region;
+    // a band made in another basis could not be measured with the yardstick: no knob does that today. Aₙ is not on
+    // a check grid at all: its fit is read as a curve on the yardstick's (fitAt's proto.yardstick)
+    const { grid } = run.yardstick;
     if (entry.region.kind !== 'An'
         && (entry.region.grid.length !== grid.length || entry.region.grid.some((v, j) => v !== grid[j])))
-        throw new Error(`the region at ${key} is on another check grid than the one at the defaults`);
+        throw new Error(`the region at ${key} is on another check grid than the yardstick's`);
     return entry.region;
 }
 
@@ -454,12 +462,12 @@ export function regionFor(run, knobs) {
  * the fit at the defaults, are combined apart.
  *
  * The fit is made in the region at the setting's own region knobs (regionFor) and must stay inside that one. Its
- * features and its bending are measured with the region at the defaults, whatever the setting: a target's
- * limits are in half-widths, and those of the setting's own region would make a wide region's fit look better
- * for no other reason than that its unit is larger (over the knobs' grids the median half-width runs from some
- * 0.6 to 1.3 times the default's). At the default region knobs the two regions are one, and the scores are what
- * they were before the region had knobs. scoreOwn is the score in the setting's own half-widths, which is what
- * the app's score panel shows at those settings.
+ * features and its bending are measured with the yardstick (core/targets.js YARDSTICK), whatever the setting: a
+ * target's limits are in half-widths, and those of the setting's own region would make a wide region's fit look
+ * better for no other reason than that its unit is larger (over the knobs' grids the median half-width runs from
+ * some 0.6 to 1.3 times the default's), and a region that nearly closes on a level stretch magnify its drift.
+ * Until 2026-12-12 the yardstick was the region at the defaults, which it then was and is fixed as. scoreOwn is
+ * the score in the setting's own half-widths, which the app showed at those settings until then.
  *
  * @param {ReturnType<typeof prepareTargets>['sets']} sets
  * @param {typeof KNOB_DEFAULTS} knobs
@@ -480,8 +488,8 @@ export function regionFor(run, knobs) {
  *     A run's violations, penalties and readings are scoreTarget's, one per feature of the target, violated or
  *     not (NaN and '' for a fit that failed, whose bending, shape, region and fit are null, as when its region
  *     could not be made); shape: the fit's counts, as in its signature, without those its penalty does not count
- *     (fitAt); region: the setting's region beside the one at the defaults, halfRatio its median half-width
- *     over the default's, ed its P-spline's effective dimension; fit: how the fit went (fitAt): clamped, the
+ *     (fitAt); region: the setting's region beside the yardstick, halfRatio its median half-width
+ *     over the yardstick's, ed its P-spline's effective dimension; fit: how the fit went (fitAt): clamped, the
  *     ambition asked for was above the top of its range, so the fit is the one at the top whatever the knobs
  *     asked; settled, the search's support stopped changing;
  *     maxRatio, its largest distance from the region's center in half-widths there; ed, its effective
@@ -500,7 +508,7 @@ export function scoreSettings(sets, knobs, proto = {}) {
             readings: target.features.map(() => ''), leaves: false, scoreOwn: 1, bending: null, region: null,
             shape: null, fit: null });
         const scored = runs.map(run => {
-            const { label, region: yardstick, height } = run;
+            const { label, yardstick, height } = run;
             let region;
             try {
                 region = regionFor(run, knobs);

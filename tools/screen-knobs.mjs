@@ -44,7 +44,7 @@ import { familyIntervals } from '../src/core/intervals.js';
 import { defaultSegments } from '../src/core/pspline.js';
 import { readDataset } from '../src/core/datasets.js';
 import { simulate, signalSizes, SIGNALS } from '../src/core/signals.js';
-import { FLAT_RISE } from '../src/core/targets.js';
+import { FLAT_RISE, YARDSTICK } from '../src/core/targets.js';
 import {
     regionSpec, fitShaped, fitSparse, fitPower, fitIterated, fitLeveled, shapedLambdas, sparseLambdas, powerLambdas,
     shapedMaxAmbition, sparseMaxAmbition, powerMaxAmbition, maxAmbition, leveledMaxAmbition, scaleAmbition,
@@ -119,8 +119,8 @@ export const KNOB_DEFAULTS = Object.freeze({
     // constructions the app has for comparison; and what each has of its own: the bootstrap's weights, the
     // P-spline band's covariance, the order of both bands' penalty, Aₙ's intervals and the shortest of them.
     // The P-spline band at a feature scale of 6% is the default since 2026-12-09, the bootstrap band at 8% before
-    // (targets/README.md has the search, and what the change does to the scores: the region at the defaults is
-    // what every fit is measured with)
+    // (targets/README.md has the search, and what the change does to the scores: the region at the defaults was
+    // what every fit was measured with until 2026-12-12, when it was fixed as the yardstick, core/targets.js)
     region: 'band',
     bootWeights: REGION_DEFAULTS.weights,
     covariance: 'bayes',
@@ -269,6 +269,19 @@ export function settingKey(knobs, names = Object.keys(KNOB_DEFAULTS)) {
 /** The part of a setting its region depends on, as a key (settingKey of REGION_KNOBS). */
 export function regionKey(knobs) {
     return settingKey(knobs, REGION_KNOBS);
+}
+
+/**
+ * Whether the region at these knobs is the yardstick every score is read in (core/targets.js YARDSTICK), so that
+ * it need not be made twice.
+ *
+ * @param {typeof KNOB_DEFAULTS} knobs
+ * @returns {boolean}
+ */
+export function isYardstick(knobs) {
+    return knobs.region === 'band' && knobs.covariance === YARDSTICK.covariance && knobs.alpha === YARDSTICK.alpha
+        && knobs.lambdaMode === YARDSTICK.criterion && knobs.featureScale === YARDSTICK.scale
+        && knobs.diff === YARDSTICK.diff && BAND_B === YARDSTICK.B && REGION_DEFAULTS.seed === YARDSTICK.seed;
 }
 
 const NAME_WIDTH = 30; // characters of a data set's name in the tables
