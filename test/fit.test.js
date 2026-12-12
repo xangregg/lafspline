@@ -1216,3 +1216,161 @@ test('a data term is in the line search: Blocks at low ambition settles by dampe
         }
     }
 });
+
+// Leveled differences' straightening (fit.js straightTerm, PLAN §1.4h): the leveling's windows on the curvature, a
+// prototype that is off by default.
+
+test('straightening: off is the leveled fit itself, to the last bit, and values out of range are refused', () => {
+    const spec = spanSpec(v => 4 * v + 0.3 * Math.sin(6 * Math.PI * v), { amount: 0.2, span: 0.1 });
+    const ambition = scaleAmbition(0.13, 0.01);
+    const plain = fitLeveled(spec, { ambition });
+    const off = fitLeveled({ ...spec, straightening: { amount: 0, span: 0.05 } }, { ambition });
+    assert.deepEqual(off.g, plain.g);
+    assert.equal(off.objective, plain.objective);
+    assert.deepEqual([plain.straightPenalty, plain.straightStretches], [0, null]);
+    for (const straightening of [0.01, { amount: -1 }, { amount: NaN }, { amount: 1, span: 0 },
+        { amount: 1, span: 0.6 }, { amount: 1, spanTo: 2 }, { amount: 1, tolerance: -1 },
+        { amount: 1, tolerance: Infinity }]) {
+        const bad = { ...spec, straightening };
+        assert.throws(() => fitLeveled(bad, { ambition }), RangeError, JSON.stringify(straightening));
+        assert.throws(() => leveledObjective(bad, plain.beta, { ambition }), RangeError, JSON.stringify(straightening));
+        assert.throws(() => leveledMaxAmbition(bad), RangeError, JSON.stringify(straightening));
+    }
+});
+
+test('straightening: the cost by hand on a parabola, whatever the number of segments and the span', () => {
+    // On g = (k/2)·(x − ½)² every window of length s turns by k·s, and pays √(s³·∫g''²) = k·s², so the term is
+    // ν·G·k·s² = ε·M·G·k/45, ν = ε·M/(45·s²), at any span. The cubic B-spline coefficients of a quadratic q are
+    // q at the Greville abscissae less q''·step²/6 (its blossom at the three inner knots), so the second
+    // differences are k·step² exactly and the lumped ∫g''² is exact too. A span of 0.23 cuts the quadrature's cells.
+    const TOL = 1e-9; // relative
+    const M = 0.3;
+    const K = 5;
+    for (const nseg of [20, 40]) {
+        for (const span of [0.1, 0.23]) {
+            const spec = spanSpec(() => 0, { amount: 0 }, { nseg });
+            const step = 1 / nseg;
+            const parabola = Float64Array.from({ length: nseg + 3 }, (_, k) => K / 2 * ((k - 1) * step - 0.5) ** 2
+                - K * step ** 2 / 6);
+            const cost = leveledObjective({ ...spec, straightening: { amount: M, span } }, parabola, { ambition: 1e-6 })
+                - leveledObjective(spec, parabola, { ambition: 1e-6 });
+            const expected = spec.epsilon * M * spec.grid.length * K / 45;
+            assert.ok(Math.abs(cost / expected - 1) < TOL, `${nseg}, span ${span}: ${cost} ${expected}`);
+            // and a line costs nothing
+            const line = Float64Array.from({ length: nseg + 3 }, (_, k) => 2.5 * (k - 1) * step);
+            const straight = { ...spec, straightening: { amount: M, span } };
+            assert.ok(Math.abs(leveledObjective(straight, line, { ambition: 1e-6 })
+                - leveledObjective(spec, line, { ambition: 1e-6 })) < 1e-12);
+        }
+    }
+});
+
+test('straightening: a wiggle on a line comes out straight, whole or in pieces, and S is leveledObjective\'s', () => {
+    // A line rising 4 with a wiggle of 0.3 h, three periods, inside a region of half-width 1; spans of 0.1 and no
+    // leveling. Measured, the fit's largest distance from its chord and its straight stretches: none, 0.303; M 0.05,
+    // 0.163, at the two ends; M 0.1, 0.063, the ends and [0.34, 0.66]; M 0.2, 0.0002, the whole range.
+    const ambition = scaleAmbition(0.13, 0.01);
+    const offChord = g => g.reduce((m, v, j) => Math.max(m, Math.abs(v - (g[0] + (g[g.length - 1] - g[0]) * j
+        / (g.length - 1)))), 0);
+    const at = amount => {
+        const spec = { ...spanSpec(v => 4 * v + 0.3 * Math.sin(6 * Math.PI * v), { amount: 0 }),
+            straightening: { amount, span: 0.1 } };
+        const fit = fitLeveled(spec, { ambition });
+        assert.equal(fit.settled, true);
+        assert.ok(Math.abs(leveledObjective(spec, fit.beta, { ambition }) / fit.objective - 1) < 1e-12);
+        return fit;
+    };
+    const plain = fitLeveled(spanSpec(v => 4 * v + 0.3 * Math.sin(6 * Math.PI * v), { amount: 0 }), { ambition });
+    assert.ok(offChord(plain.g) > 0.3);
+    const some = at(0.1);
+    assert.ok(offChord(some.g) > 0.04 && offChord(some.g) < 0.09, `${offChord(some.g)}`);
+    assert.equal(some.straightStretches.length, 3);
+    const whole = at(0.2);
+    assert.ok(offChord(whole.g) < 0.001, `${offChord(whole.g)}`);
+    assert.equal(whole.straightStretches.length, 1);
+    assert.ok(whole.straightStretches[0][0] === 0 && whole.straightStretches[0][1] > 1 - 1e-12);
+});
+
+test('straightening: a parabola keeps straight sides and gathers its bend toward the middle', () => {
+    // The cost of a bend that keeps its sign telescopes to its turn, so a fit that turns as much is charged the
+    // same however the turn is spread, and the pull to the center is met with straight sides and a tighter bend
+    // between them. Measured (no region to stop the fit, M 1, spans of 0.1, a center that bends by 16): straight
+    // on [0, 0.23] and [0.77, 1], the fit's curvature 25 at the middle.
+    const G = 401;
+    const spec = { ...spanSpec(v => 8 * (v - 0.5) ** 2, { amount: 0 }, { G }), kappa: 0,
+        straightening: { amount: 1, span: 0.1 } };
+    const fit = fitLeveled(spec, { ambition: scaleAmbition(0.13, 0.01) });
+    assert.equal(fit.straightStretches.length, 2);
+    assert.ok(fit.straightStretches[0][0] === 0 && fit.straightStretches[0][1] > 0.2);
+    assert.ok(fit.straightStretches[1][0] < 0.8 && fit.straightStretches[1][1] > 1 - 1e-12);
+    const d = 1 / (G - 1);
+    const middle = (G - 1) / 2;
+    const curvature = (fit.g[middle + 2] - 2 * fit.g[middle] + fit.g[middle - 2]) / (4 * d * d);
+    assert.ok(curvature > 20, `${curvature}`);
+});
+
+test('straightening: the fit hardly depends on the number of segments, and δ does not matter', () => {
+    // Measured on the ramp with the leveling at 0.2 on spans of 0.1 and the straightening at 0.01 on spans of
+    // 0.05: the fit moves by 0.048 h from 20 to 80 segments (0.033 h with the leveling alone), and by 0.0002 h
+    // with a tenth of δ.
+    const SEGMENT_TOL = 0.1; // max |Δg|/h
+    const DELTA_TOL = 1e-3; // max |Δg|/h
+    const { x, y } = simulate('ramp', 200, 0.2, SEED, { sharedSeed: true });
+    const region = bandRegion(x, y, { B: 200, nseg: 20 });
+    const ambition = scaleAmbition(0.13, 0.01);
+    const at = (nseg, opts = {}) => fitLeveled({ ...regionSpec(region, { ambition: 0, nseg }),
+        leveling: { amount: 0.2, span: 0.1 }, straightening: { amount: 0.01, span: 0.05 } }, { ambition, ...opts });
+    const coarse = at(20);
+    assert.equal(coarse.settled, true);
+    assert.ok(maxDiffOverH(coarse.g, at(80).g, region.half) < SEGMENT_TOL);
+    assert.ok(maxDiffOverH(coarse.g, at(20, { delta: 1e-5 }).g, region.half) < DELTA_TOL);
+    assert.ok(coarse.straightPenalty > 0 && coarse.spanPenalty > 0);
+});
+
+test('straightening with a tolerance: a window\'s cost levels off, so a sharp step is not widened', () => {
+    // A window off straight by d costs τ·(1 − e^(−d/τ)) for a tolerance τ, in units where the plain cost is d, the
+    // turn × length over TURN_PER_DISTANCE (8): on a parabola every window pays 8τ·(1 − e^(−k·s²/(8τ))). And on a
+    // step of 6 h inside a region of half-width 1, spans of 0.1, measured (G 401): the step's 10%-to-90% rise is
+    // 0.183 of x without the straightening, 0.225 and 0.268 with it at M 0.1 and 0.2, and 0.183 to 0.185 at both
+    // with a tolerance of 0.05 to 0.5; the wiggle on a line (0.304 h off its chord without it) is straightened
+    // whole at M 0.2 with or without a tolerance (0.0002), and at M 0.1 is 0.065 off with none, 0.067 to 0.084
+    // with one.
+    const TOL = 1e-9; // relative
+    const M = 0.3;
+    const K = 5;
+    const SPAN = 0.1;
+    const TOLERANCE = 0.02;
+    const nseg = 40;
+    const spec = spanSpec(() => 0, { amount: 0 }, { nseg });
+    const step = 1 / nseg;
+    const parabola = Float64Array.from({ length: nseg + 3 }, (_, k) => K / 2 * ((k - 1) * step - 0.5) ** 2
+        - K * step ** 2 / 6);
+    const cost = leveledObjective({ ...spec, straightening: { amount: M, span: SPAN, tolerance: TOLERANCE } },
+        parabola, { ambition: 1e-6 }) - leveledObjective(spec, parabola, { ambition: 1e-6 });
+    const nu = spec.epsilon * M / (45 * SPAN ** 2);
+    const reach = 8 * TOLERANCE;
+    const expected = nu * spec.grid.length * reach * -Math.expm1(-K * SPAN ** 2 / reach);
+    assert.ok(Math.abs(cost / expected - 1) < TOL, `${cost} ${expected}`);
+    // the step
+    const ambition = scaleAmbition(0.13, 0.01);
+    const G = 401;
+    const width = g => {
+        const lo = g[0];
+        const hi = g[G - 1];
+        const at = share => g.findIndex(v => v >= lo + share * (hi - lo)) / (G - 1);
+        return at(0.9) - at(0.1);
+    };
+    const stepAt = straightening => fitLeveled({ ...spanSpec(v => (v < 0.5 ? 0 : 6), { amount: 0 }, { G }),
+        straightening }, { ambition });
+    const plain = width(stepAt({ amount: 0 }).g);
+    const widened = width(stepAt({ amount: 0.2, span: 0.1 }).g);
+    const kept = stepAt({ amount: 0.2, span: 0.1, tolerance: 0.2 });
+    assert.equal(kept.settled, true);
+    assert.ok(widened > 1.3 * plain, `${plain} ${widened}`);
+    assert.ok(width(kept.g) < 1.05 * plain, `${plain} ${width(kept.g)}`);
+    const offChord = g => g.reduce((m, v, j) => Math.max(m, Math.abs(v - (g[0] + (g[G - 1] - g[0]) * j / (G - 1)))),
+        0);
+    const wiggle = fitLeveled({ ...spanSpec(v => 4 * v + 0.3 * Math.sin(6 * Math.PI * v), { amount: 0 }, { G }),
+        straightening: { amount: 0.2, span: 0.1, tolerance: 0.2 } }, { ambition });
+    assert.ok(offChord(wiggle.g) < 0.001, `${offChord(wiggle.g)}`);
+});

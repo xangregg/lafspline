@@ -12,6 +12,7 @@ const DEFAULTS = {
     nseg: null, diff: 2, penalty: 'quadratic', ambitionFrom: 'ratio', logRatio: -2, ambition: 0, flat: 0,
     bendLength: 0.05, extremumCost: 2, inflectionCost: 1, localMoves: false, flatWidth: 0,
     extremeTurns: false, fitScale: 0.13, dataWeight: 0, leveling: 0.25, levelSpan: 0.1, levelSpanTo: 0,
+    straightening: 0, straightSpan: 0.05, straightTolerance: 0,
     logKappa: 4, epsilon: 0.1, showData: true, showCenter: true, showBand: true, showFit: true,
     featureScale: 0.1, view: 'single', anchors: [], lower: null, upper: null,
     panes: ['example:nile-flow', 'sine', 'box', 'step', 'example:ozone-annual', 'ramp'],
@@ -340,6 +341,17 @@ test('leveled differences: the penalty and its knobs round-trip, and values out 
         + '&levelSpanTo=0.8', DEFAULTS);
     assert.deepEqual(bad.state, { ...DEFAULTS, penalty: 'leveled' });
     assert.deepEqual(bad.rejected.sort(), ['dataWeight', 'fitScale', 'levelSpan', 'levelSpanTo', 'leveling']);
+    // the straightening: a link carries its two fields, and refuses them out of range
+    const straight = await stateToHash({ ...DEFAULTS, penalty: 'leveled', straightening: 0.01, straightSpan: 0.1 },
+        DEFAULTS);
+    assert.equal(straight.hash, '#penalty=leveled&straightening=0.01&straightSpan=0.1');
+    assert.deepEqual((await hashToState(straight.hash, DEFAULTS)).state,
+        { ...DEFAULTS, penalty: 'leveled', straightening: 0.01, straightSpan: 0.1 });
+    const wrong = await hashToState('#penalty=leveled&straightening=-1&straightSpan=0.01&straightTolerance=-0.1',
+        DEFAULTS);
+    assert.deepEqual(wrong.rejected.sort(), ['straightSpan', 'straightTolerance', 'straightening']);
+    const tolerance = await stateToHash({ ...DEFAULTS, penalty: 'leveled', straightTolerance: 0.2 }, DEFAULTS);
+    assert.equal(tolerance.hash, '#penalty=leveled&straightTolerance=0.2');
     // the penalty was tapered differences until 2026-12-07: a link written then is read as today's, its
     // penalty and its three fields under their old names, and written back under the new ones
     const old = await hashToState('#penalty=tapered&fitScale=0.4&dataWeight=0.05&taperInner=0.3&taperSpan=0.15'

@@ -474,6 +474,9 @@ listed.
 | `leveling` | 0.2 (0.25 until 2026-12-12) | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.5, 1 | leveled differences |
 | `levelSpan` | 0.1 | 0.1, 0.15, 0.2, 0.3, 0.4 | leveled differences |
 | `levelSpanTo` | 0 | 0, 0.25, 0.4, 0.5 | leveled differences |
+| `straightening` | 0 (since 2026-12-12) | 0, 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1 | leveled differences |
+| `straightSpan` | 0.05 (since 2026-12-12) | 0.03, 0.05, 0.1, 0.2, 0.3 | leveled differences |
+| `straightTolerance` | 0 (since 2026-12-12) | 0, 0.05, 0.1, 0.2, 0.5, 1 | leveled differences |
 | `alpha` | 0.9 | 0.7, 0.8, 0.85, 0.9, 0.95, 0.99 | always |
 | `lambdaMode` | scale | scale, gcv, aic, silverman, rot | the two bands |
 | `featureScale` | 0.06 | 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3 | the two bands, λ by feature scale |

@@ -95,7 +95,7 @@ const SPAN_STEPS = 4; // window positions per segment, and window lengths per se
 // scored no better than one on the targets (PLAN §1.4f), so a finer mean over the lengths buys nothing.
 const SPAN_SIZES_MAX = 8;
 const SPAN_DELTA = 1e-4; // and a span's rise is smoothed below this (units of median h)
-const SPAN_LEVEL = 1e-3; // a span that rises less than this (median h) is reported level
+const SPAN_LEVEL = 1e-3; // a span that rises less than this (median h) is reported level (or straight, it turning)
 const SPAN_TOL = 1e-10; // reweighting stops when the smoothed S falls by less than this, relative
 const MAX_SPAN_REWEIGHTS = 500;
 // A span's weight on a first difference is at most this many times the pull per coefficient toward the center.
@@ -115,6 +115,25 @@ export const LEVELING_DEFAULTS = Object.freeze({
     span: 0.2, // the length of the spans, a share of the x range (at most half): no level stretch is shorter
     spanTo: 0, // with a value above span: spans of every length from span to this, the mean over the lengths
 });
+// Leveled differences' straightening (fitLeveled's spec.straightening, PLAN §1.4h; off by default): the leveling's
+// windows on the curvature in place of the slope, so that a window turns not at all unless it pays for its turn, and
+// a straight stretch is made of whole windows.
+export const STRAIGHTENING_DEFAULTS = Object.freeze({
+    // the weight of the windows' turns, in median half-widths (0: none): on a parabola held to be one, how far
+    // its middle would move toward its chord (straightTerm)
+    amount: 0,
+    // the length of the windows, a share of the x range (at most half): no straight stretch is shorter. 0.05 to 0.1
+    // scored best on the reviewed targets at small amounts (PLAN §1.4h)
+    span: 0.05,
+    spanTo: 0, // with a value above span: windows of every length from span to this, the mean over the lengths
+    // where a window's cost levels off, as its distance off straight in median half-widths (0: it does not, and the
+    // term is convex): a bend that cannot practically be made straight then costs about the same however sharp
+    // or wide it is, so the term does not widen it (straightTerm)
+    tolerance: 0,
+});
+// Window turn × length over the distance off straight it means: a window of length s with an even curvature k
+// turns by k·s and is off its chord by k·s²/8 in the middle, so √(s³·∫g''²) = k·s² is 8 times that distance.
+const TURN_PER_DISTANCE = 8;
 // Shaped bends (fitShaped): defaults of the costs, in units of one plain bend's cost λ per free second difference.
 // toFlat is neutral: it acts only through the reweighting, where it never changed a fit (PLAN §1.4b). Extremes and
 // inflections act through the shape search.
@@ -1004,6 +1023,25 @@ function levelingOf(spec) {
 }
 
 /**
+ * Leveled differences' straightening as fitLeveled reads it: spec.straightening over STRAIGHTENING_DEFAULTS, checked.
+ *
+ * @param {{straightening?: {amount?: number, span?: number, spanTo?: number}}} spec
+ * @returns {{amount: number, span: number, spanTo: number}}  amount ≥ 0 (median half-widths; 0: none), span in
+ *     (0, 0.5] and spanTo in [0, 0.5] (shares of the x range)
+ */
+function straighteningOf(spec) {
+    if (spec.straightening != null && typeof spec.straightening !== 'object')
+        throw new RangeError('leveled differences: straightening is { amount, span, spanTo, tolerance }, not a number');
+    const { amount, span, spanTo, tolerance } = { ...STRAIGHTENING_DEFAULTS, ...spec.straightening };
+    if (!(amount >= 0 && Number.isFinite(amount) && span > 0 && span <= 0.5 && spanTo >= 0 && spanTo <= 0.5
+        && tolerance >= 0 && Number.isFinite(tolerance))) {
+        throw new RangeError('leveled differences: straightening amount ≥ 0, span in (0, 0.5], spanTo in [0, 0.5] '
+            + 'and a finite tolerance ≥ 0 required');
+    }
+    return { amount, span, spanTo, tolerance };
+}
+
+/**
  * The ambition at which squared second differences halve a sine of a given period: leveled differences' knob,
  * a feature scale as the band's λ has one (thumb.js scaleLambda). Inside the region, where the half-width is the
  * median, S/G is pull·∫(g − t)² + a·∫g''² on [0, 1] (pull: ε, plus ω when the target is also the data's), which
@@ -1029,6 +1067,7 @@ export function scaleAmbition(scale, pull) {
  */
 export function leveledMaxAmbition(spec) {
     levelingOf(spec); // the spans do not move the top; read only so that a leveling out of range is refused here too
+    straighteningOf(spec);
     const nb = spec.nseg + (spec.deg ?? 3);
     return MAX_PENALTY_RATIO * (spec.epsilon + (spec.data?.weight ?? 0)) / (nb * spec.nseg ** 3); // λ₂ = a·G·nseg³
 }
@@ -1068,8 +1107,13 @@ function sharesBelow(nseg, deg, ts) {
  * nseg·Σ_r (ω_r(b) − ω_r(a))·(Δβ')_r², so a span counts each difference by the share of its B-spline inside the
  * span, whatever the number of segments. The weights are positive on every difference whose B-spline reaches
  * into the span, so its rise is zero only where the spline is level on the whole of it.
+ *
+ * With order 2 (the straightening) the same on the second differences: Σ v_r·(Δ²β')_r² ≈ (b − a)³·∫ₐᵇ g''², the
+ * square of the span's turn times its length (|g'(b) − g'(a)|·(b − a) where the curvature is constant), from
+ * g'' = Σ_r (Δ²β)_r·N_r(x)/step² with N_r of degree deg − 2, lumped as above: ∫ₐᵇ g''² ≈
+ * nseg³·Σ_r (ω_r(b) − ω_r(a))·(Δ²β')_r². Its turn is zero only where the spline is straight on the whole span.
  */
-function spanGroup(a, b, below, above, nseg, each) {
+function spanGroup(a, b, below, above, nseg, each, order = 1) {
     let first = 0;
     while (first < above.length - 1 && !(above[first] - below[first] > 0))
         first++;
@@ -1078,7 +1122,7 @@ function spanGroup(a, b, below, above, nseg, each) {
         last--;
     const weights = new Float64Array(last - first + 1);
     for (let r = first; r <= last; r++)
-        weights[r - first] = Math.max(0, above[r] - below[r]) * (b - a) * nseg;
+        weights[r - first] = Math.max(0, above[r] - below[r]) * ((b - a) * nseg) ** (2 * order - 1);
     return { a, b, first, weights, each };
 }
 
@@ -1091,10 +1135,44 @@ function spanGroup(a, b, below, above, nseg, each) {
  * ν·G/(sizes·(n + 1)), the mean over the positions and the lengths.
  */
 function spanTerm(spec) {
-    const { amount, span, spanTo } = levelingOf(spec);
+    const leveling = levelingOf(spec);
+    const pull = spec.epsilon + (spec.data?.weight ?? 0);
+    return windowTerm(spec, 1, leveling, 2 * pull * leveling.amount * (1 - leveling.span));
+}
+
+/**
+ * fitLeveled's straightening (PLAN §1.4h), or null without it: spanTerm's windows on the second differences
+ * (spanGroup's order 2), whose rises are then each window's turn times its length, √(s³·∫g''²), in median
+ * half-widths. A line costs nothing, so unlike the leveling it moves no steady trend. ν = (ε + ω)·M/(45·s²) is set
+ * on a parabola held to be one: g = (k/2)·(x − ½)² pays ν·s²·|k| in every window, and the pull toward a center
+ * that bends by K is (ε + ω)·(k − K)²/720 beside the chord, so such a fit would bend by K − 360·ν·s²/(ε + ω),
+ * its middle moved toward its chord by M. The fit is not held so: where the curvature keeps its sign the windows'
+ * costs telescope to the turn, however it is spread, and the fit keeps straight sides and gathers the bend
+ * between them (a center that bends by 16 at M = 1 on spans of 0.1: straight within 0.23 of each end, the bend
+ * tighter in the middle, 25). What M straightens whole is measured, not derived: a wiggle of 0.3 h, three periods
+ * on a line, at M = 0.2 on spans of 0.1, and in straight pieces at 0.1.
+ */
+function straightTerm(spec) {
+    const straightening = straighteningOf(spec);
+    const pull = spec.epsilon + (spec.data?.weight ?? 0);
+    return windowTerm(spec, 2, straightening, pull * straightening.amount / (45 * straightening.span ** 2),
+        TURN_PER_DISTANCE * straightening.tolerance);
+}
+
+/**
+ * spanTerm's and straightTerm's windows, on the differences of an order, each at a cost ν for its share. With a
+ * reach R > 0 a window's rise r costs φ(r) = R·(1 − e^(−r/R)) in place of r: as r below R, and leveling off at R
+ * beyond it (at r = R the next bit of rise costs e⁻¹ of what it does at 0, at 3R e⁻³). φ is concave, so the term is
+ * no longer convex; fitLeveled majorizes φ by its tangent, φ(r) ≤ φ(r₀) + e^(−r₀/R)·(r − r₀), and r by the
+ * quadratic as before, so the reweighting still never raises S, and it finds a minimum near where it starts.
+ * Returned: phi and its slope, the identity and 1 without a reach.
+ */
+function windowTerm(spec, order, { amount, span, spanTo }, nu, reach = 0) {
     if (!(amount > 0))
         return null;
     const deg = spec.deg ?? 3;
+    if (deg < order)
+        throw new RangeError(`leveled differences: windows on differences of order ${order} need degree ${order}`);
     const { nseg } = spec;
     const { s, nb } = prepare(spec);
     const G = spec.c.length;
@@ -1102,7 +1180,6 @@ function spanTerm(spec) {
     const windows = []; // [a, b, cost]
     const longest = Math.max(span, spanTo);
     const sizes = Math.min(SPAN_SIZES_MAX, 1 + Math.ceil((longest - span) * nseg * SPAN_STEPS));
-    const nu = 2 * pull * amount * (1 - span);
     for (let j = 0; j < sizes; j++) {
         const size = sizes > 1 ? span + (longest - span) * j / (sizes - 1) : span;
         const n = Math.ceil((1 - size) * nseg * SPAN_STEPS);
@@ -1112,11 +1189,11 @@ function spanTerm(spec) {
         }
     }
     const cuts = [...new Set([0, ...windows.flatMap(([a, b]) => [a, Math.min(b, 1)])])].sort((u, v) => u - v);
-    const shares = new Map(sharesBelow(nseg, deg, cuts).map((omega, k) => [cuts[k], omega]));
+    const shares = new Map(sharesBelow(nseg, deg - order + 1, cuts).map((omega, k) => [cuts[k], omega]));
     const groups = windows.map(([a, b, cost]) => spanGroup(a, b, shares.get(a), shares.get(Math.min(b, 1)), nseg,
-        cost));
+        cost, order));
     const rises = beta => {
-        const d = differences(Float64Array.from(beta, v => v / s), 1);
+        const d = differences(Float64Array.from(beta, v => v / s), order);
         return groups.map(({ first, weights }) => {
             let q = 0;
             for (let r = 0; r < weights.length; r++)
@@ -1124,7 +1201,9 @@ function spanTerm(spec) {
             return Math.sqrt(q);
         });
     };
-    return { groups, rises, cap: SPAN_WEIGHT_RATIO * pull * G / nb };
+    const phi = reach > 0 ? r => -reach * Math.expm1(-r / reach) : r => r;
+    const slope = reach > 0 ? r => Math.exp(-r / reach) : () => 1;
+    return { order, groups, rises, cap: SPAN_WEIGHT_RATIO * pull * G / nb, phi, slope };
 }
 
 /**
@@ -1174,12 +1253,17 @@ function spanTerm(spec) {
  *
  * @param {Phase2Spec & {leveling?: {amount?: number, span?: number, spanTo?: number}}} spec  leveling: the spans, M ≥ 0
  *     in median half-widths, span in (0, 0.5] and spanTo in [0, 0.5] as shares of the x range (LEVELING_DEFAULTS);
+ *     straightening: the same windows on the curvature (straightTerm; STRAIGHTENING_DEFAULTS, off), with a
+ *     window's cost leveling off past its tolerance if it has one (windowTerm), reweighted with the spans in the
+ *     same loop as weights on the second differences beside λ₂;
  *     its λ₁, λ₂, w1 and w2 are ignored. A data term is allowed
  * @param {{ambition: number, maxReweights?: number, delta?: number}} opts  ambition a ≥ 0; delta: the smoothing
  *     (SPAN_DELTA), for checking that it does not matter
  * @returns {Phase2Fit & {ed: number, iterations: number, converged: boolean, side: Int8Array, reweights: number,
- *     settled: boolean, spans: number, spanPenalty: number, levelStretches: number[][]|null}}
- *     spans: how many unsquared spans there are;
+ *     settled: boolean, spans: number, spanPenalty: number, levelStretches: number[][]|null,
+ *     straightPenalty: number, straightStretches: number[][]|null}}
+ *     spans: how many unsquared spans there are (the leveling's); straightPenalty and straightStretches: the
+ *     straightening's cost and the union of its windows that turn less than SPAN_LEVEL (null without it);
  *     objective: S with the spans' cost unsmoothed (spanPenalty); ed: of the last reweighted system (approximate
  *     with spans); settled: the smoothed S stopped falling (SPAN_TOL) before maxReweights; levelStretches (null
  *     without spans): the union of every span that rises less than SPAN_LEVEL (median h), as [from, to] shares
@@ -1190,29 +1274,49 @@ export function fitLeveled(spec, opts) {
     const base = leveledBase(spec, opts.ambition);
     let fit = fitIterated(base);
     const term = spanTerm(spec);
-    if (!term)
-        return { ...fit, reweights: 0, settled: true, spans: 0, spanPenalty: 0, levelStretches: null };
+    const straight = straightTerm(spec);
+    if (!term && !straight) {
+        return { ...fit, reweights: 0, settled: true, spans: 0, spanPenalty: 0, levelStretches: null,
+            straightPenalty: 0, straightStretches: null };
+    }
+    const terms = [term, straight].filter(Boolean);
     const maxReweights = opts.maxReweights ?? MAX_SPAN_REWEIGHTS;
     const delta = opts.delta ?? SPAN_DELTA;
-    const { groups, cap } = term;
-    const nd = base.nseg + (base.deg ?? 3) - 1;
-    const cost = (beta, size) => term.rises(beta).reduce((a, v, k) => a + groups[k].each * size(v), 0);
+    const nb = base.nseg + (base.deg ?? 3);
+    const costOf = (t, beta, size) => (t
+        ? t.rises(beta).reduce((a, v, k) => a + t.groups[k].each * t.phi(size(v)), 0) : 0);
+    const cost = (beta, size) => terms.reduce((a, t) => a + costOf(t, beta, size), 0);
     const smoothed = beta => phase2Objective(base, beta) + cost(beta, v => Math.hypot(v, delta));
+    // each term's majorizer as weights on its differences: the first's (the leveling) on the first differences,
+    // the second's (the straightening) on the second, beside the squared ones at the ambition
+    const weightsOf = (t, beta) => {
+        const rise = t.rises(beta);
+        const added = new Float64Array(nb - t.order);
+        t.groups.forEach(({ first, weights, each }, k) => {
+            const h = Math.hypot(rise[k], delta);
+            const scale = each * t.slope(h) / (2 * h);
+            for (let r = 0; r < weights.length; r++)
+                added[first + r] += scale * weights[r];
+        });
+        return added.map(v => Math.min(v, t.cap));
+    };
     let iterations = fit.iterations;
     let reweights = 0;
     let settled = false;
     let previous = smoothed(fit.beta);
     while (reweights < maxReweights) {
         reweights++;
-        const rise = term.rises(fit.beta);
-        const added = new Float64Array(nd);
-        groups.forEach(({ first, weights, each }, k) => {
-            const scale = each / (2 * Math.hypot(rise[k], delta));
-            for (let r = 0; r < weights.length; r++)
-                added[first + r] += scale * weights[r];
-        });
-        const w1 = added.map(v => Math.min(v, cap));
-        fit = fitIterated({ ...base, lambda1: 1, w1 }, { side: fit.side });
+        const step = { ...base };
+        if (term) {
+            step.lambda1 = 1;
+            step.w1 = weightsOf(term, fit.beta);
+        }
+        if (straight) {
+            const lambda2 = base.lambda2;
+            step.lambda2 = 1;
+            step.w2 = weightsOf(straight, fit.beta).map(v => v + lambda2);
+        }
+        fit = fitIterated(step, { side: fit.side });
         iterations += fit.iterations;
         const current = smoothed(fit.beta);
         const fell = previous - current;
@@ -1222,20 +1326,28 @@ export function fitLeveled(spec, opts) {
             break;
         }
     }
-    const rise = term.rises(fit.beta);
-    const stretches = [];
-    groups.map(({ a, b }, k) => [a, b, rise[k]]).filter(([, , v]) => v < SPAN_LEVEL).sort((u, v) => u[0] - v[0])
-        .forEach(([a, b]) => {
-            const open = stretches[stretches.length - 1];
-            if (open && a <= open[1])
-                open[1] = Math.max(open[1], b);
-            else
-                stretches.push([a, b]);
-        });
-    const spanPenalty = cost(fit.beta, v => v);
+    const stretchesOf = t => {
+        if (!t)
+            return null;
+        const rise = t.rises(fit.beta);
+        const stretches = [];
+        t.groups.map(({ a, b }, k) => [a, b, rise[k]]).filter(([, , v]) => v < SPAN_LEVEL)
+            .sort((u, v) => u[0] - v[0])
+            .forEach(([a, b]) => {
+                const open = stretches[stretches.length - 1];
+                if (open && a <= open[1])
+                    open[1] = Math.max(open[1], b);
+                else
+                    stretches.push([a, b]);
+            });
+        return stretches;
+    };
+    const spanPenalty = costOf(term, fit.beta, v => v);
+    const straightPenalty = costOf(straight, fit.beta, v => v);
     return {
-        ...fit, objective: phase2Objective(base, fit.beta) + spanPenalty, iterations, reweights, settled,
-        spans: groups.length, spanPenalty, levelStretches: stretches,
+        ...fit, objective: phase2Objective(base, fit.beta) + spanPenalty + straightPenalty, iterations, reweights,
+        settled, spans: term ? term.groups.length : 0, spanPenalty, levelStretches: stretchesOf(term),
+        straightPenalty, straightStretches: stretchesOf(straight),
         ms: performance.now() - start,
     };
 }
@@ -1256,9 +1368,8 @@ function leveledBase(spec, ambition) {
  * @returns {number}  unitless
  */
 export function leveledObjective(spec, beta, opts) {
-    const term = spanTerm(spec);
-    return phase2Objective(leveledBase(spec, opts.ambition), beta)
-        + (term ? term.rises(beta).reduce((a, v, k) => a + term.groups[k].each * v, 0) : 0);
+    const cost = t => (t ? t.rises(beta).reduce((a, v, k) => a + t.groups[k].each * t.phi(v), 0) : 0);
+    return phase2Objective(leveledBase(spec, opts.ambition), beta) + cost(spanTerm(spec)) + cost(straightTerm(spec));
 }
 
 /**

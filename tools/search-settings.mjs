@@ -70,9 +70,9 @@ const SCORE_DIGITS = 3; // decimals of a score in the report
 const APP_URL = 'http://localhost:8002/';
 // the knobs a link to the app can carry (src/ui/urlstate.js); the rounding limit is not a setting of the app
 const LINK_KNOBS = Object.freeze(['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'epsilon',
-    'logKappa', 'penalty', 'q', 'fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo', 'alpha',
-    'lambdaMode', 'featureScale', 'undersmooth', 'region', 'bootWeights', 'covariance', 'diff', 'family',
-    'anShare']);
+    'logKappa', 'penalty', 'q', 'fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo', 'straightening',
+    'straightSpan', 'straightTolerance', 'alpha', 'lambdaMode', 'featureScale', 'undersmooth', 'region',
+    'bootWeights', 'covariance', 'diff', 'family', 'anShare']);
 // A knob moved together with another: when the search tries another value of the first, it also tries every
 // value of each of these (one at a time, where it acts), and the value counts by the best of them. The ambition
 // is on another scale under each penalty and under each exponent of the power penalty, and a choice of λ has its

@@ -128,7 +128,7 @@ test('settings scored on worker threads score as they do in place, whatever the 
         assert.ok(table.columns.includes(name), name);
     // a name is in its knob's column; the knobs that do not act at a setting are named beside it
     const of = number => table.rows.filter(row => row.setting === number);
-    const leveling = 'fitScale dataWeight leveling levelSpan levelSpanTo';
+    const leveling = 'fitScale dataWeight leveling levelSpan levelSpanTo straightening straightSpan straightTolerance';
     const others = 'undersmooth bootWeights family anShare'; // of the other choices of λ and the other regions
     assert.ok(of(2).every(row => row.penalty === 'sparse'
         && row.inert === `bendLength extremumCost inflectionCost roundingLimit q ${leveling} ${others}`));

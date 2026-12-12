@@ -980,6 +980,74 @@ scores 1):
   without it. Left open should steps under this penalty be taken up again: the spans from the ends in the
   travel's form (they hold a step within the reach), and both terms searched with the other knobs.
 
+### 1.4h Straightening under leveled differences
+
+The leveling's windows on the curvature in place of the slope (2026-12-12, at Xan's question, now that straight is
+read as a share of a rise): every window [u, u + s] of a length s pays √(s³·∫ᵤ^(u+s) g''²), its turn times its
+length, at ν = (ε + ω)·M/(45·s²), and so is free only where the fit is straight on the whole of it (`fit.js`
+`straightTerm`, `spec.straightening` = { amount, span, spanTo }, `STRAIGHTENING_DEFAULTS` with amount 0). It is
+reweighted in fitLeveled's loop as weights on the second differences beside λ₂; a line costs nothing, so unlike the
+leveling it moves no steady trend. Where the curvature keeps its sign the costs telescope to the turn, so a fit
+keeps straight sides and gathers its bend between them; a wiggle of 0.3 h on a line comes out straight whole at
+M = 0.2 on spans of 0.1, in straight pieces at 0.1. The study's tables are in
+`localdata/search-results/2026-12-12-straightening` (this machine only).
+
+- **In the app** (since the study): "straightening, by" (M, 0 by default: off) and "straightening span" (5%)
+  under leveled differences, `straightening` and `straightSpan` in a link and in the tools' knobs (grids 0 to 0.1
+  and 3% to 30%), and a Fit panel row of the straight stretches, the union of the windows that turn less than 0.001
+  of a median half-width.
+- **A climb with it** (the fit's knobs and the band's feature scale, from the defaults, seeds 1 to 5;
+  `localdata/search-results/2026-12-12-climb-straightening`) moved the straightening 0 → 0.005, the leveling
+  0.2 → 0.15 and the straightening → 0.01, for 0.183 → 0.176, where the study had found it; 0.178 at seeds 6 to
+  10. At the result the fit's feature scale at 0.1 and the straightening span at 0.03 read 0.175, inside the
+  search's gain; the straightening reads 0.186, 0.181, 0.178, [0.176], 0.180, 0.202 and 0.217 from 0 to 0.1.
+- **A tolerance, so that a bend that cannot be made straight is not widened** (at Xan's request, the softer of
+  two forms he was offered): a window off straight by d (its turn × length over 8, which on an even curvature is its
+  distance off its chord) costs τ·(1 − e^(−d/τ)) in place of d, the same below τ and leveling off beyond it
+  (`straightening.tolerance`, the knob `straightTolerance`, 0 by default: none). Not convex: majorize-minimize by
+  the tangent of the exponential and the quadratic of the norm, from the fit without the spans, so it still
+  never raises S and stops at a minimum near that start. On a step of 6 h (spans of 0.1) the straightening widened
+  the 10%-to-90% rise from 0.183 of x to 0.225 and 0.268 at M 0.1 and 0.2; with a tolerance of 0.05 to 0.5 it is
+  0.183 to 0.185, and a wiggle of 0.3 h on a line is still straightened whole at M 0.2.
+  Measured on the reviewed targets at seeds 1 to 5 / 6 to 10 (`localdata/search-results/2026-12-12-straight-tolerance`),
+  the leveling at 0.15 and 0.2, spans of 0.05 and 0.1, M 0.01 to 0.2 and τ 0.05 to 0.5 (80 settings): the best is the
+  leveling at 0.15 with M 0.05 on spans of 0.1 and τ 0.1, 0.128 + 0.2 × 0.204 = 0.168 and 0.130 + 0.2 × 0.205 =
+  0.170, against 0.183 / 0.184 at the defaults and 0.176 / 0.178 for the best without a tolerance. Its neighbors
+  lie along M·τ about constant: M 0.1 with τ 0.05 0.170 / 0.173, M 0.02 with τ 0.2 0.174 / 0.176, M 0.05 with τ
+  0.05 0.174 / 0.177 (with τ 0.2 0.177 / 0.179). Per data set at the best, both seed sets: better by 0.10 to 0.24
+  on the line, the sparse middle, the share rise, CO2 growth, the skewed sine and the fanning line, by 0.02 to 0.10
+  on the very noisy line, bike sharing, the annual ozone, dog ages, Cleveland's curve, decline-flat, Tukey's coal,
+  the sine, the Kyoto blossoms and methane; the Nile and the step within 0.01; worse on gapminder (0.009 to 0.171),
+  Lees Ferry (0.044 to 0.141), the sea ice, ozone and wind, GISTEMP, the commute, the age groups, Montana's monthly
+  deaths and by 0.01 to 0.03 several more. 40 of the 9,800 runs did not settle, most at M 0.2 with τ 0.05; at the
+  best one in 245 (the age groups).
+
+Measured on the 49 reviewed targets, score + 0.2 × bending, at seeds 1 to 5 / 6 to 10, the rest at the defaults
+(0.183 / 0.184 without it):
+
+| span \ M | 0.0025 | 0.005 | 0.01 | 0.02 | 0.05 | 0.1 | 0.2 |
+|---|---|---|---|---|---|---|---|
+| 0.05 | 0.182 / 0.182 | 0.181 / 0.181 | 0.180 / 0.181 | 0.189 / 0.190 | 0.202 / 0.204 | 0.219 / 0.220 | 0.242 / 0.244 |
+| 0.1 | 0.182 / 0.183 | 0.182 / 0.182 | 0.182 / 0.182 | 0.185 / 0.186 | 0.201 / 0.203 | 0.220 / 0.221 | 0.245 / 0.245 |
+| 0.2 | 0.183 / 0.183 | 0.183 / 0.184 | 0.184 / 0.185 | 0.188 / 0.189 | 0.193 / 0.194 | 0.217 / 0.217 | 0.241 / 0.241 |
+| 0.3 | 0.183 / 0.184 | 0.184 / 0.185 | 0.186 / 0.187 | 0.189 / 0.191 | 0.194 / 0.194 | 0.219 / 0.218 | 0.242 / 0.241 |
+
+- **It straightens the lines and widens tight bends.** At M = 0.05 on spans of 0.1 (seeds 1 to 5): the line 0.464
+  to 0.212, the sparse middle 0.368 to 0.173, CO2 growth 0.389 to 0.226, the share rise, the fanning line and the
+  very noisy line by 0.11 to 0.18; and the Nile 0.141 to 0.647, Lees Ferry 0.044 to 0.401, xkcd's curve fitting
+  0.001 to 0.160, a dozen more by 0.03 to 0.15. The mean score is never lower than without it; the small gains
+  at M 0.005 to 0.01 are the bending's.
+- **With the leveling lower it gains.** The leveling at 0.15 with the straightening at 0.01 on spans of 0.05:
+  0.133 + 0.2 × 0.214 = 0.176 at seeds 1 to 5 and 0.135 + 0.2 × 0.215 = 0.178 at 6 to 10, both mean scores below the
+  defaults' (0.138); neighbors 0.175 to 0.184 (M 0.005 to 0.02, spans of 0.05 and 0.1, the leveling 0.125, the fit's
+  feature scale 0.1 and 0.16). Better by more than 0.01 at both seed sets on the skewed sine (0.13 to 0.17), three
+  of the four lines (not the very noisy one), the share rise, the annual ozone, decline-flat, dog ages, Tukey's
+  coal, the commute, Cleveland's curve and methane; worse by 0.01 to 0.04 on the step, the two ramps, the sparse
+  plateau, the age groups, the noise, CO2 growth, the sea ice, gapminder and a few others. The leveling at 0.15
+  alone reads 0.1860 / 0.1885.
+- **Cost:** the scoring of 245 runs took 1.9 to 3.0 s against 1.7 to 1.9 s without it; in all 100 scorings every
+  fit settled and none left its region.
+
 ### 1.5 Reporting (display honesty)
 
 - Every phase-2 fit is re-checked against the region on the check grid and at the data x: largest ratio
@@ -1608,6 +1676,11 @@ the default fit, toward straight, is a line.
       alike, level with λ by GCV (0.181, 0.185). 0.2 is the default in the app and the tools and on the
       leveling's grid; the readouts pinned in the tests at 0.25 are kept with it named, beside the app's at 0.2
       (the Nile ED 2.999, largest ratio 0.8613; the ramp in Aₙ ED 3.95). targets/README.md has the table.
+- [x] Straightening under leveled differences (§1.4h, 2026-12-12): the leveling's windows on the curvature, off
+      by default. Alone it trades the lines against tight bends; with the leveling at 0.15 and the straightening
+      at 0.01 on spans of 0.05 it reads 0.176 / 0.178 at seeds 1 to 5 / 6 to 10, against the defaults' 0.183 /
+      0.184. A setting of the app, a link and the tools' knobs (`straightening`, `straightSpan`), with a Fit panel
+      row of the straight stretches.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

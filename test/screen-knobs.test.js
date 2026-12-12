@@ -14,7 +14,7 @@ import {
     AN_MAX_SEGMENTS as APP_AN_MAX_SEGMENTS,
 } from '../src/ui/urlstate.js';
 import { WEIGHTS } from '../src/core/bootstrap.js';
-import { SHAPE_DEFAULTS, LEVELING_DEFAULTS } from '../src/core/fit.js';
+import { SHAPE_DEFAULTS, LEVELING_DEFAULTS, STRAIGHTENING_DEFAULTS } from '../src/core/fit.js';
 
 // The default region until 2026-12-09, the bootstrap band at a feature scale of 8%: the tests whose numbers were
 // read in it, and are not about what the default is, name it and keep them.
@@ -66,6 +66,12 @@ test('the screen\'s defaults are the app\'s', () => {
         has(`${knob}: ${KNOB_DEFAULTS[knob]},`);
     has('levelSpanTo: LEVELING_DEFAULTS.spanTo,');
     assert.equal(KNOB_DEFAULTS.levelSpanTo, LEVELING_DEFAULTS.spanTo);
+    // the straightening's are the fitter's: off, on spans of 5%
+    has('straightening: STRAIGHTENING_DEFAULTS.amount,');
+    has('straightSpan: STRAIGHTENING_DEFAULTS.span,');
+    has('straightTolerance: STRAIGHTENING_DEFAULTS.tolerance,');
+    assert.deepEqual([KNOB_DEFAULTS.straightening, KNOB_DEFAULTS.straightSpan, KNOB_DEFAULTS.straightTolerance],
+        [STRAIGHTENING_DEFAULTS.amount, STRAIGHTENING_DEFAULTS.span, STRAIGHTENING_DEFAULTS.tolerance]);
     // the taper at the ends of x was taken out: neither the app nor the tools have a setting named for it
     for (const knob of ['taperReach', 'taperStraight', 'taperFlat', 'taperLevel']) {
         assert.equal(knob in KNOB_DEFAULTS, false, knob);
@@ -117,7 +123,8 @@ test('a knob that does not act at a setting does not tell two settings apart', (
     const shaped = { ...KNOB_DEFAULTS, penalty: 'shaped' };
     const sparse = { ...KNOB_DEFAULTS, penalty: 'sparse' };
     const gcv = { ...KNOB_DEFAULTS, lambdaMode: 'gcv' };
-    const LEVELED = ['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo'];
+    const LEVELED = ['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo', 'straightening',
+        'straightSpan', 'straightTolerance'];
     // in the P-spline band with λ by feature scale: not the undersmoothing, nor the other regions' own knobs
     const OTHERS = ['undersmooth', 'bootWeights', 'family', 'anShare'];
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, shaped)),
@@ -277,6 +284,22 @@ test('the Nile under each penalty, and in a region at other knobs, as the app sh
         // a feature scale says nothing under GCV
         assert.deepEqual(regionAt(nile.x, nile.y, { ...from, lambdaMode: 'gcv', featureScale: 0.3 }).half, gcv.half);
     }
+});
+
+test('leveled differences: the straightening is read from its two knobs, and is off at the defaults', () => {
+    const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
+    const region = defaultRegion(nile.x, nile.y);
+    const plain = fitAt(region, KNOB_DEFAULTS);
+    // a span says nothing without an amount: the fit is the plain one, to the last bit
+    assert.deepEqual(fitAt(region, { ...KNOB_DEFAULTS, straightSpan: 0.2 }).g, plain.g);
+    const straightened = fitAt(region, { ...KNOB_DEFAULTS, straightening: 0.01 });
+    assert.notDeepEqual(straightened.g, plain.g);
+    assert.equal(straightened.settled, true);
+    assert.equal(straightened.leaves, false);
+    assert.notDeepEqual(fitAt(region, { ...KNOB_DEFAULTS, straightening: 0.01, straightSpan: 0.1 }).g, straightened.g);
+    assert.deepEqual(fitAt(region, { ...KNOB_DEFAULTS, straightTolerance: 0.2 }).g, plain.g);
+    assert.notDeepEqual(fitAt(region, { ...KNOB_DEFAULTS, straightening: 0.01, straightTolerance: 0.2 }).g,
+        straightened.g);
 });
 
 test('leveled differences: the Nile as the app shows it, with the data term\'s observations', () => {

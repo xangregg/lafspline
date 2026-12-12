@@ -11,7 +11,8 @@ import { makeAnchors, anchorTuples } from '../core/anchors.js';
 import {
     MAX_N, MAX_SEGMENTS, LOG_KAPPA_RANGE, EPSILON_RANGE, AN_MAX_SEGMENTS, TAU_RANGE,
     BEND_LENGTH_RANGE, FLAT_WIDTH_RANGE, SHAPE_COST_RANGE, POWER_RANGE, FEATURE_SCALE_START, BOOT_REGIONS,
-    DATA_WEIGHT_RANGE, LEVELING_RANGE, LEVEL_SPAN_RANGE, LEVEL_SPAN_TO_RANGE,
+    DATA_WEIGHT_RANGE, LEVELING_RANGE, LEVEL_SPAN_RANGE, LEVEL_SPAN_TO_RANGE, STRAIGHTENING_RANGE, STRAIGHT_SPAN_RANGE,
+    STRAIGHT_TOLERANCE_RANGE,
 } from './urlstate.js';
 import { fmtExp } from './format.js';
 import { infoIcon, setInfo } from './info.js';
@@ -286,6 +287,27 @@ const TIPS = {
         + 'at most 8 lengths, each counted alike), so that no one length marks the fit. The longer spans level '
         + 'more at the same number: the rise that is leveled whole grows with the mean of the two lengths, as '
         + 'the line under the leveling shows.',
+    straightening: 'How much of the fit is straightened (0: none, the default). Turned up, wiggles and gentle '
+        + 'curves go where the region leaves room, and more of the fit is exactly straight.\n'
+        + 'The same idea as the leveling, on the bends in place of the rises: the fit pays for how much it turns '
+        + 'within every span of x of the length below, wherever the span lies, for the turn itself, not its square. '
+        + 'A small turn is then cheaper to take out whole than to keep. A straight line costs nothing, so unlike '
+        + 'the leveling it does not move a steady trend\'s ends; a curve that bends one way keeps straight sides '
+        + 'and gathers its bend between them, and a bend tighter than a span is widened.\n'
+        + 'The number is in half-widths of the region: on a parabola held to stay one it is about how far the '
+        + 'middle would move toward its chord. Small values do the most good: on the targets 0.005 to 0.02 '
+        + 'helped, and 0.05 and more widened tight bends (a step, the Nile\'s drop) more than it straightened '
+        + 'lines. Like the leveling it does not shrink with the feature scale.',
+    straightSpan: 'The length of the spans whose turn is charged, as a share of the x range. A straight stretch '
+        + 'is made of whole spans, so none is shorter than this, and a bend tighter than a span is widened toward '
+        + 'a span\'s length where the region leaves room, so a short span keeps bends sharper.',
+    straightTolerance: 'Where a span\'s cost levels off, as its distance off a straight line in half-widths of the '
+        + 'region (0: it does not, the default). A span that is off straight by less than this is straightened as '
+        + 'without it; one that is off by more costs about the same however much more, so a bend that cannot '
+        + 'practically be made straight (a step, a sharp drop) is left to the other costs and not widened. The '
+        + 'leveling off is smooth: at this distance the next bit costs about a third of what it does near '
+        + 'straight, at three times it a twentieth. With it the fit is a minimum near the fit without the spans, '
+        + 'not the only one.',
     q: 'The power on the size of each second difference:\n'
         + '- **2**: the squared differences.\n'
         + '- **1**: ℓ₁ trend filtering, straight pieces joined by kinks.\n'
@@ -833,6 +855,8 @@ export function createControls(container, state, onChange, examples = [], local 
         v => `${Math.round(100 * v)}%`);
     const levelSpanTo = slider('levelSpanTo', LEVEL_SPAN_TO_RANGE[0], LEVEL_SPAN_TO_RANGE[1], LEVEL_SPAN_STEP,
         v => `${Math.round(100 * v)}%`);
+    const straightSpan = slider('straightSpan', STRAIGHT_SPAN_RANGE[0], STRAIGHT_SPAN_RANGE[1], LEVEL_SPAN_STEP,
+        v => `${Math.round(100 * v)}%`);
     const leveledHint = el('span', { class: 'field-hint' });
     const levelingBox = el('div', {}, [
         field('data term ω', numberInput('dataWeight', { min: DATA_WEIGHT_RANGE[0], max: DATA_WEIGHT_RANGE[1],
@@ -841,6 +865,11 @@ export function createControls(container, state, onChange, examples = [], local 
             max: LEVELING_RANGE[1], step: 'any' }), leveledHint]), TIPS.leveling),
         field('leveling span', levelSpan.row, TIPS.levelSpan),
         field('longest span', levelSpanTo.row, TIPS.levelSpanTo),
+        field('straightening, by', numberInput('straightening', { min: STRAIGHTENING_RANGE[0],
+            max: STRAIGHTENING_RANGE[1], step: 'any' }), TIPS.straightening),
+        field('straightening span', straightSpan.row, TIPS.straightSpan),
+        field('straightening tolerance', numberInput('straightTolerance', { min: STRAIGHT_TOLERANCE_RANGE[0],
+            max: STRAIGHT_TOLERANCE_RANGE[1], step: 'any' }), TIPS.straightTolerance),
     ]);
     const costAttrs = { min: SHAPE_COST_RANGE[0], max: SHAPE_COST_RANGE[1], step: 0.5 };
     const shapeCosts = el('div', { class: 'row' }, [
@@ -1034,6 +1063,8 @@ export function createControls(container, state, onChange, examples = [], local 
             levelSpan.set(st.levelSpan);
         if (document.activeElement !== levelSpanTo.input)
             levelSpanTo.set(st.levelSpanTo);
+        if (document.activeElement !== straightSpan.input)
+            straightSpan.set(st.straightSpan);
         leveledHint.textContent = st.leveling > 0
             ? `a trend rising less than about ${fmtExp(leveledRise(st))} half-widths across x is leveled`
             : 'no leveling: squared second differences alone';

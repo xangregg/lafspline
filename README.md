@@ -75,12 +75,18 @@ entirely; a steeper one keeps its slope and has each end moved toward the other 
 sharp with spans of 20% or more; at the defaults the squared differences round the fit and it is soft (measured
 on a line: half that rise keeps nothing, just below it a tenth, twice it 40%). The readouts list the stretches
 that came out level. With M at 0 the penalty is the squared differences at the feature scale.
+The **straightening** (off by default) is the same idea on the bends: each window of a given length pays
+√(s³·∫g″²), its turn times its length, so a small turn is taken out whole and a stretch can be exactly straight. A
+straight line costs nothing; a curve that bends one way keeps straight sides and gathers its bend between them, and
+a bend tighter than a span is widened, unless a tolerance is set: then a window's cost levels off once it is that
+far off straight, so a bend that cannot practically be made straight is left alone. The readouts list the stretches
+that came out straight.
 A least-squares term on the observations themselves can be added beside the pull to the region's center (the
 data term ω, off by default).
 
 It is solved by majorize-minimize (iteratively reweighted squared differences), which approaches the minimizer,
-and the readouts say whether the iteration settled. The fit is smooth: no piece is exactly straight, and nothing
-is counted, so the readouts give no bends, extremes or inflections.
+and the readouts say whether the iteration settled. The fit is smooth: no piece is exactly straight unless the
+straightening makes it so, and nothing is counted, so the readouts give no bends, extremes or inflections.
 
 What it gives up: a step. A sudden change of level is rounded, where shaped bends keep it sharp. On the reviewed
 targets (the repository's 35 data sets, signals at five seeds and at up to three sizes each, their own n and for

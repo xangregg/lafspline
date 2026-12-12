@@ -21,7 +21,7 @@ import { defaultSegments } from '../core/pspline.js';
 import {
     regionSpec, leavingAmbition, fitIterated, fitSparse, sparseLambdas, fitShaped, shapedLambdas, splineValues,
     fitPower, powerLambdas, fitLeveled, scaleAmbition,
-    LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS,
+    LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS, STRAIGHTENING_DEFAULTS,
 } from '../core/fit.js';
 import { ladder } from '../core/ladder.js';
 import { makeAnchors, boundBand } from '../core/anchors.js';
@@ -156,6 +156,12 @@ const state = {
     leveling: 0.2,
     levelSpan: 0.1,
     levelSpanTo: LEVELING_DEFAULTS.spanTo,
+    // the straightening (fit.js fitLeveled's windows on the curvature, PLAN §1.4h): their weight, in median
+    // half-widths (0: none, the default), their length, a share of the x range, and where a window's cost levels
+    // off, its distance off straight in median half-widths (0: it does not)
+    straightening: STRAIGHTENING_DEFAULTS.amount,
+    straightSpan: STRAIGHTENING_DEFAULTS.span,
+    straightTolerance: STRAIGHTENING_DEFAULTS.tolerance,
     ambitionFrom: 'ratio', // the ambition knob: 'ratio' (a/ε, logRatio) | 'star' (decades from a*, ambition)
     logRatio: -2, // log₁₀ a/ε: the ambition against the pull toward the region's center
     ambition: -3.4, // decades from a*, the largest ambition before the fit leaves the region
@@ -467,7 +473,8 @@ function starKey(st, data) {
     else if (st.penalty === 'power')
         shape = [st.q, st.flat];
     else if (st.penalty === 'leveled')
-        shape = [st.leveling, st.levelSpan, st.levelSpanTo, st.dataWeight];
+        shape = [st.leveling, st.levelSpan, st.levelSpanTo, st.straightening, st.straightSpan, st.straightTolerance,
+            st.dataWeight];
     return [regionKey(st, data), st.penalty, ...shape, st.logKappa, st.epsilon, constraintKey(st)].join('|');
 }
 
@@ -518,6 +525,8 @@ function phase2Options(st, data) {
     const leveled = st.penalty === 'leveled';
     return { flat: st.flat, kappa: 10 ** st.logKappa, epsilon: st.epsilon,
         leveling: leveled ? { amount: st.leveling, span: st.levelSpan, spanTo: st.levelSpanTo } : undefined,
+        straightening: leveled ? { amount: st.straightening, span: st.straightSpan, tolerance: st.straightTolerance }
+            : undefined,
         // the data term is leveled differences' alone: the counting penalties do not take one (fit.js)
         data: leveled && st.dataWeight > 0 ? { x: data.x, y: data.y, weight: st.dataWeight } : undefined,
         shape: shaped ? { length: st.bendLength, extremum: st.extremumCost, inflection: st.inflectionCost,
@@ -563,12 +572,12 @@ function computeFit(st, region, star, data) {
     let fit;
     let spansHold = false;
     if (leveled) {
-        fit = fitLeveled({ ...spec, leveling: opts.leveling }, { ambition: a });
+        fit = fitLeveled({ ...spec, leveling: opts.leveling, straightening: opts.straightening }, { ambition: a });
         // The unsquared spans' costs do not shrink with the ambition, so they can hold the fit outside the region
         // at every ambition by themselves: then the basis is not to blame, and the warning must not say it is.
-        if (star.unreachable && fit.spans > 0) {
-            const plain = fitLeveled({ ...spec, leveling: { ...opts.leveling, amount: 0 } },
-                { ambition: star.ambition });
+        if (star.unreachable && (fit.spans > 0 || fit.straightStretches)) {
+            const plain = fitLeveled({ ...spec, leveling: { ...opts.leveling, amount: 0 },
+                straightening: { ...opts.straightening, amount: 0 } }, { ambition: star.ambition });
             spansHold = plain.maxRatio <= 1 + LEAVE_TOL;
         }
     }
@@ -605,22 +614,26 @@ function computeFit(st, region, star, data) {
         leavingAtData: atData, opts, knots, anchors: opts.anchors, spansHold };
 }
 
-/** The Fit panel's rows for leveled differences: the stretches the spans' cost made level, and the data term. */
+/**
+ * The Fit panel's rows for leveled differences: the stretches the spans' cost made level, those the straightening
+ * made straight, and the data term.
+ */
 function addLeveledRows(add, st, an, fit) {
+    // the spans are shares of the spline's range, not of the region's grid (Aₙ's is one x per interval)
+    const { xl, xr } = fit.knots;
+    const x = share => fmt(xl + share * (xr - xl));
+    // a stretch that reaches an end of x: the spans' ends are sums of steps, so the last is 1 only to rounding
+    const first = from => from <= STRETCH_END_TOL;
+    const last = to => to >= 1 - STRETCH_END_TOL;
+    const stretchText = stretches => stretches.map(([from, to]) => {
+        if (first(from) && last(to))
+            return 'all of x';
+        if (first(from))
+            return `x ≤ ${x(to)}`;
+        return last(to) ? `x ≥ ${x(from)}` : `${x(from)} to ${x(to)}`;
+    });
     if (fit.levelStretches) {
-        // the spans are shares of the spline's range, not of the region's grid (Aₙ's is one x per interval)
-        const { xl, xr } = fit.knots;
-        const x = share => fmt(xl + share * (xr - xl));
-        // a stretch that reaches an end of x: the spans' ends are sums of steps, so the last is 1 only to rounding
-        const first = from => from <= STRETCH_END_TOL;
-        const last = to => to >= 1 - STRETCH_END_TOL;
-        const parts = fit.levelStretches.map(([from, to]) => {
-            if (first(from) && last(to))
-                return 'all of x';
-            if (first(from))
-                return `x ≤ ${x(to)}`;
-            return last(to) ? `x ≥ ${x(from)}` : `${x(from)} to ${x(to)}`;
-        });
+        const parts = stretchText(fit.levelStretches);
         const longest = Math.max(st.levelSpan, st.levelSpanTo);
         const lengths = longest > st.levelSpan ? `${fmt(100 * st.levelSpan)}% to ${fmt(100 * longest)}%`
             : `${fmt(100 * st.levelSpan)}%`;
@@ -642,6 +655,29 @@ function addLeveledRows(add, st, an, fit) {
             + 'round the fit: with spans of 10% and a feature scale of 13%, the defaults, about a tenth of such '
             + 'a rise is left, and a trend of twice it keeps about 40% of its rise. The cost is in units of the '
             + 'pull toward the center and the data, so the knobs mean the same at every feature scale.');
+    }
+    if (fit.straightStretches) {
+        const parts = stretchText(fit.straightStretches);
+        add('straight stretches', parts.length ? parts.join(', ') : 'none', `straightening by `
+            + `${fmt(st.straightening)} on spans of ${fmt(100 * st.straightSpan)}% of x`
+            + (st.straightTolerance > 0 ? `, a span's cost leveling off past ${fmt(st.straightTolerance)} `
+                + 'half-widths off straight' : '') + '. Straight means a span that '
+            + 'turns by less than 0.001 of the region\'s median half-width over its length: the cost is smoothed '
+            + 'below 0.0001, so no turn is exactly zero',
+        'For every span of that length, wherever it lies, the fit pays for how much it turns there (its change of '
+            + 'slope, root-mean-square, times the span\'s length), not for that squared. The sum is still convex. A '
+            + 'small turn is then cheaper to take out whole than to keep, so a stretch can be exactly straight, and '
+            + 'a straight line costs nothing. Where the fit bends one way, the spans\' costs add up to its whole '
+            + 'turn however it is spread, so the fit keeps straight sides and gathers its bend between them: it '
+            + 'straightens wiggles and gentle curves, and it widens a bend that is tighter than a span. The number '
+            + 'is set on a parabola held to stay one, whose middle it would move toward its chord by about that '
+            + 'many half-widths; the fit is not held so, and what it straightens whole is measured, not derived '
+            + '(a wiggle of 0.3 half-widths, three periods on a line, at 0.2 on spans of 10%). The cost is in units '
+            + 'of the pull toward the center and the data, as the leveling\'s. With a tolerance, a span\'s cost levels '
+            + 'off once it is that far off straight (smoothly: τ·(1 − e^(−d/τ)) in its distance d), so a bend that '
+            + 'cannot practically be made straight costs about the same however sharp or wide it is, and is not '
+            + 'widened. The sum is then not convex: the fit is a minimum near the fit without the spans, where the '
+            + 'reweighting starts.');
     }
     add('data term ω', fmt(st.dataWeight), st.dataWeight > 0
         ? `least squares of the observations, per ${an ? 'interval' : 'check-grid point'} and in median half-widths: `
@@ -703,11 +739,15 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
     const shownAt = fit.leveled ? 'The fit shown is at the feature scale\'s ambition.'
         : 'The fit shown is at the smallest ambition searched.';
     if (star.unreachable && fit.spansHold) {
-        sel.append('p').attr('class', 'warning').text(`The leveling (by ${fmt(st.leveling)}) holds the fit `
-            + `outside ${an ? 'Aₙ' : 'the region'} at `
+        const holding = [st.leveling > 0 ? `the leveling (by ${fmt(st.leveling)})` : '',
+            st.straightening > 0 ? `the straightening (by ${fmt(st.straightening)})` : ''].filter(Boolean)
+            .join(' and ');
+        const both = st.leveling > 0 && st.straightening > 0;
+        sel.append('p').attr('class', 'warning').text(`${holding[0].toUpperCase()}${holding.slice(1)} hold`
+            + `${both ? '' : 's'} the fit outside ${an ? 'Aₙ' : 'the region'} at `
             + `every ambition: the largest ${ratio} is ${fmt(star.fit.maxRatio)} at the smallest ambition searched, `
-            + 'and without it the fit there is inside. It does not shrink with the feature scale; a smaller value '
-            + `brings the fit back. ${shownAt}`);
+            + `and without ${both ? 'them' : 'it'} the fit there is inside. ${both ? 'They do' : 'It does'} not `
+            + `shrink with the feature scale; a smaller value brings the fit back. ${shownAt}`);
     }
     else if (star.unreachable && fit.anchors) {
         sel.append('p').attr('class', 'warning').text(`No fit through the ${fit.anchors.x.length === 1 ? 'anchor'
@@ -820,11 +860,14 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
     if (fit.leveled) {
         penaltyNote = 'a·∫g″² with x in [0, 1]: squared second differences, as in an ordinary P-spline, the same '
             + 'everywhere. '
-            + 'Straighter everywhere, smoothly; no piece is exactly straight' + (fit.levelStretches
-            ? ', and level stretches come from the leveling alone, a cost on the rise of spans that is not '
-                + 'squared. Convex; by majorize-minimize (iteratively reweighted squared differences) for the '
-                + 'leveling, which approaches the minimizer'
-            : ' or level. Convex, so the fit is the exact minimizer once the iteration settles');
+            + (fit.straightStretches ? 'Straighter everywhere, smoothly, and exactly straight only where the '
+                + 'straightening, a cost on the turn of spans that is not squared, takes a turn out'
+                : 'Straighter everywhere, smoothly; no piece is exactly straight')
+            + (fit.levelStretches ? ', and level stretches come from the leveling alone, a cost on the rise of '
+                + 'spans that is not squared' : fit.straightStretches ? '' : ' or level')
+            + (fit.levelStretches || fit.straightStretches ? '. Convex; by majorize-minimize (iteratively '
+                + 'reweighted squared differences) for the unsquared spans, which approaches the minimizer'
+                : '. Convex, so the fit is the exact minimizer once the iteration settles');
     }
     add('penalty', penaltyName, penaltyNote);
     if (fit.leveled)
@@ -848,7 +891,7 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
         : `the center`}${fit.opts.data ? ' and the observations' : ''} as data${an ? ''
         : ` (band: ${fmt(region.params.ed)})`}${fit.sparse
         ? '; about the polynomial\'s coefficients plus one per free difference' : ''}${fit.levelStretches
-        ? '; of the last reweighted system, approximate for the unsquared spans' : ''}`);
+        || fit.straightStretches ? '; of the last reweighted system, approximate for the unsquared spans' : ''}`);
     add('κ', fmtExp(fit.opts.kappa), 'weight on the squared distance outside the region');
     let pullNote = 'weight on the squared distance from the center';
     if (an)
@@ -879,7 +922,7 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
             + 'slope together (a slope there is that line\'s): the straight bridge is the least ambitious way to '
             + 'reach it.');
     }
-    if (fit.power || fit.levelStretches) {
+    if (fit.power || fit.levelStretches || fit.straightStretches) {
         add('solver', `${fit.iterations} solves`, `majorize-minimize: ${fit.reweights} reweighting`
             + `${fit.reweights === 1 ? '' : 's'}; ${fit.settled ? 'the objective settled' : 'not settled'}`);
     }
@@ -1641,8 +1684,8 @@ async function startup() {
                 if (!star) {
                     const opts = phase2Options(st, data);
                     star = leavingAmbition({ ...regionSpec(region, { ...opts, ambition: 0 }), shape: opts.shape,
-                        q: opts.q, leveling: opts.leveling }, { sparse: st.penalty === 'sparse',
-                        shaped: st.penalty === 'shaped', power: st.penalty === 'power',
+                        q: opts.q, leveling: opts.leveling, straightening: opts.straightening },
+                    { sparse: st.penalty === 'sparse', shaped: st.penalty === 'shaped', power: st.penalty === 'power',
                         leveled: st.penalty === 'leveled' });
                     remember(starCache, sk, star);
                 }

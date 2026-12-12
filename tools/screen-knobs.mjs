@@ -48,7 +48,7 @@ import { FLAT_RISE } from '../src/core/targets.js';
 import {
     regionSpec, fitShaped, fitSparse, fitPower, fitIterated, fitLeveled, shapedLambdas, sparseLambdas, powerLambdas,
     shapedMaxAmbition, sparseMaxAmbition, powerMaxAmbition, maxAmbition, leveledMaxAmbition, scaleAmbition,
-    splineValues, LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS,
+    splineValues, LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS, STRAIGHTENING_DEFAULTS,
 } from '../src/core/fit.js';
 
 // The app's defaults (src/ui/main.js `state` and computeBand), repeated here because src/ui needs a browser.
@@ -100,6 +100,12 @@ export const KNOB_DEFAULTS = Object.freeze({
     leveling: 0.2, // M, the leveling: median half-widths (0: none)
     levelSpan: 0.1, // the length of the leveling's spans, share of the x range
     levelSpanTo: LEVELING_DEFAULTS.spanTo, // above levelSpan: lengths from the span to this; else the one length
+    // the straightening (fitLeveled's windows on the curvature, PLAN §1.4h): its weight in median half-widths
+    // (0: none), and the windows' length, a share of the x range
+    straightening: STRAIGHTENING_DEFAULTS.amount,
+    straightSpan: STRAIGHTENING_DEFAULTS.span,
+    // where a window's cost levels off: its distance off straight, median half-widths (0: it does not)
+    straightTolerance: STRAIGHTENING_DEFAULTS.tolerance,
     // the region: its coverage, and for the two bands how their P-spline's λ is chosen (main.js lambdaMode: by
     // feature scale, by GCV or AIC, or by a rule of thumb), with the feature scale or the undersmoothing that
     // goes with the choice
@@ -147,6 +153,11 @@ export const KNOB_VALUES = Object.freeze({
     leveling: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.5, 1],
     levelSpan: [0.1, 0.15, 0.2, 0.3, 0.4],
     levelSpanTo: [0, 0.25, 0.4, 0.5],
+    // the straightening's around the values a study tried (PLAN §1.4h): above 0.05 it widened the tight bends
+    // more than it straightened the lines at every span tried
+    straightening: [0, 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1],
+    straightSpan: [0.03, 0.05, 0.1, 0.2, 0.3],
+    straightTolerance: [0, 0.05, 0.1, 0.2, 0.5, 1],
     alpha: [0.7, 0.8, 0.85, 0.9, 0.95, 0.99],
     lambdaMode: ['scale', 'gcv', 'aic', 'silverman', 'rot'], // without 'given': one λ means nothing across data sets
     featureScale: [0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3],
@@ -169,7 +180,8 @@ export const METHOD_KNOBS = Object.freeze(['region', 'bootWeights', 'covariance'
 // The region knobs of the two bands' P-spline, which Aₙ does not have.
 const BAND_KNOBS = Object.freeze(['lambdaMode', 'featureScale', 'undersmooth', 'diff']);
 const SHAPE_KNOBS = Object.freeze(['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit']);
-const LEVELED_KNOBS = Object.freeze(['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo']);
+const LEVELED_KNOBS = Object.freeze(['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo',
+    'straightening', 'straightSpan', 'straightTolerance']);
 // What leveled differences do not read: their ambition comes from the feature scale, and their costs on slopes are
 // their own.
 const NOT_LEVELED_KNOBS = Object.freeze(['logRatio', 'flat']);
@@ -469,7 +481,7 @@ const TOP_AMBITION = Object.freeze({ shaped: shapedMaxAmbition, sparse: sparseMa
  * @param {object} region  a band (bootstrapBand, bandRegion) or Aₙ's boxes (regionAt)
  * @param {typeof KNOB_DEFAULTS} knobs  its region knobs are not read: the region is given
  * @param {{local?: boolean, turns?: boolean, flatWidth?: number, data?: {x: Float64Array, y: Float64Array},
- *     yardstick?: {grid: Float64Array, half: Float64Array}}}
+ *  *     yardstick?: {grid: Float64Array, half: Float64Array}}}
  *     [proto]  fitShaped's prototypes: local moves, extremes by turns, and the share toward flat by the region's
  *     width (shape.flatWidth, of either sign; 0 or absent: off); data: the observations the region was made
  *     from, for leveled differences; yardstick: the band a fit in Aₙ is read on
@@ -543,6 +555,7 @@ function leveledAt(region, knobs, proto) {
         ...regionSpec(region, { ambition: 0, kappa: 10 ** knobs.logKappa, epsilon: knobs.epsilon,
             data: knobs.dataWeight > 0 ? { x: data.x, y: data.y, weight: knobs.dataWeight } : undefined }),
         leveling: { amount: knobs.leveling, span: knobs.levelSpan, spanTo: knobs.levelSpanTo },
+        straightening: { amount: knobs.straightening, span: knobs.straightSpan, tolerance: knobs.straightTolerance },
     };
     const top = leveledMaxAmbition(spec);
     const wanted = scaleAmbition(knobs.fitScale, knobs.epsilon + knobs.dataWeight);

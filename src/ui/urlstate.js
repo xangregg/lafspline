@@ -43,6 +43,12 @@ const LEGACY_PENALTIES = { tapered: 'leveled' };
 export const LEVELING_RANGE = [0, 100];
 export const LEVEL_SPAN_RANGE = [0.02, 0.5];
 export const LEVEL_SPAN_TO_RANGE = [0, 0.5];
+// the straightening (fit.js fitLeveled's windows on the curvature, PLAN §1.4h): its weight (median half-widths;
+// 0: none), the windows' length (a share of the x range) and where a window's cost levels off (its distance off
+// straight, median half-widths; 0: it does not)
+export const STRAIGHTENING_RANGE = [0, 100];
+export const STRAIGHT_SPAN_RANGE = [0.02, 0.5];
+export const STRAIGHT_TOLERANCE_RANGE = [0, 100];
 export const POWER_RANGE = [0.1, 2]; // q of the power penalty
 export const BEND_LENGTH_RANGE = [0, 0.25]; // shaped bends' length L, fraction of the x range
 // shaped bends' prototype: the power of the region's relative width that the share toward flat is divided by
@@ -177,6 +183,9 @@ const FIELDS = {
     leveling: num(...LEVELING_RANGE),
     levelSpan: num(...LEVEL_SPAN_RANGE),
     levelSpanTo: num(...LEVEL_SPAN_TO_RANGE),
+    straightening: num(...STRAIGHTENING_RANGE),
+    straightSpan: num(...STRAIGHT_SPAN_RANGE),
+    straightTolerance: num(...STRAIGHT_TOLERANCE_RANGE),
     logKappa: num(...LOG_KAPPA_RANGE),
     epsilon: num(...EPSILON_RANGE),
     anchors: anchorList,
