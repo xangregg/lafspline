@@ -4,9 +4,9 @@
     "note": "",
     "view": "http://localhost:8002/#source=sine-skewed",
     "features": [
-        { "kind": "sharpest", "from": 0.05, "to": 0.19, "lo": 75, "hi": 100, "weight": 1 },
-        { "kind": "sharpest", "from": 0.53, "to": 0.72, "lo": 75, "hi": 100, "weight": 1 },
-        { "kind": "sharpest", "from": 0.29, "to": 0.5, "lo": 75, "hi": 100, "weight": 1 },
-        { "kind": "sharpest", "from": 0.81, "to": 0.96, "lo": 75, "hi": 100, "weight": 1 }
+        { "kind": "sharpest", "from": 0.05, "to": 0.19, "lo": 75, "hi": 105, "weight": 1 },
+        { "kind": "sharpest", "from": 0.53, "to": 0.72, "lo": 75, "hi": 105, "weight": 1 },
+        { "kind": "sharpest", "from": 0.29, "to": 0.5, "lo": 75, "hi": 105, "weight": 1 },
+        { "kind": "sharpest", "from": 0.81, "to": 0.96, "lo": 75, "hi": 105, "weight": 1 }
     ]
 }

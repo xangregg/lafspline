@@ -228,6 +228,14 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   targets' three tools score with the sizes unless `--own-n`; the screen itself does not use them. `drawOf` reads
   a draw's seed and n back for the tables' `seed` and `n` columns (`search-settings.mjs` `RUN_COLUMNS` has `n`),
   and the score's list of a data set's runs is headed `draws`.
+- `src/core/signals.js` `drawSeed(name, n, seed)` (2026-12-11): `simulate` and `signalX` start the generator from
+  the signal's name, n and seed hashed (FNV-1a), where the earlier project starts it from the seed. With the seed
+  as given, every signal on the even design had the same Z at a seed and a smaller n the first of a larger n's Z,
+  so the targets' suite at seeds 1 to 5 was 5 draws of noise. `opts.sharedSeed` (and `opts.paper`) keep the seed
+  as given, for the tests pinned to a draw (`test/fit.test.js`'s `makeSpec` and `makeRegion` and two more,
+  `test/band.test.js`, the line and fanning line in `test/signals.test.js`) and `tools/bench-qp-cases.js`. The
+  ramp's Aₙ readout in `test/screen-knobs.test.js` is read again from its new draw (ED 3.768, as the app shows),
+  and the UI check of leveled differences reads the ramp at seed 2, whose fit levels both ends.
 - `tools/check-page.mjs`: `--eval` runs only once `--until` is met, and an exception in it is listed with the other
   problems instead of ending the run, so a page that never started (modules reset by an overloaded server) reports
   why rather than an expression's TypeError. The dev server is now `tools/serve.py` (lafspline's own).

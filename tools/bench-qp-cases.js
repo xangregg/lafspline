@@ -26,7 +26,8 @@ export const AMBITIONS = [[0, 1e-2], [0, 1], [0, 1e2], [0, 1e4], [0, 1e6], [1e2,
  * @returns {{grid: Float64Array, c: Float64Array, h: Float64Array, xl: number, xr: number}}
  */
 export function benchRegion(signal, G) {
-    const { x, y } = simulate(signal, N, NOISE[signal], SEED);
+    // the seed as given (sharedSeed): the cases benchmarked, and the tests' cases, are of these draws
+    const { x, y } = simulate(signal, N, NOISE[signal], SEED, { sharedSeed: true });
     const phase1 = selectLambda(x, y);
     const xl = x[0];
     const xr = x[x.length - 1];

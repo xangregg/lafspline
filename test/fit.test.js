@@ -19,7 +19,8 @@ const SEED = 20261102;
 
 /** A region from a GCV P-spline fit, and a phase-2 spec on the same knots unless nseg is given. */
 function makeSpec(signal, sigma, { n = 200, G = 200, nseg, ...rest } = {}) {
-    const { x, y } = simulate(signal, n, sigma, SEED);
+    // the seed as given (sharedSeed): the regressions and measurements below are of the draws they were found on
+    const { x, y } = simulate(signal, n, sigma, SEED, { sharedSeed: true });
     const phase1 = selectLambda(x, y, { nseg: 20 });
     const xl = x[0];
     const xr = x[n - 1];
@@ -123,7 +124,7 @@ test('ε must be positive', () => {
 
 /** A phase-1 band region (Monte Carlo kept small: these tests need a region, not its exact coverage). */
 function makeRegion(signal, sigma, opts = {}) {
-    const { x, y } = simulate(signal, opts.n ?? 200, sigma, SEED);
+    const { x, y } = simulate(signal, opts.n ?? 200, sigma, SEED, { sharedSeed: true }); // as makeSpec's
     return bandRegion(x, y, { B: 200, ...opts });
 }
 
@@ -1031,7 +1032,7 @@ test('unsquared spans: the fit hardly depends on the number of segments, and sca
     // defaults, with both ends level (0.063 h at M = 0.5 on spans of 20%, 0.026 h without spans).
     const SEGMENT_TOL = 0.1; // max |Δg|/h
     const UNIT_TOL = 1e-6; // max |Δg|/h
-    const { x, y } = simulate('ramp', 200, 0.2, SEED);
+    const { x, y } = simulate('ramp', 200, 0.2, SEED, { sharedSeed: true }); // the draw measured
     const region = bandRegion(x, y, { B: 200, nseg: 20 });
     const leveling = { amount: 0.25, span: 0.1 };
     const ambition = scaleAmbition(0.25, 0.06);
@@ -1199,7 +1200,7 @@ test('a data term is in the line search: Blocks at low ambition settles by dampe
     const TOL = 1e-10; // relative
     const DELTA = 1e-4; // step, relative to the coefficient scale
     const [{ spec: base }] = benchCases({ sizes: [[43, 200]], signals: ['blocks'], ambitions: [[0, 0.01]] });
-    const { x, y } = simulate('blocks', 200, 1, SEED);
+    const { x, y } = simulate('blocks', 200, 1, SEED, { sharedSeed: true }); // the draw where steps cycle
     const spec = { ...base, data: { x, y, weight: 0.1 } };
     assert.equal(fitIterated(spec, { lineSearch: false }).converged, false);
     const it = fitIterated(spec);

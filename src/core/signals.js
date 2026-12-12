@@ -23,9 +23,16 @@
 //
 // Last, a signal may give its whole draw (draw) and its truth in x (truth), where its x and its noise are more
 // than place and spread say: the five stand-ins (standins.js), four of which were files of one draw each.
+//
+// A draw's generator starts from its signal's name, n and seed hashed (drawSeed, lafspline, 2026-12-11), so that
+// each signal and size has noise of its own at a seed; with the seed as given they shared one (opts.sharedSeed
+// keeps that, for the tests pinned to a draw).
 
 import { createRng } from './rng.js';
 import { STAND_IN_SIGNALS } from './standins.js';
+
+const FNV_OFFSET = 0x811c9dc5; // FNV-1a's 32-bit offset basis (drawSeed)
+const FNV_PRIME = 0x01000193;  // FNV-1a's 32-bit prime
 
 const DJ_POS = [0.10, 0.13, 0.15, 0.23, 0.25, 0.40, 0.44, 0.65, 0.76, 0.78, 0.81];
 const BLOCKS_HGT = [4, -5, 3, -4, 5, -4.2, 2.1, 4.3, -3.1, 2.1, -4.2];
@@ -437,18 +444,44 @@ export function paperPoints(n) {
  * @param {string} name  key of SIGNALS or TEST_SIGNALS
  * @param {number} n
  * @param {number|null} [seed]  needed for a signal with drawn x (place), and not read for the others
+ * @param {{sharedSeed?: boolean}} [opts]  sharedSeed: the seed as given (drawSeed), as simulate's
  * @returns {Float64Array}
  */
-export function signalX(name, n, seed = null) {
+export function signalX(name, n, seed = null, opts = {}) {
     const spec = specOf(name);
     if (!spec)
         throw new RangeError(`unknown signal '${name}'`);
     if (spec.draw) {
         if (seed === null)
             throw new RangeError('this signal\'s x are drawn by the seed: give the seed');
-        return spec.draw(n, createRng(seed)).x;
+        return spec.draw(n, createRng(drawSeed(name, n, seed, opts))).x;
     }
-    return inX(spec, positions(spec, n, spec.place && seed !== null ? createRng(seed) : null));
+    const rng = spec.place && seed !== null ? createRng(drawSeed(name, n, seed, opts)) : null;
+    return inX(spec, positions(spec, n, rng));
+}
+
+/**
+ * The seed a draw's generator starts from (lafspline, 2026-12-11): the signal's name, n and the seed, hashed
+ * (FNV-1a, 32 bits), so that each signal and size has noise of its own at a seed. With the seed as given, every
+ * signal on the even design had the same Z at a seed (the line, ramp, step, box, sine and noise were off their
+ * curves by the same amounts), and a smaller n had the first of a larger n's, so a suite of data sets at seeds
+ * 1 to 5 had 5 draws of noise, not one per data set. σ is not hashed: a draw at another σ is the same Z scaled.
+ *
+ * @param {string} name  key of SIGNALS or TEST_SIGNALS
+ * @param {number} n
+ * @param {number} seed
+ * @param {{sharedSeed?: boolean, paper?: boolean}} [opts]  sharedSeed or paper: the seed as given, as it was
+ *     until 2026-12-11, for the tests whose data are pinned to a draw
+ * @returns {number}  an unsigned 32-bit integer
+ */
+export function drawSeed(name, n, seed, opts = {}) {
+    if (opts.sharedSeed || opts.paper)
+        return seed;
+    const key = `${name}|${n}|${seed}`;
+    let h = FNV_OFFSET;
+    for (let i = 0; i < key.length; i++)
+        h = Math.imul(h ^ key.charCodeAt(i), FNV_PRIME) >>> 0;
+    return h;
 }
 
 /** Positions in t as the signal's own x. */
@@ -539,22 +572,25 @@ function signalFunctionOfT(spec, name, n) {
  * Simulate y = f(tᵢ) + σ·Zᵢ, or under Bernoulli noise y = 1 with probability f(tᵢ) and else 0, or under
  * negative binomial noise a count with mean f(tᵢ). For a signal
  * with drawn x the tᵢ are drawn first, n uniforms of the same generator, and the noise after them; for one with
- * a spread the noise is σ·spread(tᵢ)·Zᵢ. A signal with neither draws what it always did.
+ * a spread the noise is σ·spread(tᵢ)·Zᵢ. The generator starts from drawSeed: noise of its own for each signal,
+ * n and seed, unless opts.sharedSeed or opts.paper asks for the seed as given.
  *
  * @param {string} name   key of SIGNALS or TEST_SIGNALS
  * @param {number} n      sample size
  * @param {number} sigma  noise sd, units of f; where the signal has a spread, the sd where its spread is 1; not
  *     read under Bernoulli or negative binomial noise
  * @param {number} seed   seed for `createRng`
- * @param {{sd?: number|null, paper?: boolean}} [opts]  sd: override the signal's sd rescaling (null = none);
- *     paper: the paper's design tᵢ = i/n in place of the even design from 0 to 1 (not for a signal with drawn x)
+ * @param {{sd?: number|null, paper?: boolean, sharedSeed?: boolean}} [opts]  sd: override the signal's sd
+ *     rescaling (null = none); paper: the paper's design tᵢ = i/n in place of the even design from 0 to 1 (not
+ *     for a signal with drawn x), with the seed as given; sharedSeed: the seed as given, as it was until
+ *     2026-12-11, shared by every signal and size (drawSeed)
  * @returns {{x: Float64Array, f: Float64Array, y: Float64Array}}  x = the design points, in the signal's own x
  *     (signalX), increasing
  */
 export function simulate(name, n, sigma, seed, opts = {}) {
     const spec = specOf(name);
     const sd = 'sd' in opts ? opts.sd : spec?.sd ?? null;
-    const rng = createRng(seed);
+    const rng = createRng(drawSeed(name, n, seed, opts));
     if (spec.draw) {
         const { x, y } = spec.draw(n, rng);
         return { x, f: x.map(spec.truth), y };

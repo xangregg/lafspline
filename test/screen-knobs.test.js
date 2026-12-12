@@ -193,8 +193,9 @@ test('the Nile in the P-spline band and in Aₙ, and the ramp in Aₙ, as the ap
         [nile, { region: 'An' }, 3.115, 2.021, 52],
         [nile, { region: 'An', family: 'quarter', anShare: 0.04, alpha: 0.95 }, 2.804, 3.242, 181],
         [nile, { region: 'An', family: 'every', anShare: 0 }, 2.670, 3.170, 581],
-        // the ramp on the even design from 0 to 1 (2026-12-10; 3.753 on the paper's i/n before it)
-        [ramp, { region: 'An', family: 'every', anShare: 0 }, 3.749, 2.680, 3999],
+        // the ramp on the even design from 0 to 1 (2026-12-10; 3.753 on the paper's i/n before it), with noise of
+        // its own (2026-12-11, signals.js drawSeed; 3.749 with the seed as given)
+        [ramp, { region: 'An', family: 'every', anShare: 0 }, 3.768, 2.680, 3999],
     ];
     for (const [data, set, ed, tau, intervals] of cases) {
         const knobs = { ...KNOB_DEFAULTS, ...set };

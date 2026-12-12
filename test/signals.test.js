@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     SIGNALS, TEST_SIGNALS, designPoints, paperPoints, signalValues, signalFunction, signalX, simulate, readsSigma,
-    negativeBinomial,
+    negativeBinomial, drawSeed,
 } from '../src/core/signals.js';
 import { createRng } from '../src/core/rng.js';
 
@@ -82,6 +82,46 @@ test('Blocks, Bumps and Doppler are not in the app\'s menu but still simulate (t
         assert.ok(TEST_SIGNALS[name]);
         assert.equal(simulate(name, 64, 1, 1).y.length, 64);
     }
+});
+
+test('each signal and size has noise of its own at a seed (drawSeed), and sharedSeed gives the old draws', () => {
+    // Regression (2026-12-11): with the seed as given, every signal on the even design had the same Z at a seed,
+    // and a smaller n had the first of a larger n's, so the suite's data sets at seeds 1 to 5 were 5 draws of
+    // noise. Z is read as (y − f)/σ.
+    const z = (name, n, seed, opts) => {
+        const { f, y } = simulate(name, n, 0.2, seed, opts);
+        return Array.from(y, (v, i) => (v - f[i]) / 0.2);
+    };
+    const corr = (a, b) => {
+        const m = Math.min(a.length, b.length);
+        let ab = 0;
+        let aa = 0;
+        let bb = 0;
+        for (let i = 0; i < m; i++) {
+            ab += a[i] * b[i];
+            aa += a[i] * a[i];
+            bb += b[i] * b[i];
+        }
+        return ab / Math.sqrt(aa * bb);
+    };
+    const CORR_TOL = 0.2; // |correlation| of independent draws of 167 to 500 normals: sd about 0.05 to 0.08
+    for (const [a, b] of [['line', 'ramp'], ['sine', 'step'], ['line', 'noise']]) {
+        assert.ok(Math.abs(corr(z(a, 500, 1), z(b, 500, 1))) < CORR_TOL, `${a} and ${b}`);
+        assert.ok(corr(z(a, 500, 1, { sharedSeed: true }), z(b, 500, 1, { sharedSeed: true })) > 1 - 1e-12);
+    }
+    // n = 167 is not the first 167 of n = 500's Z
+    assert.ok(Math.abs(corr(z('sine', 167, 1), z('sine', 500, 1))) < CORR_TOL);
+    assert.ok(corr(z('sine', 167, 1, { sharedSeed: true }), z('sine', 500, 1, { sharedSeed: true })) > 1 - 1e-12);
+    // the hash depends on the signal, n and seed, and sharedSeed or paper keeps the seed as given
+    assert.notEqual(drawSeed('line', 500, 1), drawSeed('ramp', 500, 1));
+    assert.notEqual(drawSeed('line', 500, 1), drawSeed('line', 167, 1));
+    assert.notEqual(drawSeed('line', 500, 1), drawSeed('line', 500, 2));
+    assert.equal(drawSeed('line', 500, 1, { sharedSeed: true }), 1);
+    assert.equal(drawSeed('line', 500, 1, { paper: true }), 1);
+    // a drawn signal's x follow the same seed in signalX and simulate
+    assert.deepEqual(Array.from(signalX('line-noisy', 500, 3)), Array.from(simulate('line-noisy', 500, 1, 3).x));
+    assert.deepEqual(Array.from(signalX('line-noisy', 500, 3, { sharedSeed: true })),
+        Array.from(simulate('line-noisy', 500, 1, 3, { sharedSeed: true }).x));
 });
 
 test('simulate is deterministic in the seed and noise has the requested sd (tol 5%)', () => {
@@ -173,7 +213,7 @@ test('a signal without drawn x or a spread draws what it did before these were a
     assert.deepEqual(Array.from(simulate('heavisine', 1024, 1, 1, { paper: true }).y.slice(0, 2)),
         [0.14767018194481266, -1.065009903903633]);
     // the same Z on the even design from 0 to 1: y − f is what it was
-    const even = simulate('ramp', 500, 0.2, 1);
+    const even = simulate('ramp', 500, 0.2, 1, { sharedSeed: true });
     assert.deepEqual(Array.from(even.x.slice(0, 2)), [0, 1 / 499]);
     for (let i = 0; i < 500; i += 50)
         assert.ok(Math.abs((even.y[i] - even.f[i]) - (ramp.y[i] - ramp.f[i])) < 1e-12);
@@ -184,9 +224,10 @@ test('a signal without drawn x or a spread draws what it did before these were a
         assert.deepEqual(Array.from(simulate(name, 50, spec.sigma, 1).x), Array.from(signalX(name, 50)), name);
         assert.deepEqual(Array.from(simulate(name, 50, spec.sigma, 2).x), Array.from(signalX(name, 50)), name);
     }
-    // the line with growing noise has the line's even x and the line's own draws, scaled: the same Z
-    const line = simulate('line', 200, 0.25, 7);
-    const fan = simulate('line-fan', 200, 0.25, 7);
+    // the line with growing noise has the line's even x and, at a seed as given (sharedSeed), the line's own
+    // draws, scaled: the same Z
+    const line = simulate('line', 200, 0.25, 7, { sharedSeed: true });
+    const fan = simulate('line-fan', 200, 0.25, 7, { sharedSeed: true });
     assert.deepEqual(Array.from(fan.x), Array.from(line.x));
     for (let i = 0; i < 200; i++) {
         const z = (line.y[i] - line.f[i]) / 0.25;

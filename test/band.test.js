@@ -96,6 +96,6 @@ test('a given λ is used as is', () => {
 
 test('a fit that leaves too few degrees of freedom is refused with a reason', () => {
     // 100 segments for 100 points: GCV chooses near-interpolation (found in the coverage experiments)
-    const { x, y } = simulate('blocks', 100, 1, 10000);
+    const { x, y } = simulate('blocks', 100, 1, 10000, { sharedSeed: true }); // the draw where it was found
     assert.throws(() => bandRegion(x, y, { nseg: 100, undersmooth: 1, B: 50 }), /too few to estimate σ/);
 });

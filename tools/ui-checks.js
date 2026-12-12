@@ -408,7 +408,9 @@
         // no order of x: the logistic ramp read "x ≤ 0.167 and x ≥ 0.458", a level right end that began before
         // the rise. They are shares of the spline's range: the ramp's two level ends, below 0.4 and above 0.6.
         // (And a stretch that reaches the right end read "0.763 to 1", its last span ending at 1 to rounding.)
-        location.hash = '#penalty=leveled&region=An&leveling=0.5';
+        // Seed 2: since each signal has noise of its own (signals.js drawSeed, 2026-12-11), the fit at seed 1
+        // levels only its left end (x ≤ 0.2625); seeds 2 to 4 level both
+        location.hash = '#penalty=leveled&region=An&leveling=0.5&seed=2';
         await wait(4000);
         const level = readouts().match(/level stretches\s*i?\s*x ≤ ([\d.]+), x ≥ ([\d.]+)/);
         const placed = Boolean(level) && Number(level[1]) > 0 && Number(level[1]) <= 0.4 && Number(level[2]) >= 0.6

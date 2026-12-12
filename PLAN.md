@@ -1590,6 +1590,16 @@ the default fit, toward straight, is a line.
       rates 0.112 → 0.153 and bike sharing 0.081 → 0.144; the drafts 0.132 → 0.213, the noisy line 0.081 → 0.484
       (now the worst draft), the sparse middle 0.169 → 0.359, the fanning line 0.117 → 0.341 and the share rise
       0.112 → 0.394. The defaults were searched under the old reading.
+- [x] Noise of its own for each simulated signal and size at a seed (2026-12-11, at Xan's suggestion): the
+      generator starts from the name, n and seed hashed (signals.js drawSeed), not from the seed. With the seed
+      as given, the line, ramp, step, box, sine and noise had the same Z at a seed (correlation 1.000, the
+      fanning line 0.90), and n = 167 and 83 had the first of n = 500's Z, so the suite at seeds 1 to 5 was 5
+      draws of noise. sharedSeed keeps the old draws for the tests pinned to one. At the defaults, seeds 1 to 5
+      with sizes: 0.160 + 0.2 × 0.210 = 0.202 (0.203 before); λ by GCV, the climb's one move, 0.132 + 0.2 × 0.242
+      = 0.180 (0.171 before): its gain shrinks from 0.032 to 0.022 (0.020 at seeds 6 to 10, 0.203 → 0.183).
+      On the new draws the skewed sine's true curve turned 100° to 107° at its sharpest at n = 167 and 83, over
+      its target's 100° (0.113 and 0.098 against 0.000 at n = 500), so its four sharpest bends ask for 75° to
+      105°, as the sine's do (by Xan): the truth then scores 0.000, 0.000 and 0.009 at seeds 1 to 10.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project
