@@ -15,7 +15,9 @@
 // near 0, a logistic ramp with no x where it rises, a straight line whose noise grows with x, and a rise to a
 // plateau that is sparse and noisy at high x. Two more have a curve of their own: an arch, a quadratic, sparse
 // and noisy at both edges, and a decline to a level stretch just above zero whose noise falls with it, as the
-// ozone readings by wind speed do. The decline draws counts (noise: 'negbin'): whole numbers from 0 up with the
+// ozone readings by wind speed do. Two more are the straight line again, with uniform x drawn by the seed and four
+// times its noise, and with few x in the middle, a straight line being where a fit at the defaults did poorly.
+// The decline draws counts (noise: 'negbin'): whole numbers from 0 up with the
 // curve as their mean and more variance than a Poisson count has, so that no value is below zero and the
 // variance falls with the mean by itself; σ is not read for it either.
 //
@@ -51,6 +53,9 @@ const GAP = [0.35, 0.65]; // no x between these: the logistic ramp goes from 2% 
 const FAN = [0.2, 1.6]; // the noise's sd as a multiple of σ: at x = 0, and its rise to x = 1 (1 at the middle)
 const PLATEAU_RATE = 5; // the rise to a plateau, 1 − e^(−this·t): 92% of the way at t = 0.5
 const PLATEAU_SPREAD = [0.5, 2]; // its noise's sd as a multiple of σ: at x = 0, and its rise to x = 1
+const NOISY_LINE_SIGMA = 1; // four times the line's σ: its whole rise is one sd of the noise
+const THIN_MIDDLE = [0.3, 0.7]; // the stretch of t where the thin-middle line has few x
+const THIN_SHARE = 0.1; // the share of its x drawn there: a sixth of the density at the edges
 const ARCH_SPREAD = [0.5, 6]; // the arch's noise sd as a multiple of σ: at the middle, and its rise with (t − ½)²,
 // so 2 at the edges
 const DECLINE_END = 0.7; // t from which the decline is level: 0.6 at first, the level stretch then cut by a quarter
@@ -126,6 +131,29 @@ function triangular(u) {
     return u < 0.5 ? Math.sqrt(u / 2) : 1 - Math.sqrt((1 - u) / 2);
 }
 const TRIANGULAR_SAYS = '√(U/2) below ½, 1 − √((1 − U)/2) from there';
+
+/**
+ * The quantile function of a density thin on THIN_MIDDLE: THIN_SHARE of the x uniform there, the rest split
+ * evenly between the two edges and uniform on each.
+ */
+function thinMiddle(u) {
+    const [a, b] = THIN_MIDDLE;
+    const edge = (1 - THIN_SHARE) / 2; // the share of x below a, and above b
+    if (u < edge)
+        return a * u / edge;
+    if (u < edge + THIN_SHARE)
+        return a + (b - a) * (u - edge) / THIN_SHARE;
+    return b + (1 - b) * (u - edge - THIN_SHARE) / edge;
+}
+const THIN_SAYS = (() => {
+    // rounded, for the binary tails of differences (0.7 − 0.3 is 0.39999999999999997)
+    const r = v => Number(v.toPrecision(12));
+    const [a, b] = THIN_MIDDLE;
+    const edge = r((1 - THIN_SHARE) / 2);
+    const cut = r(edge + THIN_SHARE);
+    return `${a}·U/${edge} below ${edge}, ${a} + ${r(b - a)}·(U − ${edge})/${THIN_SHARE} below ${cut}, `
+        + `${b} + ${r(1 - b)}·(U − ${cut})/${edge} from there`;
+})();
 
 /** The decline's height above its level: a parabola from 1 at t = 0 that meets the level with no corner. */
 function declineHeight(t) {
@@ -269,6 +297,22 @@ export const SIGNALS = {
         place: triangular,
         says: { x: TRIANGULAR_SAYS },
         axes: { x: 't', y: 'Count' },
+    },
+    'line-noisy': {
+        label: 'Straight line, very noisy, uniform x',
+        short: 'Line, very noisy',
+        f: t => t,
+        n: 500, sigma: NOISY_LINE_SIGMA, sd: null,
+        place: u => u,
+        says: { x: 'U' },
+    },
+    'line-thin-middle': {
+        label: 'Straight line, few x in the middle',
+        short: 'Line, sparse mid',
+        f: t => t,
+        n: 500, sigma: 0.25, sd: null,
+        place: thinMiddle,
+        says: { x: THIN_SAYS },
     },
     ...STAND_IN_SIGNALS,
 };

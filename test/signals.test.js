@@ -144,9 +144,9 @@ test('the exam pass rates are 1 or 0 by hours of study, drawn with a logistic pr
     assert.ok(Math.abs(passed - mean) < 4 * se, `${passed} against ${mean} ± ${se}`);
     // it is after the signals that were there before it, which keep their places among the gallery's spare panes;
     // the signals with drawn x and changing noise are after it, and the stand-ins last
-    assert.deepEqual(Object.keys(SIGNALS).slice(-12), ['exam-pass', 'sine-skewed', 'ramp-gap', 'line-fan',
-        'plateau-sparse', 'arch-edges', 'decline-flat', 'yield-plateau', 'age-groups', 'level-fall', 'share-rise',
-        'crowded-top']);
+    assert.deepEqual(Object.keys(SIGNALS).slice(-14), ['exam-pass', 'sine-skewed', 'ramp-gap', 'line-fan',
+        'plateau-sparse', 'arch-edges', 'decline-flat', 'line-noisy', 'line-thin-middle', 'yield-plateau',
+        'age-groups', 'level-fall', 'share-rise', 'crowded-top']);
 });
 
 test('a signal without an x range has its design points and its truth in t, as before', () => {
@@ -159,7 +159,8 @@ test('a signal without an x range has its design points and its truth in t, as b
 });
 
 // The signals with x drawn by the seed (place) and noise that changes along x (spread).
-const DRAWN = ['sine-skewed', 'ramp-gap', 'plateau-sparse', 'arch-edges', 'decline-flat'];
+const DRAWN = ['sine-skewed', 'ramp-gap', 'plateau-sparse', 'arch-edges', 'decline-flat', 'line-noisy',
+    'line-thin-middle'];
 const SPREAD = ['line-fan', 'plateau-sparse'];
 
 test('a signal without drawn x or a spread draws what it did before these were added', () => {
@@ -224,7 +225,7 @@ test('a signal with drawn x has them by the seed, sorted, with f and the truth r
     }
 });
 
-test('the densities are what the labels say: most x near 0, and none where the ramp rises', () => {
+test('the densities are what the labels say: most x near 0, none where the ramp rises, few in a line\'s middle', () => {
     const TOL = 0.02; // of a share, over 20,000 draws: more than 5 standard errors of any share here
     const n = 20000;
     const share = (x, lo, hi) => x.filter(v => v >= lo && v < hi).length / x.length;
@@ -239,6 +240,20 @@ test('the densities are what the labels say: most x near 0, and none where the r
     // the ramp goes from under 3% to over 97% inside the gap: no observation is on the rise
     const ramp = signalFunction('ramp-gap', n);
     assert.ok(ramp(0.35) < 0.03 && ramp(0.65) > 0.97);
+    // the very noisy line: uniform x
+    const noisy = simulate('line-noisy', n, 1, 5).x;
+    for (const lo of [0, 0.25, 0.5, 0.75])
+        assert.ok(Math.abs(share(noisy, lo, lo + 0.25) - 0.25) < TOL, `line-noisy from ${lo}`);
+    // the thin-middle line: a tenth of x on [0.3, 0.7], a sixth of the edges' density, uniform on each piece
+    const thin = simulate('line-thin-middle', n, 0.25, 5).x;
+    assert.ok(Math.abs(share(thin, 0.3, 0.7) - 0.1) < TOL);
+    assert.ok(Math.abs(share(thin, 0.3, 0.5) - 0.05) < TOL);
+    assert.ok(Math.abs(share(thin, 0, 0.15) - 0.225) < TOL);
+    assert.ok(Math.abs(share(thin, 0.85, 1.01) - 0.225) < TOL);
+    // and its line has no gap: some x in every tenth of the middle at its own n and seed 1
+    const own = simulate('line-thin-middle', 500, 0.25, 1).x;
+    for (let lo = 0.3; lo < 0.69; lo += 0.04)
+        assert.ok(share(own, lo, lo + 0.04) > 0, `line-thin-middle has x in [${lo}, ${lo + 0.04})`);
 });
 
 test('a spread scales the noise along x, and σ is the sd where the spread is 1', () => {

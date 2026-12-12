@@ -195,8 +195,10 @@ rules are appended at the end), `LICENSE` (0BSD), `.gitignore`, `.nojekyll`.
   are exported, and the outro's formula is written from them, so that it follows the signal.
 - `src/core/signals.js`: a signal may have x drawn by the seed (`place`, the quantile function of the density of
   x: tᵢ = place(Uᵢ), sorted, in place of i/n) and noise whose sd changes along x (`spread`, a multiple of σ at t),
-  with both as formulas for the data's note (`says`). Six signals have them and are after `exam-pass` in
-  `SIGNALS`: `sine-skewed`, `ramp-gap`, `line-fan`, `plateau-sparse`, `arch-edges` and `decline-flat`. The x are
+  with both as formulas for the data's note (`says`). Eight signals have them and are after `exam-pass` in
+  `SIGNALS`: `sine-skewed`, `ramp-gap`, `line-fan`, `plateau-sparse`, `arch-edges`, `decline-flat`, and the
+  straight line twice more (2026-12-11), `line-noisy` (uniform x, σ = 1) and `line-thin-middle` (a tenth of the
+  x on [0.3, 0.7], `thinMiddle`). The x are
   the first n uniforms of the seed's generator and the noise comes after them, so `signalX(name, n, seed)` takes a
   seed for such a signal (and throws without one), `signalValues` takes the positions to evaluate at as a fourth
   argument, and one function (`positions`) gives a signal's t to all three. A signal with neither simulates as

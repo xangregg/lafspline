@@ -1570,6 +1570,15 @@ the default fit, toward straight, is a line.
       (seen in an event log from Safari). The same holds for panning the plot or an axis, zooming to a box and
       the height grip, which start from a mousedown alone too (`followMouse`). The targets UI check drags a knob
       with mouse events alone, and a new check pans the plot and drags the grip with them.
+- [x] Two more simulated straight lines, where a fit at the defaults does poorly (2026-12-11): `line-noisy`,
+      uniform x drawn by the seed and σ = 1, four times the line's, so that its whole rise is one sd of the noise;
+      and `line-thin-middle`, σ = 0.25 as the line's, with a tenth of its x on [0.3, 0.7], a sixth of the edges'
+      density, and no gap. Their targets, drafts written from the true curve (not from the fit at the defaults):
+      up over the whole range, and straight over all but the ends (by Xan, [0.12, 0.85] and [0.15, 0.82]), as it
+      is still open whether a fit that flattens at the ends counts as less ambitious. At the defaults, seeds 1 to
+      5 at n, a third and a sixth, the fit scores 0.169 on the thin middle (bent 0.09 to 0.49 local half-widths
+      off a straight line) and 0.081 on the noisy line (0.09 to 0.28), beside 0.175 on the line: in the noisy
+      line's wide band the same wiggle is fewer half-widths.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project
