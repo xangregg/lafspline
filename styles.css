@@ -1484,6 +1484,11 @@ body.gallery #targets-panel {
     margin-top: 0.5rem;
 }
 
+.target-steps {
+    display: inline-flex;
+    gap: 0.25rem;
+}
+
 .target-note {
     flex: 1;
     display: flex;

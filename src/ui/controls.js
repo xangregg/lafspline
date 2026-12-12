@@ -1106,5 +1106,12 @@ export function createControls(container, state, onChange, examples = [], local 
         extremeTurns.input.checked = st.extremeTurns;
     }
 
-    return { sync };
+    // a data set chosen elsewhere (the targets panel's previous and next), as if from the picker: a signal brings
+    // its own n and noise
+    const pick = value => {
+        source.set(value);
+        source.changed(value);
+    };
+
+    return { sync, pick };
 }

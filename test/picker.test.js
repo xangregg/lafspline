@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pickerSections, pickerMatches, pickerMove, pointsPath } from '../src/ui/picker.js';
+import { pickerSections, pickerNeighbors, pickerMatches, pickerMove, pointsPath } from '../src/ui/picker.js';
 import { SIGNALS } from '../src/core/signals.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,6 +26,21 @@ test('the sections are the examples, the local data sets and the signals, in the
     // a section with nothing in it is not shown
     assert.deepEqual(pickerSections(examples, []).map(section => section.title), ['Examples', 'Simulated']);
     assert.deepEqual(pickerSections([], []).map(section => section.title), ['Simulated']);
+});
+
+test('the data sets before and after one are its neighbors in the picker, across its sections', () => {
+    const examples = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }];
+    const local = [{ id: 'mine', label: 'mine.csv' }];
+    const sources = ({ previous, next }) => [previous?.source ?? null, next?.source ?? null];
+    const signals = Object.keys(SIGNALS);
+    assert.deepEqual(sources(pickerNeighbors(examples, local, 'example:a')), [null, 'example:b']);
+    assert.deepEqual(sources(pickerNeighbors(examples, local, 'example:b')), ['example:a', 'local:mine']);
+    assert.deepEqual(sources(pickerNeighbors(examples, local, 'local:mine')), ['example:b', signals[0]]);
+    assert.deepEqual(sources(pickerNeighbors(examples, [], 'example:b')), ['example:a', signals[0]]);
+    assert.deepEqual(sources(pickerNeighbors(examples, local, signals.at(-1))), [signals.at(-2), null]);
+    assert.equal(pickerNeighbors(examples, local, 'example:a').next.label, 'B');
+    // the user's own data is not in the list: neither way
+    assert.deepEqual(sources(pickerNeighbors(examples, local, 'text')), [null, null]);
 });
 
 test('every bundled example and signal has a cell, keyed as its thumbnail is', () => {

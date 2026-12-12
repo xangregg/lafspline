@@ -51,6 +51,24 @@ export function pickerSections(examples, local) {
 }
 
 /**
+ * The data sets before and after one, in the picker's order (pickerSections), for stepping through them: none
+ * before the first or after the last, and none either way for a source the picker does not list (the user's own
+ * data).
+ *
+ * @param {Array<{id: string, label: string, short?: string}>} examples  data/index.json's entries
+ * @param {Array<{id: string, label: string, short?: string}>} local  the data sets of localdata/
+ * @param {string} source  the data set on show
+ * @returns {{previous: PickerEntry|null, next: PickerEntry|null}}
+ */
+export function pickerNeighbors(examples, local, source) {
+    const entries = pickerSections(examples, local).flatMap(section => section.entries);
+    const at = entries.findIndex(entry => entry.source === source);
+    if (at < 0)
+        return { previous: null, next: null };
+    return { previous: entries[at - 1] ?? null, next: entries[at + 1] ?? null };
+}
+
+/**
  * Whether the filter's text keeps an entry: every word of it is somewhere in the entry's short or full label,
  * letter case aside. An empty filter keeps all.
  *

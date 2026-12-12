@@ -232,10 +232,13 @@ function shapedFor(feature, kind, ctx) {
  *
  * @param {HTMLElement} container
  * @param {{setTargets: function(object|null): void}} chart  the main chart (chart.js)
- * @param {{editable: boolean, appUrl: string, localTargets?: function(): boolean}} opts  editable: the page is
- *     served from this machine, so targets can be added, edited and saved, the editor is open wherever there is a
- *     target, and a changed target is saved when its data set is left; appUrl: the page's address without its
- *     hash, for a new target's view link; localTargets: whether localdata/targets/ has an index to ask for
+ * @param {{editable: boolean, appUrl: string, localTargets?: function(): boolean,
+ *     neighbors?: function(): {previous: ?{source: string, label: string}, next: ?{source: string, label: string}},
+ *     go?: function(string): void}} opts  editable: the page is served from this machine, so targets can be
+ *     added, edited and saved, the editor is open wherever there is a target, and a changed target is saved when
+ *     its data set is left; appUrl: the page's address without its hash, for a new target's view link;
+ *     localTargets: whether localdata/targets/ has an index to ask for; neighbors and go: the data sets before
+ *     and after the one on show, and how to go to one (a source), for the editor's previous and next buttons
  * @returns {{show: function(object|null): void}}  show: the data set and fit now drawn, {id, local, source,
  *     region, fit, reason}: id null for data without a file name (pasted), local for a data set in localdata/;
  *     region a band and fit {g, bendAt?} on its grid, or both null with the reason there is nothing to score;
@@ -739,8 +742,27 @@ export function createTargets(container, chart, opts) {
                         message = '';
                         render();
                     } }),
+                ...stepButtons(),
             ]),
         ]);
+    }
+
+    /**
+     * The buttons to the data sets before and after this one in the picker's order (opts.neighbors), for going
+     * through the targets in turn; leaving one saves its changes as the picker does (autoSave). None without
+     * opts.neighbors, and one at an end of the list is disabled.
+     */
+    function stepButtons() {
+        if (!opts.neighbors || !opts.go)
+            return [];
+        const { previous, next } = opts.neighbors();
+        const step = (entry, text, which) => {
+            const name = entry ? `${which[0].toUpperCase()}${which.slice(1)} data set: ${entry.label}`
+                : `No ${which} data set`;
+            return el('button', { type: 'button', text, class: `target-step target-${which}`, disabled: !entry,
+                'aria-label': name, title: name, onclick: () => opts.go(entry.source) });
+        };
+        return [el('span', { class: 'target-steps' }, [step(previous, '←', 'previous'), step(next, '→', 'next')])];
     }
 
     /**
@@ -828,7 +850,7 @@ export function createTargets(container, chart, opts) {
                                 view: `${opts.appUrl}#source=${encodeURIComponent(ctx.source)}`, features: [] });
                             selected = -1;
                             render();
-                        } })]));
+                        } }), ' ', ...stepButtons()]));
             }
             return;
         }

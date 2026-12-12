@@ -200,7 +200,10 @@ servers get a download instead. Leaving a data set, for another or for the galle
 changed (since 2026-12-11), and the panel says so; where that save fails (a server that does not take writes, or
 a target that is not valid) the changes stay in the page, the panel says so, and nothing is downloaded. **Revert**
 puts a target back as last saved, which is the way to leave changes unsaved. Closing or reloading the page does not
-save. A target is not a setting: it is not in links or the undo history.
+save. A target is not a setting: it is not in links or the undo history. The arrows **←** and **→** beside them
+(since 2026-12-12) go to the data set before or after this one in the picker's order (the examples, the local data
+sets, the simulated signals), naming it in their tip, for reviewing the targets in turn; leaving saves as above.
+They are there too where a data set has no target yet.
 
 ## Reviewing a file
 

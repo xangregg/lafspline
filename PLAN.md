@@ -1711,6 +1711,9 @@ the default fit, toward straight, is a line.
       and 0.170 before); every target that moved scores worse by 0.005 to 0.036, most the lines, CO2 growth and the
       share rise. Two stand-ins' truths now miss a level stretch by a little (the yield plateau's, level-fall's;
       at most 0.022), listed in the test of their truths.
+- [x] Previous and next data set beside the target editor's Save and Revert (2026-12-12, by Xan): arrows to the
+      data sets before and after in the picker's order (picker.js pickerNeighbors), disabled at the ends, also
+      where a data set has no target; leaving saves a changed target as the picker does. A UI check (item 5).
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

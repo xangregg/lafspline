@@ -33,7 +33,7 @@ import { familyIntervals, familyLevels } from '../core/intervals.js';
 import { tauFromSample } from '../core/calibrate.js';
 import { constraintBoxes } from '../core/region.js';
 import { createControls, leveledRise } from './controls.js';
-import { sourcePicker, setPickerSources } from './picker.js';
+import { sourcePicker, setPickerSources, pickerNeighbors } from './picker.js';
 import { infoIcon } from './info.js';
 import { stateToHash, hashToState, AN_MAX_SEGMENTS, MAX_N, PANE_COUNTS, FEATURE_SCALE_START, AN_SHARE_START,
     BOOT_REGIONS } from './urlstate.js';
@@ -1597,7 +1597,10 @@ async function startup() {
     const chart = createMainChart(document.getElementById('main-chart'), { interactive: true });
     const targets = createTargets(document.getElementById('targets-panel'), chart,
         { editable: LOCAL_HOSTS.has(location.hostname), appUrl: location.origin + location.pathname,
-            localTargets: () => localTargets });
+            localTargets: () => localTargets,
+            // the data sets before and after this one in the picker, to step through them while reviewing
+            neighbors: () => pickerNeighbors(exampleList, localList, state.source),
+            go: source => controls.pick(source) });
     const mainChartEl = document.getElementById('main-chart');
     const galleryEl = document.getElementById('gallery');
     const regionCache = new Map();

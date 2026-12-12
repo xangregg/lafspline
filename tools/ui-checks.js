@@ -1,6 +1,6 @@
 // In-page UI regression checks, run by `npm run check:ui` (tools/check-page.mjs --eval-file). Each failed check calls
 // console.error, which check-page reports as a problem (exit status 1). Returns one {key, ok} per check (the 11th
-// adds the gallery's columns at 8 and 12 panes).
+// adds the gallery's columns at 8 and 12 panes); item 5 has three (targets, auto-save, step buttons).
 //
 // 1. A chart narrower than its margins draws no rect of negative width (an SVG error in the console). (Regression:
 //    the plot's clip and hover rects got width −38 when the charts were squeezed below the margins, as they are for
@@ -24,7 +24,9 @@
 //    a sharpest bend has the piece of the fit that turns most marked, and a direction with a knob for its limit.
 //    Then a changed target is saved when its data set is left: the check answers the save itself with a failure
 //    (nothing is written), and the page sends the changed target, says it was not saved and that the changes are
-//    kept, downloads nothing, and on coming back still has them, which Revert puts back.
+//    kept, downloads nothing, and on coming back still has them, which Revert puts back. The arrows beside Save
+//    and Revert go to the data set after and before this one in the picker's order, naming it, and the picker and
+//    the link follow; the first data set's arrow back and the last's forward are disabled.
 // 6. A link to a data set that is not here, put in the address of the open page, shows the default data set and
 //    says so. (Regression: only a link the page was opened with was checked; on a change of the hash the name went
 //    to the simulator as a signal's, which threw, and the page kept the chart of the data set before.)
@@ -360,6 +362,40 @@
                 + `kept on coming back ${kept}, reverted ${reverted2}`);
         }
         results.push({ key: 'auto-save', ok: saveOk });
+    }
+
+    {
+        const before = location.hash;
+        const panel = document.getElementById('targets-panel');
+        const button = which => panel.querySelector(`.target-${which}`);
+        const source = () => document.getElementById('source').value;
+        const { SIGNALS } = await import('/src/core/signals.js');
+        const first = (await (await fetch('/data/index.json')).json())[0].id;
+        const last = Object.keys(SIGNALS).at(-1);
+        location.hash = `#source=example%3A${first}`;
+        await wait(2000);
+        const atFirst = Boolean(button('next')) && button('previous').disabled && !button('next').disabled;
+        const named = button('next').title;
+        button('next').click();
+        await wait(2000);
+        const went = source() !== `example:${first}`;
+        const said = went && named.endsWith(document.getElementById('source').textContent)
+            && location.hash.includes(encodeURIComponent(source()));
+        button('previous').click();
+        await wait(2000);
+        const back = source() === `example:${first}`;
+        location.hash = `#source=${last}`;
+        await wait(2000);
+        const atLast = !button('previous').disabled && button('next').disabled;
+        location.hash = before;
+        await wait(1500);
+        const ok = atFirst && went && said && back && atLast;
+        if (!ok) {
+            console.error(`step buttons: at the first data set back disabled and forward not ${atFirst}, forward `
+                + `went on ${went}, naming it with the link following ${said}, back again ${back}, at the last `
+                + `forward disabled ${atLast}`);
+        }
+        results.push({ key: 'step buttons', ok });
     }
 
     {
