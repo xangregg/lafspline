@@ -380,7 +380,7 @@ export function searchTables(result, sets, atResult, atDefaults, scored) {
                     from: f.from,
                     to: f.to, length_share: (f.to - f.from) / (grid[grid.length - 1] - grid[0]), lo: f.lo, hi: f.hi,
                     count_least: f.count?.[0], count_most: f.count?.[1], area_from: f.area?.[0],
-                    area_to: f.area?.[1], weight: f.weight ?? 1 };
+                    area_to: f.area?.[1], weight: f.weight ?? 1, scale: f.scale ?? 1 };
                 for (const [name, at] of both) {
                     const scored = at.rows[i].runs[r];
                     Object.assign(feature, { [`violation_${name}`]: number(scored.violations[k]),
@@ -411,7 +411,7 @@ export function searchTables(result, sets, atResult, atDefaults, scored) {
             ...per(['bending_share', 'bends', 'extremes', 'inflections', 'steps', 'violated', 'leaves',
                 'failed'])], rows: runs },
         features: { columns: ['data_set', 'kind', 'reviewed', 'seed', 'n', 'feature', 'feature_kind', 'from', 'to',
-            'length_share', 'lo', 'hi', 'count_least', 'count_most', 'area_from', 'area_to', 'weight',
+            'length_share', 'lo', 'hi', 'count_least', 'count_most', 'area_from', 'area_to', 'weight', 'scale',
             'violation_defaults', 'violation_result', 'violation_change', 'penalty_defaults', 'penalty_result',
             'penalty_change', 'reading_defaults', 'reading_result'], rows: features },
         ...(scored ? { settings: settingsTable(scored, result.knobs) } : {}),

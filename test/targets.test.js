@@ -582,6 +582,41 @@ test('a feature\'s weight multiplies its violation, and a weight of 0 leaves it 
     assert.ok(Math.abs(mixed.total - (5 * one + 0.5 * (1 - FLAT_TOL))) < TOL);
 });
 
+test('a feature\'s scale multiplies its violation before the cap, and is checked', () => {
+    const part = { kind: 'flat', from: 0, to: 0.05 }; // the wave rises 0.31 there: 0.26 beyond what flat allows
+    const lost = { kind: 'up', from: 0.3, to: 0.7 }; // more than 1, counted as 1
+    const held = { kind: 'max', from: 0.2, to: 0.3 };
+    const some = scoreOf([part], wave).violations[0];
+    assert.ok(some > 0.2 && some < 0.3);
+    // a scale of 1 is no scale, to the last bit
+    assert.deepEqual(scoreOf([{ ...part, scale: 1 }, lost, held], wave), scoreOf([part, lost, held], wave));
+    // a violation times its own scale, as measured in violations and counted in penalties and the score; the
+    // other features keep theirs
+    const twice = scoreOf([{ ...part, scale: 2 }, { ...part, weight: 2 }], wave);
+    assert.deepEqual(twice.violations, [some, some]);
+    assert.ok(Math.abs(twice.penalties[0] - 2 * some) < TOL);
+    assert.ok(Math.abs(twice.penalties[1] - 2 * some) < TOL);
+    assert.ok(Math.abs(twice.score - Math.sqrt(((2 * some) ** 2 + 2 * some ** 2) / 3)) < TOL);
+    // up to the cap: past it more scale changes nothing, and the score stays at most 1
+    assert.equal(scoreOf([{ ...part, scale: 1 / some }], wave).score, VIOLATION_CAP);
+    assert.equal(scoreOf([{ ...part, scale: 100 }], wave).score, VIOLATION_CAP);
+    assert.ok(scoreOf([{ ...lost, scale: 0.1 }], wave).score < VIOLATION_CAP);
+    // a feature met stays met; one below a scale of 1 counts for less
+    assert.equal(scoreOf([{ ...held, scale: 10 }], wave).score, 0);
+    assert.ok(Math.abs(scoreOf([{ ...part, scale: 0.5 }], wave).score - some / 2) < TOL);
+    // the report says what was measured and what it was counted as
+    const [m, d] = [some.toFixed(2), (2 * some).toFixed(2)];
+    assert.ok(scoreOf([{ ...part, weight: 3, scale: 2 }], wave).items[0].statement.endsWith(
+        `(${m} × scale 2 = ${d}, ${d} × weight 3)`));
+    assert.ok(scoreOf([{ ...part, scale: 10 }], wave).items[0].statement.endsWith(`(${m} × scale 10 counted as 1)`));
+    // refused unless a number above 0
+    for (const scale of [0, -1, Infinity, '2'])
+        assert.throws(() => scoreOf([{ ...part, scale }], wave), /flat \[0, 0\.05\]: scale must be a number above 0/);
+    // and written after the weight, whatever order it was added in
+    assert.match(formatTarget({ id: 't', reviewed: true, features: [{ note: 'n', scale: 4, kind: 'flat', from: 0,
+        to: 1, weight: 2 }] }), /\{ "kind": "flat", "from": 0, "to": 1, "weight": 2, "scale": 4, "note": "n" \}/);
+});
+
 test('a target\'s score is the root mean square of its features\' violations by weight, each up to the cap', () => {
     const lost = { kind: 'up', from: 0.3, to: 0.7 }; // the wave falls there: more than 1, counted as 1
     const held = { kind: 'max', from: 0.2, to: 0.3 };

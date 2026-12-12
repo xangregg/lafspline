@@ -1695,6 +1695,12 @@ the default fit, toward straight, is a line.
       0.183 / 0.184. The readouts pinned in the tests at the old defaults are kept with their settings named,
       beside the app's at the new ones (the Nile ED 2.710, largest ratio 0.8332; the ramp in Aₙ ED 3.845).
       Thumbnails regenerated.
+- [x] A feature's scale (2026-12-12, by Xan): `"scale"` on a feature of a target (1 when left out) multiplies
+      its violation before the cap of 1, for a feature the region's half-width judges too leniently (Montana's
+      monthly deaths, half-widths of 8, scored 0.077 at the defaults while missing its spike). A weight could not
+      lift a score above its largest violation. In the scoring, the target files, the app's target editor (a
+      column beside the weight) and the search's feature table (`scale`). No feature has one yet, so no score
+      moves.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

@@ -4,8 +4,9 @@ One file per data set (`<id>.json`) saying what a good fit shows there. `tools/t
 its target; the scores are what a search over the app's settings will minimize.
 
 A target is a list of **features**. Each is a statement about the fitted curve on one stretch of x (`from`, `to`,
-in the units of the x axis), with a `weight` saying how much it matters (1 when left out). Stretches may overlap,
-and x left uncovered is not judged.
+in the units of the x axis), with a `weight` saying how much it matters (1 when left out) and a `scale` saying how
+strictly its violation is counted (1 when left out; see Scores). Stretches may overlap, and x left uncovered is
+not judged.
 
 The drafts were prefilled from the fit under shaped bends at the app's defaults (`npm run targets:draft`; shaped
 bends were the default penalty until 2026-12-07, and a draft is still made from their fit, which counts its
@@ -176,7 +177,7 @@ draw (n = 33, seed 2). The suite of 35 reviewed targets does not count it and re
 When a data set has a target, the app shows its score under the chart: how much of the target the fit drawn
 misses (0 to 1, see Scores below), at the settings as they are, so it moves as you move them. Served from this machine (`npm run serve`), the panel
 is the target's editor, always open where the data set has a target (or **Add a target** where it has none): a row
-per feature with its kind, stretch, weight and violation,
+per feature with its kind, stretch, weight, scale and violation,
 bars on the chart for the stretches. No row is selected when a data set is opened; a click on a row or its bar
 selects it, and a second click (on the row, not in one of its fields, or on the bar) leaves it. Under the rows a
 hint says what the selected feature's kind asks and how it is read, or with none selected how to select one
@@ -369,6 +370,13 @@ A fit's score on a data set is how much of the target it misses, from 0 (every f
   what the data can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh
   the rest. The violations of `max`, `min`, `bends`, `bending` and `bow` are shares, 1 for a miss, and a `sharpest`'s is
   0.05 a degree;
+- a feature's `"scale"` (1 when left out, since 2026-12-12) multiplies its violation before it is counted up to
+  1. It is for a feature the region's half-width judges too leniently, where the region is wide beside what is a
+  miss of it by eye: Montana's monthly deaths have half-widths of about 8, so a fit that misses the 1997 spike by
+  about a death is 0.15 half-widths off, and the data set scored 0.077 at the defaults with that miss the largest
+  of its three. With a scale of 4 on the spike a quarter of a half-width counts in full. Raising its weight
+  cannot do this: the score is an average of the violations by weight, never more than the largest. The report
+  shows the violation as measured and as counted (`0.15 × scale 4 = 0.60`);
 - the score is the violations' root mean square, each counting by its weight: √(Σ weight × violation² / Σ weight).
   So a weight says how much a feature matters beside the others of its target, and a data set does not count
   for more because more was written about it. Until 2026-12-11 it was the mean, Σ weight × violation / Σ weight,
@@ -385,6 +393,9 @@ A fit's score on a data set is how much of the target it misses, from 0 (every f
 Over several data sets the scores are combined by their mean, with the worst beside it, so that a better mean
 bought by ruining one data set shows. A data set counts once: a simulated signal's score is its mean over the
 seeds asked for. A target's own `"weight"` (1 when left out) makes its data set count for more or less in the mean.
+It leaves the data set's own score as it is: a search ranks settings the same whether a data set weighs 3 or its
+score is multiplied by 3, as the weights add up to the same at every setting. A feature's scale changes the score
+itself.
 
 Only reviewed targets enter the mean a search over the settings minimizes (with their bending on top, below).
 The drafts describe the fit they were made from (shaped bends at the defaults) and score 0 there, so they would

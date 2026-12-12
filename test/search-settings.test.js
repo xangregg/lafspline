@@ -391,6 +391,7 @@ test('a search\'s tables hold the report\'s numbers and every feature at the def
     // capped violations by weight, each the penalty over the weight
     const count = drafted.reduce((a, set) => a + set.target.features.length * set.runs.length, 0);
     assert.equal(tables.features.rows.length, count);
+    assert.ok(tables.features.rows.every(row => row.scale === 1));
     for (const run of tables.runs.rows) {
         const rows = tables.features.rows.filter(row => row.data_set === run.data_set && row.seed === run.seed);
         const weight = rows.reduce((a, row) => a + row.weight, 0);

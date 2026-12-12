@@ -31,7 +31,10 @@
 // shows every feature and 1 one that misses them all, whatever the size of the weights. The root mean square,
 // not the mean (since 2026-12-11): by the mean, a miss among many features that are met was diluted by their
 // number (one in six read 0.167), so a target with more features counted each miss for less in a combined score;
-// squared, one in six reads 0.41, and every feature still counts. A fit that leaves the region scores 1. Scores
+// squared, one in six reads 0.41, and every feature still counts. A fit that leaves the region scores 1. A
+// feature's scale (1 when left out) multiplies its violation before the cap: where the region is wide beside what
+// the eye calls a miss of that feature (a monthly count whose half-width is 8), a scale of 4 counts a quarter of a
+// half-width as a full miss, where raising its weight could not lift the score above its largest violation. Scores
 // of several data sets are combined by their mean, with the worst beside it (combineScores). All but bends judge
 // the curve itself, on the region's grid, never the settings or the fitter's bookkeeping.
 //
@@ -111,7 +114,8 @@ const BOW_PARABOLA = 8; // a parabola of second derivative c is c·L²/8 off its
 // The least a bow's miss is divided by (half-widths; bowSpan), so that a range of one value or an open limit of 0
 // does not divide by 0. It is the narrowest range the targets had when it was set (0 to 0.1).
 export const BOW_SPAN_FLOOR = 0.1;
-const FEATURE_FIELDS = Object.freeze(['kind', 'from', 'to', 'area', 'lo', 'hi', 'count', 'weight', 'note']);
+const FEATURE_FIELDS = Object.freeze(['kind', 'from', 'to', 'area', 'lo', 'hi', 'count', 'weight', 'scale',
+    'note']);
 
 /** The median of the values (the region's half-widths: the unit of the heights here). */
 export function median(values) {
@@ -628,6 +632,8 @@ export function validateTarget(target, xl, xr) {
             fail(`${where} reaches outside the data's x range [${xl}, ${xr}]`);
         if (f.weight !== undefined && !(f.weight >= 0))
             fail(`${where}: weight must be 0 or more`);
+        if (f.scale !== undefined && !(f.scale > 0 && Number.isFinite(f.scale)))
+            fail(`${where}: scale must be a number above 0`);
         if (f.kind === 'band' && !(f.lo < f.hi))
             fail(`${where}: lo must be below hi`);
         if (f.kind === 'bow' || f.kind === 'bending' || f.kind === 'sharpest') {
@@ -826,8 +832,9 @@ function violation(f, region, s, fit, height) {
 }
 
 /**
- * A fit's score against a target: how much of the target it misses, 0 to 1. Each feature's violation
- * counts up to VIOLATION_CAP, and the score is their root mean square by weight (1 when left out):
+ * A fit's score against a target: how much of the target it misses, 0 to 1. Each feature's violation, times its
+ * scale (1 when left out), counts up to VIOLATION_CAP, and the score is their root mean square by weight (1 when
+ * left out):
  * √(Σ weight · violation² / Σ weight). So the weights say how much a feature matters beside the others of its
  * target, not how much the data set matters beside other data sets, and a miss is not diluted by the number of
  * features met as it is in a mean. A fit that leaves the region misses the whole target: its score is 1, and
@@ -845,9 +852,9 @@ function violation(f, region, s, fit, height) {
  *     penalties: number[], readings: string[], skipped: number}}  score: 0 to 1; total: the weighted, capped
  *     violations added up; squares: the weighted squares of the capped violations added up, which the score is
  *     the root of over weight; weight: the sum of the weights of the features judged; items: the violated
- *     features only, penalty with the cap and the weight applied, counted with the cap alone, index in
- *     target.features; violations: every feature's as measured, without cap
- *     or weight; penalties: every feature's with both; readings: what the fit shows for every feature, violated or
+ *     features only, penalty with the scale, the cap and the weight applied, counted with the scale and the cap,
+ *     index in target.features; violations: every feature's as measured, without scale, cap
+ *     or weight; penalties: every feature's with all three; readings: what the fit shows for every feature, violated or
  *     not; skipped: features not judged, which total and weight leave out (NaN and '' in the three lists)
  */
 export function scoreTarget(target, region, fit, height) {
@@ -869,16 +876,24 @@ export function scoreTarget(target, region, fit, height) {
             return;
         }
         const weight = f.weight ?? 1;
+        const scale = f.scale ?? 1;
         const { penalty, found } = violation(f, region, s, fit, height);
-        const counted = Math.min(penalty, VIOLATION_CAP);
+        const scaled = scale * penalty;
+        const counted = Math.min(scaled, VIOLATION_CAP);
         weights += weight;
         violations.push(penalty);
         penalties.push(weight * counted);
         readings.push(found);
         if (weight * counted > 0) {
-            const capped = penalty > VIOLATION_CAP ? `${penalty.toFixed(2)} counted as ${VIOLATION_CAP}` : '';
+            // what was measured, and what it was counted as: times the scale, then up to the cap
+            const measured = scale === 1 ? penalty.toFixed(2) : `${penalty.toFixed(2)} × scale ${scale}`;
+            let counting = '';
+            if (scaled > VIOLATION_CAP)
+                counting = `${measured} counted as ${VIOLATION_CAP}`;
+            else if (scale !== 1)
+                counting = `${measured} = ${scaled.toFixed(2)}`;
             const weighted = weight === 1 ? '' : `${counted.toFixed(2)} × weight ${weight}`;
-            const how = [capped, weighted].filter(Boolean).join(', ');
+            const how = [counting, weighted].filter(Boolean).join(', ');
             items.push({ statement: `${f.kind} [${f.from}, ${f.to}]: ${found}${how ? ` (${how})` : ''}`,
                 penalty: weight * counted, counted, index });
         }

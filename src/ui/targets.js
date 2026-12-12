@@ -52,6 +52,17 @@ const TURN_FAN = 24; // directions drawn between the two limits to shade the tur
 const DEGREES = 180 / Math.PI; // degrees per radian
 const SCORE_DIGITS = 3; // decimals of a target's score, which is 0 to 1
 const PENALTY_DIGITS = 2; // and of a feature's weighted violation
+// The tips of the feature table's columns
+const TABLE_TIPS = Object.freeze({
+    scale: 'What the feature\'s violation is multiplied by before it counts, up to 1 (1 when left empty): at 4 a '
+        + 'miss of a quarter of a half-width counts in full. For a feature the region\'s half-width judges too '
+        + 'leniently, where the region is wide beside what is a miss by eye; raising its weight cannot lift the '
+        + 'score above its largest violation.',
+    violation: 'The feature\'s violation, times its scale and counted up to 1, times its weight. Heights are in '
+        + 'half-widths of the region: for flat, convex, concave and band its half-width on the stretch (local), '
+        + 'for the rest its median half-width; straight is a share of its rise. Hover a value for what the fit '
+        + 'shows.',
+});
 
 function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
@@ -206,6 +217,8 @@ function shapedFor(feature, kind, ctx) {
         next.count = feature.count ?? [0, have];
     }
     next.weight = feature.weight ?? 1;
+    if (feature.scale !== undefined)
+        next.scale = feature.scale;
     if (feature.note)
         next.note = feature.note;
     return next;
@@ -547,6 +560,24 @@ export function createTargets(container, chart, opts) {
             } });
     }
 
+    /** A feature's scale: empty is 1, left out of the file; anything but a number above 0 is put back. */
+    function scaleInput(f, i) {
+        return el('input', { type: 'number', step: 'any', min: 0, value: f.scale ?? null, placeholder: 1,
+            'data-field': 'scale', 'aria-label': 'Scale', class: 'target-scale', onchange: event => {
+                const v = Number(event.target.value);
+                if (event.target.value === '')
+                    delete f.scale;
+                else if (Number.isFinite(v) && v > 0)
+                    f.scale = v;
+                else {
+                    event.target.value = f.scale ?? '';
+                    return;
+                }
+                selected = i;
+                refresh();
+            } });
+    }
+
     function featureRow(target, f, i) {
         const kind = el('select', { 'aria-label': 'Kind', onchange: event => {
             target.features[i] = shapedFor(f, event.target.value, ctx);
@@ -640,6 +671,7 @@ export function createTargets(container, chart, opts) {
             el('td', {}, [number(f, 'to', i, { 'aria-label': 'To (x)' })]),
             el('td', { class: 'target-extra' }, extra),
             el('td', {}, [number(f, 'weight', i, { min: 0, 'aria-label': 'Weight' })]),
+            el('td', {}, [scaleInput(f, i)]),
             el('td', { class: 'target-penalty' }),
             el('td', {}, [el('button', { type: 'button', text: '×', title: 'Delete this feature',
                 'aria-label': 'Delete this feature', onclick: () => {
@@ -657,12 +689,8 @@ export function createTargets(container, chart, opts) {
         const rows = target.features.map((f, i) => featureRow(target, f, i));
         return el('div', { class: 'target-editor' }, [
             el('table', {}, [
-                el('thead', {}, [el('tr', {}, ['kind', 'from (x)', 'to (x)', '', 'weight', 'violation', '']
-                    .map(text => el('th', { text, title: text === 'violation' ? 'The feature\'s violation, counted '
-                        + 'up to 1, times its weight. Heights are in half-widths of the region: for flat, '
-                        + 'convex, concave and band its half-width on the stretch (local), for the rest its median '
-                        + 'half-width; straight is a share of its rise. Hover a value for what the fit shows.'
-                        : null })))]),
+                el('thead', {}, [el('tr', {}, ['kind', 'from (x)', 'to (x)', '', 'weight', 'scale', 'violation', '']
+                    .map(text => el('th', { text, title: TABLE_TIPS[text] ?? null })))]),
                 el('tbody', {}, rows),
             ]),
             el('p', { class: 'target-hint' }),
