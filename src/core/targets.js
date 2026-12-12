@@ -3,7 +3,8 @@
 // A target is a list of features, each a statement about the fitted curve on one stretch of x (from, to), with a
 // weight saying how much it matters (1 when left out):
 // - flat: the fit is level there;
-// - straight: the fit is a straight line there, at any slope;
+// - straight: the fit is a straight line there, at any slope; read as a share of its rise over the stretch, so that
+//   a line bent by the same share of its rise misses by as much however noisy the data (STRAIGHT_TOL);
 // - convex, concave: the fit bends one way only there, or not at all: convex, its slope never falls (a valley, a
 //   rise that steepens), concave, its slope never rises; read as how far it leaves its convex or concave hull
 //   (offHull), not by the sign of its curvature, which flips at random where the fit is nearly straight;
@@ -42,16 +43,29 @@
 // The files (targets/<id>.json), their drafting and the command line are in tools/targets.mjs; the app shows a
 // target's score and edits it (src/ui/targets.js).
 
-// Reading a curve. Heights are in half-widths of the region: its median half-width, but for flat, straight,
-// convex, concave and band, which read the fit against the region on their own stretch and use the median
-// half-width there (localHalf). Lengths are in shares of the x range. A sharpest bend alone is read as a shape,
+// Reading a curve. Heights are in half-widths of the region: its median half-width, but for flat, convex, concave
+// and band, which read the fit against the region on their own stretch and use the median half-width there
+// (localHalf), and for straight, a share of the fit's rise over its stretch, or of the local half-width where it
+// rises less. Lengths are in shares of the x range. A sharpest bend alone is read as a shape,
 // in a frame as wide as the x range and as tall as the data's y range (frameHeight): a length of curve and a
 // direction need x and y in one unit.
 // A turn of the curve counts when the fit leaves it by more than this on both sides (curveTurns); and where the fit
 // is within this of its lowest or highest over an area, it is at its bottom or top there (max, min)
 export const TURN_RISE = 0.05;
-// a flat, straight, convex or concave stretch may be off by this much (local half-widths)
+// a flat, convex or concave stretch may be off by this much (local half-widths)
 export const FLAT_TOL = 0.05;
+// A straight stretch is read as its largest distance from the chord through its ends, as a share of the chord's
+// rise: what the eye judges a line by, whatever the noise. In local half-widths (as until 2026-12-11) a wide region
+// let a fit wiggle: on a straight line with four times the noise, the fit at the defaults was off by 9% to 28% of
+// its rise and scored better than on the plain line, though it is bent as much or more. It may be off by
+// STRAIGHT_TOL of its rise, and STRAIGHT_MISS more is a miss: a fit 22% of its rise off its chord is missed in
+// full.
+export const STRAIGHT_TOL = 0.02; // share of the rise
+export const STRAIGHT_MISS = 0.2; // share of the rise, beyond STRAIGHT_TOL
+// The least rise a straight stretch's distance is a share of (local half-widths): a stretch that rises less, a
+// level one or a short one, would divide by about 0 (on the fanning line's last 8% of x the fit is off by 244% of a
+// rise of nearly none). There it is read in local half-widths, which is what the data can tell from level.
+export const STRAIGHT_FLOOR = 1;
 export const CHANGE_RISE = 0.05; // up and down must move the fit at least this far
 // A grid interval is level when its slope, kept up over the whole x range, would rise less than this many median
 // half-widths. Exactly flat pieces pass; a slow drift does not.
@@ -68,8 +82,9 @@ export const VIOLATION_CAP = 1;
 // bend's is SHARP_COST a degree outside its range, not a share of the limit; a bow's is a share of its range
 // (bowSpan), not its distance outside in half-widths. 5: SHARP_COST is 0.05, where it was 0.1. 6: a target's
 // score is the root mean square of its features' violations, not their mean. 7: the convex and concave kinds,
-// which change no score of a target without them.
-export const SCORING = 7;
+// which change no score of a target without them. 8: straight is a share of its rise (STRAIGHT_TOL), not a
+// distance in local half-widths.
+export const SCORING = 8;
 // A phase-1 fit that bends less than this (half-widths) counts as bending this much in a bending share: below
 // it the share would be the ratio of two bendings that the data cannot tell from none
 export const BENDING_FLOOR = 1;
@@ -237,8 +252,8 @@ export function outsideOf(xs, ys, lo, hi) {
 
 /**
  * The half-width of the region on a stretch: the median of its half-widths at the two ends and at the grid points
- * between them. It is the unit of flat, straight, convex, concave and band, which ask where the fit is on the
- * stretch: what the data can tell apart there. Where the region is several times its median width (the ends,
+ * between them. It is the unit of flat, convex, concave and band (and straight's floor), which ask where the fit
+ * is on the stretch: what the data can tell apart there. Where the region is several times its median width (the ends,
  * sparse data) a fit
  * moves several median half-widths without leaving it, and in that unit such a feature would be missed long before
  * the fit is anywhere near the region's edge.
@@ -668,10 +683,12 @@ function bowRange(f, unit = '') {
 
 /**
  * One feature's violation by a fit, before its weight; 0 when the feature holds. Heights are in median
- * half-widths of the region (s), but for flat, straight, convex, concave and band, which are in half-widths of the
+ * half-widths of the region (s), but for flat, convex, concave and band, which are in half-widths of the
  * region on the stretch (localHalf):
  * - flat: the fit's range of values on the stretch, beyond FLAT_TOL;
- * - straight: its largest distance from the line through its two ends there, beyond FLAT_TOL;
+ * - straight: its largest distance from the line through its two ends there, as a share of that line's rise (but
+ *   at least STRAIGHT_FLOOR local half-widths), beyond STRAIGHT_TOL, over STRAIGHT_MISS: a share of the rise
+ *   is what the eye judges a line by, and a wide region no longer lets a fit wiggle;
  * - convex, concave: its largest distance from its convex or concave hull there (offHull), beyond FLAT_TOL, so
  *   that a straight stretch meets both, and a wiggle the data cannot tell from none is not a miss;
  * - not-falling, not-rising: the farthest it turns back, beyond TURN_RISE (what makes a turn);
@@ -713,8 +730,16 @@ function violation(f, region, s, fit, height) {
         return { penalty: Math.max(span - FLAT_TOL, 0), found: `spans ${span.toFixed(2)} ${unit}` };
     }
     if (f.kind === 'straight') {
-        const off = offChord(xs, ys) / local;
-        return { penalty: Math.max(off - FLAT_TOL, 0), found: `${off.toFixed(2)} ${unit} off a straight line` };
+        const off = offChord(xs, ys);
+        const rise = Math.abs(ys[ys.length - 1] - ys[0]);
+        const floored = rise < STRAIGHT_FLOOR * local;
+        const share = off / (floored ? STRAIGHT_FLOOR * local : rise);
+        const halves = `${(off / local).toFixed(2)} ${unit}`;
+        const found = floored
+            ? `${halves} off a straight line, read against ${STRAIGHT_FLOOR} of them as it rises only `
+                + `${(rise / local).toFixed(2)}`
+            : `${(100 * share).toFixed(0)}% of its rise off a straight line (${halves})`;
+        return { penalty: Math.max(share - STRAIGHT_TOL, 0) / STRAIGHT_MISS, found };
     }
     if (f.kind === 'convex' || f.kind === 'concave') {
         const convex = f.kind === 'convex';

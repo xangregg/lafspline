@@ -11,7 +11,8 @@ import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
     targetIndex, prepareTargets, scoreSettings, regionFor, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
     directionAt, frameHeight, localHalf, outsideOf, offHull, bendingShare, weighedScore, parseBendingWeight, KINDS,
-    VIOLATION_CAP, FLAT_TOL, TURN_RISE, SHARP_WINDOW, SHARP_COST, BOW_SPAN_FLOOR, bowSpan, BENDING_FLOOR,
+    VIOLATION_CAP, FLAT_TOL, STRAIGHT_TOL, STRAIGHT_MISS, STRAIGHT_FLOOR, TURN_RISE, SHARP_WINDOW, SHARP_COST,
+    BOW_SPAN_FLOOR, bowSpan, BENDING_FLOOR,
     BENDING_WEIGHT, DRAFT_KNOBS,
     wantsLocalData, parseArgs,
 } from '../tools/targets.mjs';
@@ -88,9 +89,10 @@ test('each kind of feature is 0 when it holds and measures its violation when it
     assert.ok(Math.abs(scoreOf([{ kind: 'down', from: 0, to: 0.25 }], wave).violations[0] - (1 - TURN_RISE + 1))
         < TOL);
 
-    // straight: the step's corner at 0.4 is 0.5 off the line from (0.3, 0) to (0.5, 1)
+    // straight: the step's corner at 0.4 is 0.5 off the line from (0.3, 0) to (0.5, 1), half its rise: a miss
     const corner = scoreOf([{ kind: 'straight', from: 0.3, to: 0.5 }], step);
-    assert.ok(Math.abs(corner.total - (0.5 - FLAT_TOL)) < TOL);
+    assert.ok(Math.abs(corner.violations[0] - (0.5 - STRAIGHT_TOL) / STRAIGHT_MISS) < TOL);
+    assert.equal(corner.total, VIOLATION_CAP);
 
     // the wave's highest is at 0.25; its lowest, at 0.75, is far from the stretch
     assert.equal(scoreOf([{ kind: 'max', from: 0.2, to: 0.3 }], wave).total, 0);
@@ -363,7 +365,8 @@ test('offHull: the gap from the hull, and the share of the stretch where it is a
     assert.equal(offHull([0, 1], [5, 2], -1, 0).gap, 0);
 });
 
-test('flat, straight and band are read in half-widths of the region on their stretch, the rest in its median', () => {
+test('flat, band and a straight stretch that rises little are read in half-widths of the region on their '
+    + 'stretch, the rest in its median', () => {
     // a region 4 times wider over the last fifth of x: its median half-width is 1, on [0.85, 1] it is 4
     const wide = { grid, half: Float64Array.from(grid, x => (x > 0.8 ? 4 : 1)) };
     assert.equal(localHalf(wide, 0.85, 1), 4);
@@ -383,14 +386,20 @@ test('flat, straight and band are read in half-widths of the region on their str
         + '\\(4 each\\) outside \\[-1, 0\\]: outside over 100% of the stretch, by 0\\.30 at most'));
     const flat = [{ kind: 'flat', from: 0.85, to: 1 }];
     assert.ok(Math.abs(of(flat, rise, wide).violations[0] - (1.2 / 4 - FLAT_TOL)) < TOL);
-    // a parabola 0.125 off its chord at the middle of [0.85, 0.95]: within what straight allows where the
-    // half-width is 4 (0.03 of it), not where it is 1; and one 0.5 off
+    // a parabola 0.125 off its chord at the middle of [0.85, 0.95], which is level: with no rise, straight is
+    // read in local half-widths (STRAIGHT_FLOOR of them), 0.03 of one where the half-width is 4, 0.125 where it is
+    // 1; and one 0.5 off
     const bowl = x => 50 * (x - 0.9) ** 2;
     const straight = [{ kind: 'straight', from: 0.85, to: 0.95 }];
-    assert.equal(of(straight, bowl, wide).violations[0], 0);
-    assert.ok(Math.abs(of(straight, bowl, region).violations[0] - (0.125 - FLAT_TOL)) < TOL);
-    assert.ok(Math.abs(of(straight, x => 4 * bowl(x), wide).violations[0] - (0.5 / 4 - FLAT_TOL)) < TOL);
-    assert.ok(Math.abs(of(straight, x => 4 * bowl(x), region).violations[0] - (0.5 - FLAT_TOL)) < TOL);
+    const missBy = share => Math.max(share - STRAIGHT_TOL, 0) / STRAIGHT_MISS;
+    assert.equal(STRAIGHT_FLOOR, 1);
+    assert.ok(Math.abs(of(straight, bowl, wide).violations[0] - missBy(0.125 / 4)) < TOL);
+    assert.ok(Math.abs(of(straight, bowl, region).violations[0] - missBy(0.125)) < TOL);
+    assert.ok(Math.abs(of(straight, x => 4 * bowl(x), wide).violations[0] - missBy(0.5 / 4)) < TOL);
+    assert.ok(Math.abs(of(straight, x => 4 * bowl(x), region).violations[0] - missBy(0.5)) < TOL);
+    assert.match(of(straight, bowl, wide).items[0].statement,
+        new RegExp('^straight \\[0\\.85, 0\\.95\\]: 0\\.03 local half-widths \\(4 each\\) off a straight line, '
+            + 'read against 1 of them as it rises only 0\\.00'));
 
     // a turn back and a bow there are in median half-widths, as wide as the region is on the stretch
     const others = [{ kind: 'down', from: 0.85, to: 1 }, { kind: 'bow', from: 0.85, to: 0.95, hi: 0 }];
@@ -404,6 +413,29 @@ test('flat, straight and band are read in half-widths of the region on their str
     assert.ok(Math.abs(narrow.violations[0] - 8 * (0.905 - 0.85) / 4) < TOL);
 });
 
+
+// Regression: in local half-widths, a straight line with four times the noise let the fit at the defaults wiggle:
+// it was off by 9% to 28% of its rise and scored better than on the plain line (0.081 against 0.175). The same
+// shape, a ramp bent by a tenth of its rise, now misses by as much in a region of any width, as long as the ramp
+// rises at least a local half-width there.
+test('straight is read as a share of the fit\'s rise, the same in a narrow region and a wide one', () => {
+    const of = (f, where) => scoreTarget({ id: 't', reviewed: true,
+        features: [{ kind: 'straight', from: 0, to: 1 }] }, where, fitOf(f));
+    // a rise of 4 over [0, 1], bent at the middle by 0.4: a tenth of its rise
+    const bent = x => 4 * x + 0.4 * (1 - Math.abs(2 * x - 1));
+    const want = (0.1 - STRAIGHT_TOL) / STRAIGHT_MISS;
+    const narrow = of(bent, region);
+    const wide = of(bent, { grid, half: new Float64Array(G).fill(4) });
+    assert.ok(Math.abs(narrow.violations[0] - want) < TOL);
+    assert.ok(Math.abs(wide.violations[0] - want) < TOL);
+    assert.match(narrow.items[0].statement, /10% of its rise off a straight line \(0\.40 local half-widths/);
+    // a ramp that rises 2 in a region 4 wide is read against the floor: 0.4 of 4, a tenth of a half-width
+    const low = of(x => 2 * x + 0.4 * (1 - Math.abs(2 * x - 1)), { grid, half: new Float64Array(G).fill(4) });
+    assert.ok(Math.abs(low.violations[0] - want) < TOL);
+    // a straight ramp is straight at any slope, and so is a level line
+    assert.equal(of(x => 4 * x, region).violations[0], 0);
+    assert.equal(of(() => 1, region).violations[0], 0);
+});
 test('a band is scored by the average distance of the fit outside it, over x', () => {
     const of = (features, f, where = region) => scoreTarget({ id: 't', reviewed: true, features }, where, fitOf(f));
     const band = [{ kind: 'band', from: 0.2, to: 0.8, lo: -1, hi: 1 }];

@@ -1579,6 +1579,17 @@ the default fit, toward straight, is a line.
       5 at n, a third and a sixth, the fit scores 0.169 on the thin middle (bent 0.09 to 0.49 local half-widths
       off a straight line) and 0.081 on the noisy line (0.09 to 0.28), beside 0.175 on the line: in the noisy
       line's wide band the same wiggle is fewer half-widths.
+- [x] Straight is read as a share of the fit's rise over its stretch, not in local half-widths (2026-12-11, by
+      Xan's choice; SCORING 8): its largest distance from its chord, beyond 2% of the rise (STRAIGHT_TOL), with
+      22% a miss (STRAIGHT_MISS 0.2 beyond it). Where the fit rises less than one local half-width (STRAIGHT_FLOOR),
+      a level or short stretch, the share is of that half-width, as it would divide by about 0 (the fanning
+      line's last 8% of x: 244% of a rise of nearly none). A share of the rise is what the eye judges a line by,
+      whatever the noise. A straight line fit inside the region on every run of every straight stretch, so a gate
+      on whether one can was left out. At the defaults, seeds 1 to 5 with sizes: the reviewed mean 0.119 → 0.140
+      (worst still Cleveland's curve, 0.638), the line 0.175 → 0.479, CO2 growth 0.092 → 0.383, the exam pass
+      rates 0.112 → 0.153 and bike sharing 0.081 → 0.144; the drafts 0.132 → 0.213, the noisy line 0.081 → 0.484
+      (now the worst draft), the sparse middle 0.169 → 0.359, the fanning line 0.117 → 0.341 and the share rise
+      0.112 → 0.394. The defaults were searched under the old reading.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

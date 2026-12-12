@@ -24,6 +24,7 @@
 import {
     scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, sharpestOf, directionAt, valueAt,
     localHalf, bendingShare, KINDS, median, SHARP_WINDOW, SHARP_COST, TURN_MOST, BENDING_FLOOR, FLAT_TOL,
+    STRAIGHT_TOL, STRAIGHT_MISS, STRAIGHT_FLOOR,
     TURN_RISE, CHANGE_RISE,
 } from '../core/targets.js';
 
@@ -81,7 +82,10 @@ const KIND_HINTS = {
     flat: 'Flat asks that the fit be level on the stretch. Its violation is the fit\'s range of values there, in '
         + `local half-widths, beyond ${FLAT_TOL}.`,
     straight: 'Straight asks for a straight line at any slope. Its violation is the fit\'s largest distance from '
-        + `the line through its two ends there, in local half-widths, beyond ${FLAT_TOL}.`,
+        + 'the line through its two ends there, as a share of that line\'s rise (or of '
+        + `${STRAIGHT_FLOOR} local half-width where it rises less), beyond ${100 * STRAIGHT_TOL}%; `
+        + `${Math.round(100 * (STRAIGHT_TOL + STRAIGHT_MISS))}% off is a miss. A share of the rise is what the eye `
+        + 'judges a line by, however noisy the data.',
     convex: 'Convex asks that the fit bend up only on the stretch (its slope never falls), at any amount of bend; '
         + 'a straight line is convex. Its violation is how far the fit rises above its convex hull, in local '
         + `half-widths, beyond ${FLAT_TOL}, and not the sign of its curvature, which wiggles where the fit is `
@@ -656,8 +660,9 @@ export function createTargets(container, chart, opts) {
                 el('thead', {}, [el('tr', {}, ['kind', 'from (x)', 'to (x)', '', 'weight', 'violation', '']
                     .map(text => el('th', { text, title: text === 'violation' ? 'The feature\'s violation, counted '
                         + 'up to 1, times its weight. Heights are in half-widths of the region: for flat, '
-                        + 'straight, convex, concave and band its half-width on the stretch (local), for the rest '
-                        + 'its median half-width. Hover a value for what the fit shows.' : null })))]),
+                        + 'convex, concave and band its half-width on the stretch (local), for the rest its median '
+                        + 'half-width; straight is a share of its rise. Hover a value for what the fit shows.'
+                        : null })))]),
                 el('tbody', {}, rows),
             ]),
             el('p', { class: 'target-hint' }),
