@@ -60,18 +60,16 @@ test('the screen\'s defaults are the app\'s', () => {
     assert.equal(KNOB_DEFAULTS.alpha, REGION_DEFAULTS.alpha);
     assert.equal(KNOB_DEFAULTS.featureScale, FEATURE_SCALE_START);
     assert.deepEqual([...KNOB_VALUES.penalty].sort(), [...PENALTIES].sort());
-    // leveled differences: the feature scale, the data term and the leveling are in main.js, where a search on
-    // the reviewed targets left them; the longest span is the fitter's default
-    for (const knob of ['fitScale', 'dataWeight', 'leveling', 'levelSpan'])
+    // leveled differences: the feature scale, the data term, the leveling and the straightening are in main.js,
+    // where searches on the reviewed targets left them; the longest span is the fitter's default
+    for (const knob of ['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'straightening', 'straightSpan',
+        'straightTolerance'])
         has(`${knob}: ${KNOB_DEFAULTS[knob]},`);
     has('levelSpanTo: LEVELING_DEFAULTS.spanTo,');
     assert.equal(KNOB_DEFAULTS.levelSpanTo, LEVELING_DEFAULTS.spanTo);
-    // the straightening's are the fitter's: off, on spans of 5%
-    has('straightening: STRAIGHTENING_DEFAULTS.amount,');
-    has('straightSpan: STRAIGHTENING_DEFAULTS.span,');
-    has('straightTolerance: STRAIGHTENING_DEFAULTS.tolerance,');
-    assert.deepEqual([KNOB_DEFAULTS.straightening, KNOB_DEFAULTS.straightSpan, KNOB_DEFAULTS.straightTolerance],
-        [STRAIGHTENING_DEFAULTS.amount, STRAIGHTENING_DEFAULTS.span, STRAIGHTENING_DEFAULTS.tolerance]);
+    // the fitter's own straightening is off: the app's and the tools' is theirs
+    assert.equal(STRAIGHTENING_DEFAULTS.amount, 0);
+    assert.ok(KNOB_DEFAULTS.straightening > 0);
     // the taper at the ends of x was taken out: neither the app nor the tools have a setting named for it
     for (const knob of ['taperReach', 'taperStraight', 'taperFlat', 'taperLevel']) {
         assert.equal(knob in KNOB_DEFAULTS, false, knob);
@@ -185,6 +183,9 @@ test('each region has its own knobs, and those of the others do not tell two set
     assert.equal(regionKey(band), regionKey(KNOB_DEFAULTS));
 });
 
+// The leveled knobs at the defaults since 2026-12-12 (PLAN §1.4h), for the readouts the app showed at them
+const NEW_DEFAULTS = Object.freeze({ leveling: 0.15, straightening: 0.05, straightSpan: 0.1, straightTolerance: 0.1 });
+
 test('the Nile in the P-spline band and in Aₙ, and the ramp in Aₙ, as the app shows them', () => {
     const [nile, ramp] = loadDataSets({ data: new Set(['nile-flow', 'ramp']), seeds: [1] });
     const yardstick = defaultRegion(nile.x, nile.y);
@@ -203,12 +204,16 @@ test('the Nile in the P-spline band and in Aₙ, and the ramp in Aₙ, as the ap
         // the ramp on the even design from 0 to 1 (2026-12-10; 3.753 on the paper's i/n before it), with noise of
         // its own (2026-12-11, signals.js drawSeed; 3.749 with the seed as given)
         [ramp, { region: 'An', family: 'every', anShare: 0 }, 3.768, 2.680, 3999],
-        // at the leveling of 0.2, the default since 2026-12-12 (the app, that day); the rest were read at 0.25
+        // at the leveling of 0.2, the default on 2026-12-12 (the app, that day); the rest were read at 0.25, all
+        // without the straightening
         [nile, { region: 'band', leveling: 0.2 }, 2.999],
         [ramp, { region: 'An', family: 'every', anShare: 0, leveling: 0.2 }, 3.950, 2.680, 3999],
+        // at the defaults since later that day: the leveling at 0.15 with the straightening (the app, that day)
+        [nile, { region: 'band', ...NEW_DEFAULTS }, 2.710],
+        [ramp, { region: 'An', family: 'every', anShare: 0, ...NEW_DEFAULTS }, 3.845, 2.680, 3999],
     ];
     for (const [data, set, ed, tau, intervals] of cases) {
-        const knobs = { ...KNOB_DEFAULTS, leveling: 0.25, ...set };
+        const knobs = { ...KNOB_DEFAULTS, leveling: 0.25, straightening: 0, ...set };
         const region = regionAt(data.x, data.y, knobs);
         const on = data === nile ? yardstick : defaultRegion(data.x, data.y);
         const fit = fitAt(region, knobs, { yardstick: on });
@@ -286,19 +291,21 @@ test('the Nile under each penalty, and in a region at other knobs, as the app sh
     }
 });
 
-test('leveled differences: the straightening is read from its two knobs, and is off at the defaults', () => {
+test('leveled differences: the straightening is read from its knobs, and is on at the defaults', () => {
     const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
     const region = defaultRegion(nile.x, nile.y);
-    const plain = fitAt(region, KNOB_DEFAULTS);
+    const off = { ...KNOB_DEFAULTS, straightening: 0, straightSpan: 0.05, straightTolerance: 0 };
+    assert.notDeepEqual(fitAt(region, KNOB_DEFAULTS).g, fitAt(region, off).g);
+    const plain = fitAt(region, off);
     // a span says nothing without an amount: the fit is the plain one, to the last bit
-    assert.deepEqual(fitAt(region, { ...KNOB_DEFAULTS, straightSpan: 0.2 }).g, plain.g);
-    const straightened = fitAt(region, { ...KNOB_DEFAULTS, straightening: 0.01 });
+    assert.deepEqual(fitAt(region, { ...off, straightSpan: 0.2 }).g, plain.g);
+    const straightened = fitAt(region, { ...off, straightening: 0.01 });
     assert.notDeepEqual(straightened.g, plain.g);
     assert.equal(straightened.settled, true);
     assert.equal(straightened.leaves, false);
-    assert.notDeepEqual(fitAt(region, { ...KNOB_DEFAULTS, straightening: 0.01, straightSpan: 0.1 }).g, straightened.g);
-    assert.deepEqual(fitAt(region, { ...KNOB_DEFAULTS, straightTolerance: 0.2 }).g, plain.g);
-    assert.notDeepEqual(fitAt(region, { ...KNOB_DEFAULTS, straightening: 0.01, straightTolerance: 0.2 }).g,
+    assert.notDeepEqual(fitAt(region, { ...off, straightening: 0.01, straightSpan: 0.1 }).g, straightened.g);
+    assert.deepEqual(fitAt(region, { ...off, straightTolerance: 0.2 }).g, plain.g);
+    assert.notDeepEqual(fitAt(region, { ...off, straightening: 0.01, straightTolerance: 0.2 }).g,
         straightened.g);
 });
 
@@ -306,17 +313,20 @@ test('leveled differences: the Nile as the app shows it, with the data term\'s o
     const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
     const data = { x: nile.x, y: nile.y };
     // at the defaults, in the P-spline band at 6%: the largest |g − c|/h and the effective dimension, as the app
-    // showed them with the leveling at 0.25 (2026-12-09) and at 0.2, the default since 2026-12-12
-    for (const [leveling, ratio, ed] of [[0.25, 0.8951, 2.527], [0.2, 0.8613, 2.999]]) {
-        const now = fitAt(defaultRegion(nile.x, nile.y), { ...KNOB_DEFAULTS, leveling }, { data });
+    // showed them with the leveling at 0.25 (2026-12-09) and at 0.2 (2026-12-12), without the straightening, and
+    // at the defaults since later that day
+    for (const [set, ratio, ed] of [[{ leveling: 0.25, straightening: 0 }, 0.8951, 2.527],
+        [{ leveling: 0.2, straightening: 0 }, 0.8613, 2.999], [NEW_DEFAULTS, 0.8332, 2.710]]) {
+        const now = fitAt(defaultRegion(nile.x, nile.y), { ...KNOB_DEFAULTS, ...set }, { data });
         assert.ok(Math.abs(now.maxRatio - ratio) < 5e-5, `largest ratio ${now.maxRatio}`);
         assert.ok(Math.abs(now.ed - ed) < 5e-4, `ED ${now.ed}`);
         assert.deepEqual([now.leaves, now.settled, signature(now)], [false, true, 'smooth']);
     }
-    assert.equal(KNOB_DEFAULTS.leveling, 0.2);
+    for (const [knob, value] of Object.entries(NEW_DEFAULTS))
+        assert.equal(KNOB_DEFAULTS[knob], value);
     // the rest in the bootstrap band at 8%, the default region when these were read
     const region = regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS, ...BOOT_08 });
-    const leveled = { ...KNOB_DEFAULTS, ...BOOT_08, penalty: 'leveled', leveling: 0.25 };
+    const leveled = { ...KNOB_DEFAULTS, ...BOOT_08, penalty: 'leveled', leveling: 0.25, straightening: 0 };
     // the app's readouts (2026-12-07): the largest |g − c|/h and the effective dimension, at the fit's defaults
     // of that day (the leveling at 0.25) and at a setting with every leveled knob off its default
     const other = { ...leveled, fitScale: 0.16, dataWeight: 0.1, leveling: 0.1, levelSpan: 0.15,

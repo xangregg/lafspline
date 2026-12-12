@@ -21,7 +21,7 @@ import { defaultSegments } from '../core/pspline.js';
 import {
     regionSpec, leavingAmbition, fitIterated, fitSparse, sparseLambdas, fitShaped, shapedLambdas, splineValues,
     fitPower, powerLambdas, fitLeveled, scaleAmbition,
-    LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS, STRAIGHTENING_DEFAULTS,
+    LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS,
 } from '../core/fit.js';
 import { ladder } from '../core/ladder.js';
 import { makeAnchors, boundBand } from '../core/anchors.js';
@@ -143,8 +143,8 @@ const state = {
     q: 1, // power penalty's exponent: 2 is 'quadratic', 1 is ℓ₁ trend filtering, toward 0 the count
     // leveled differences (fit.js fitLeveled, PLAN §1.4d to §1.4f). Their ambition is not a/ε but a feature scale:
     // a = (ε + ω)·(fitScale/2π)⁴ (fit.js scaleAmbition). fitScale, leveling and levelSpan are where a search on
-    // the reviewed targets ended (targets/README.md, 2026-12-07; the leveling 0.2 since 2026-12-12, from 0.25), not
-    // the fitter's own defaults (LEVELING_DEFAULTS: 0.1 on spans of 0.2)
+    // the reviewed targets ended (targets/README.md, 2026-12-07; the leveling 0.2 on 2026-12-12, from 0.25, then
+    // 0.15 with the straightening), not the fitter's own defaults (LEVELING_DEFAULTS: 0.1 on spans of 0.2)
     fitScale: 0.13, // share of the x range: a sine of this period is halved, inside the region
     // ω: the weight of the data's least squares, in ε's units. Off: on the reviewed targets 0.01 read 0.143
     // against 0.146 without it, less than neighboring settings differ by (targets/README.md, 2026-12-07), and
@@ -153,15 +153,16 @@ const state = {
     // the cost on the rise of every span of x (fit.js fitLeveled's unsquared spans, PLAN §1.4f):
     // how far it moves a steady trend's two ends toward each other, in median half-widths (0: none); the spans'
     // length, a share of the x range; and with a value above it, every length from the span to that one
-    leveling: 0.2,
+    leveling: 0.15,
     levelSpan: 0.1,
     levelSpanTo: LEVELING_DEFAULTS.spanTo,
     // the straightening (fit.js fitLeveled's windows on the curvature, PLAN §1.4h): their weight, in median
-    // half-widths (0: none, the default), their length, a share of the x range, and where a window's cost levels
-    // off, its distance off straight in median half-widths (0: it does not)
-    straightening: STRAIGHTENING_DEFAULTS.amount,
-    straightSpan: STRAIGHTENING_DEFAULTS.span,
-    straightTolerance: STRAIGHTENING_DEFAULTS.tolerance,
+    // half-widths (0: none), their length, a share of the x range, and where a window's cost levels off, its
+    // distance off straight in median half-widths (0: it does not). Where a study and two searches on the reviewed
+    // targets ended (PLAN §1.4h, 2026-12-12), not the fitter's own defaults (STRAIGHTENING_DEFAULTS: off)
+    straightening: 0.05,
+    straightSpan: 0.1,
+    straightTolerance: 0.1,
     ambitionFrom: 'ratio', // the ambition knob: 'ratio' (a/ε, logRatio) | 'star' (decades from a*, ambition)
     logRatio: -2, // log₁₀ a/ε: the ambition against the pull toward the region's center
     ambition: -3.4, // decades from a*, the largest ambition before the fit leaves the region

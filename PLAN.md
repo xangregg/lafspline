@@ -1021,6 +1021,14 @@ M = 0.2 on spans of 0.1, in straight pieces at 0.1. The study's tables are in
   Lees Ferry (0.044 to 0.141), the sea ice, ozone and wind, GISTEMP, the commute, the age groups, Montana's monthly
   deaths and by 0.01 to 0.03 several more. 40 of the 9,800 runs did not settle, most at M 0.2 with τ 0.05; at the
   best one in 245 (the age groups).
+- **Two searches, and the defaults** (2026-12-12): every knob of the fit and the region's feature scale
+  (`localdata/search-results/2026-12-12-climb-tolerance-best` and `-xan`). From the study's best no move lowers
+  the score (0.168): it is a best on every grid, the leveling's span at the low end of its (0.1). From Xan's
+  setting (the region's feature scale 0.1, the leveling's span 0.13, M 0.05 on spans of 0.05, τ 0.1; 0.215 /
+  0.217, its fits the simplest, bending 0.154, but the bus rides, the Nile, Oklahoma and methane far worse) the
+  search moved the straightening's span to 0.2, the feature scale back to 0.06, the leveling to 0.15 and M to
+  0.1, at the top of its grid: 0.169 / 0.172. By Xan the study's best is the default of the app and the tools:
+  the leveling 0.15, M 0.05 on spans of 0.1, τ 0.1 (the fitter's own straightening stays off).
 
 Measured on the 49 reviewed targets, score + 0.2 × bending, at seeds 1 to 5 / 6 to 10, the rest at the defaults
 (0.183 / 0.184 without it):
@@ -1681,6 +1689,12 @@ the default fit, toward straight, is a line.
       at 0.01 on spans of 0.05 it reads 0.176 / 0.178 at seeds 1 to 5 / 6 to 10, against the defaults' 0.183 /
       0.184. A setting of the app, a link and the tools' knobs (`straightening`, `straightSpan`), with a Fit panel
       row of the straight stretches.
+- [x] A tolerance for the straightening, and new defaults (§1.4h, 2026-12-12, by Xan): a window's cost levels
+      off past τ (`straightTolerance`), so a bend that cannot be made straight is not widened. The defaults are
+      the leveling at 0.15 and the straightening at 0.05 on spans of 0.1 with τ 0.1: 0.168 / 0.170, against
+      0.183 / 0.184. The readouts pinned in the tests at the old defaults are kept with their settings named,
+      beside the app's at the new ones (the Nile ED 2.710, largest ratio 0.8332; the ramp in Aₙ ED 3.845).
+      Thumbnails regenerated.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

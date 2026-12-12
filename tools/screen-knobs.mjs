@@ -48,7 +48,7 @@ import { FLAT_RISE } from '../src/core/targets.js';
 import {
     regionSpec, fitShaped, fitSparse, fitPower, fitIterated, fitLeveled, shapedLambdas, sparseLambdas, powerLambdas,
     shapedMaxAmbition, sparseMaxAmbition, powerMaxAmbition, maxAmbition, leveledMaxAmbition, scaleAmbition,
-    splineValues, LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS, STRAIGHTENING_DEFAULTS,
+    splineValues, LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS,
 } from '../src/core/fit.js';
 
 // The app's defaults (src/ui/main.js `state` and computeBand), repeated here because src/ui needs a browser.
@@ -94,18 +94,20 @@ export const KNOB_DEFAULTS = Object.freeze({
     // leveled differences (PLAN §1.4d to §1.4f), under the names of the app's links: the ambition as a feature
     // scale, the data term and the leveling (the fitter's unsquared spans). fitScale,
     // leveling and levelSpan are where a search on the reviewed targets ended (targets/README.md, 2026-12-07;
-    // the leveling 0.2 since 2026-12-12, from 0.25), not the fitter's own defaults (0.1 and 0.2 for the last two)
+    // the leveling 0.2 on 2026-12-12, from 0.25, then 0.15 with the straightening), not the fitter's own defaults
+    // (0.1 and 0.2 for the last two)
     fitScale: 0.13, // share of the x range: a = (ε + ω)·(fitScale/2π)⁴ in place of a/ε
     dataWeight: 0, // ω, the weight of the observations' least squares, in ε's units (0: no data term)
-    leveling: 0.2, // M, the leveling: median half-widths (0: none)
+    leveling: 0.15, // M, the leveling: median half-widths (0: none)
     levelSpan: 0.1, // the length of the leveling's spans, share of the x range
     levelSpanTo: LEVELING_DEFAULTS.spanTo, // above levelSpan: lengths from the span to this; else the one length
     // the straightening (fitLeveled's windows on the curvature, PLAN §1.4h): its weight in median half-widths
-    // (0: none), and the windows' length, a share of the x range
-    straightening: STRAIGHTENING_DEFAULTS.amount,
-    straightSpan: STRAIGHTENING_DEFAULTS.span,
+    // (0: none), and the windows' length, a share of the x range; where a study and two searches ended
+    // (2026-12-12), not the fitter's own defaults (STRAIGHTENING_DEFAULTS: off)
+    straightening: 0.05,
+    straightSpan: 0.1,
     // where a window's cost levels off: its distance off straight, median half-widths (0: it does not)
-    straightTolerance: STRAIGHTENING_DEFAULTS.tolerance,
+    straightTolerance: 0.1,
     // the region: its coverage, and for the two bands how their P-spline's λ is chosen (main.js lambdaMode: by
     // feature scale, by GCV or AIC, or by a rule of thumb), with the feature scale or the undersmoothing that
     // goes with the choice
