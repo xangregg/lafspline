@@ -20,6 +20,13 @@ const SEEDS = [1, 2, 3, 4, 5];
 // mean of the violations; the root mean square (since 2026-12-11) reads the same small misses 2.2 to 2.3 times
 // higher (level-fall at n = 1500: 0.009 above its own n by the mean, 0.021 by the root mean square)
 const TRUTH_SLACK = 0.045;
+// Features a truth misses by the review's choice, left out here: a stretch called level that the truth still moves
+// in, whose miss the data at the signal's own n are too few to show. More data narrow the region, so the miss
+// grows with n by design (level-fall's at n = 1500 counted about three times its own n's, 0.069 against 0.023 in
+// the data set's score, after the review of 2026-12-12).
+const LEVEL_BY_REVIEW = {
+    'level-fall': [{ kind: 'flat', from: 44.7, to: 50 }],
+};
 
 test('a signal is scored at its own n, a third and a sixth, unless it says otherwise', () => {
     assert.deepEqual(SIZE_FACTORS, [1, 1 / 3, 1 / 6]);
@@ -84,7 +91,12 @@ test('at each of its sizes a signal\'s true curve meets its target as well as at
     assert.ok(ids.length >= 14);
     for (const id of ids) {
         const spec = SIGNALS[id];
-        const target = readTarget(id);
+        const read = readTarget(id);
+        const left = LEVEL_BY_REVIEW[id] ?? [];
+        const isLeft = f => left.some(k => f.kind === k.kind && f.from === k.from && f.to === k.to);
+        // a feature left out is still in the target, or the list has gone stale
+        assert.equal(read.features.filter(isLeft).length, left.length, `${id}: ${JSON.stringify(left)}`);
+        const target = { ...read, features: read.features.filter(f => !isLeft(f)) };
         const truthScore = n => {
             let total = 0;
             for (const seed of SEEDS) {

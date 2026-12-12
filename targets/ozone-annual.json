@@ -9,6 +9,6 @@
         { "kind": "up", "from": 1997.4, "to": 2008.4, "weight": 0.5 },
         { "kind": "bow", "from": 1980.3, "to": 1990, "lo": 0.1, "hi": 0.3, "weight": 1 },
         { "kind": "sharpest", "from": 1993.4, "to": 1998, "lo": 30, "hi": 117, "weight": 0.5 },
-        { "kind": "band", "from": 1979.5, "to": 1980.4, "lo": 201.4, "hi": 217.3, "weight": 0.5 }
+        { "kind": "band", "from": 1979.5, "to": 1980.4, "lo": 201.4, "hi": 217.3, "weight": 1, "scale": 3 }
     ]
 }

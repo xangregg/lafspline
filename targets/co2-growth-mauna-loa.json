@@ -8,7 +8,7 @@
     "features": [
         { "kind": "up", "from": 1962.3, "to": 1981.8, "weight": 1 },
         { "kind": "straight", "from": 1970.9, "to": 2007.7, "weight": 1 },
-        { "kind": "flat", "from": 1959, "to": 1963.8, "weight": 0.5 },
+        { "kind": "flat", "from": 1959, "to": 1962.7, "weight": 0.5 },
         { "kind": "flat", "from": 2021.3, "to": 2025, "weight": 0.5 }
     ]
 }

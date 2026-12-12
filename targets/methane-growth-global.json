@@ -10,6 +10,6 @@
         { "kind": "sharpest", "from": 1984, "to": 2013.8, "hi": 110, "weight": 1 },
         { "kind": "down", "from": 2022.2, "to": 2025, "weight": 0.5 },
         { "kind": "band", "from": 2023.5, "to": 2025, "lo": 5.67, "hi": 10.65, "weight": 1 },
-        { "kind": "convex", "from": 1991.2, "to": 2008.6, "weight": 1 }
+        { "kind": "convex", "from": 1991.2, "to": 2008.6, "weight": 2, "scale": 1 }
     ]
 }

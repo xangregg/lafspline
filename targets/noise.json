@@ -5,7 +5,7 @@
     "view": "http://localhost:8002/#source=noise",
     "draftedFrom": "the fit at the app's defaults: 0·0·0·0 (bends·extremes·inflections·steps)",
     "features": [
-        { "kind": "flat", "from": 0.002, "to": 1, "weight": 1 },
+        { "kind": "flat", "from": 0.002, "to": 1, "weight": 1, "scale": 5 },
         { "kind": "band", "from": 0.046, "to": 0.943, "lo": -0.1, "hi": 0.1, "weight": 1 }
     ]
 }

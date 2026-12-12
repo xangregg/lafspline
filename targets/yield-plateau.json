@@ -6,9 +6,9 @@
     "draftedFrom": "a reviewed target of another data set of this shape",
     "features": [
         { "kind": "up", "from": 5.15, "to": 40, "weight": 1 },
-        { "kind": "flat", "from": 40, "to": 94.03, "weight": 2 },
+        { "kind": "flat", "from": 50, "to": 94.03, "weight": 1, "scale": 5 },
         { "kind": "bow", "from": 10.1, "to": 26.4, "lo": -0.3, "hi": -0.1, "weight": 1 },
-        { "kind": "band", "from": 5.15, "to": 6.42, "lo": 4080, "hi": 5740, "weight": 1 },
+        { "kind": "band", "from": 5.15, "to": 6.42, "lo": 4080, "hi": 5290, "weight": 1, "scale": 2 },
         { "kind": "concave", "from": 9.1, "to": 39.9, "weight": 1 }
     ]
 }

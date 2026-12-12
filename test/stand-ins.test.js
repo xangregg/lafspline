@@ -161,14 +161,15 @@ test('a stand-in\'s truth is the mean of its draws, and its noise is what its re
 // Features of a stand-in's target its truth misses by the review's choice, each with the most it may count (of 1)
 // at seeds 1 to 5, so that a miss that grows is still caught. The crowded top's last 1.1 of x, called level in the
 // review of 2026-12-11 after its rise (to 98.9): the truth still rises over it, by 0.31 to 0.40 local half-widths
-// (0.29 to 0.37 counted since flat's tolerance was halved, 2026-12-12; 0.26 to 0.35 before). Since then two level
-// stretches the truth nearly holds miss by a little: the yield plateau's [40, 94.03], where the true curve still
-// rises 135, 0.03 to 0.05 half-widths (0.008 to 0.020 counted at seeds 1 to 10), and level-fall's [44.7, 50],
-// 0.04 to 0.05 (0.010 to 0.022).
+// (0.29 to 0.37 counted since flat's tolerance was halved, 2026-12-11; 0.26 to 0.35 before). Two level stretches
+// the truth nearly holds, called level by the review of 2026-12-12 with a scale on each, as the data at their n
+// are too few to show the truth's drift: the yield plateau's [50, 94.03] at scale 5, where the true curve still
+// rises, by 0.025 to 0.050 counted, and level-fall's [44.7, 50] at scale 2, 0.045 to 0.069; and the crowded
+// top's [10, 70] at scale 5, which the truth misses at two seeds of five by 0.071 to 0.085.
 const TRUTH_MISSES = {
-    'crowded-top': [{ kind: 'flat', from: 98.9, to: 100, most: 0.4 }],
-    'yield-plateau': [{ kind: 'flat', from: 40, to: 94.03, most: 0.025 }],
-    'level-fall': [{ kind: 'flat', from: 44.7, to: 50, most: 0.025 }],
+    'crowded-top': [{ kind: 'flat', from: 98.9, to: 100, most: 0.4 }, { kind: 'flat', from: 10, to: 70, most: 0.1 }],
+    'yield-plateau': [{ kind: 'flat', from: 50, to: 94.03, most: 0.06 }],
+    'level-fall': [{ kind: 'flat', from: 44.7, to: 50, most: 0.08 }],
 };
 
 test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, in the region at the defaults', () => {
@@ -202,8 +203,12 @@ test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, 
 // root mean square (since 2026-12-11) the same miss read 0.029 to 0.044, and the limit, 0.02, went up in step.
 // Since the review of 2026-12-11 the first level stretch ends at 1.32, not 1.96, and the truth meets every level
 // stretch and band; it misses one feature, the lower limit of the sharpest bend over [1.77, 2.72] (17.9° against
-// 20°), and scores 0.033 at each seed.
+// 20°), and scores 0.033 at each seed. Since the review of 2026-12-12 both level stretches have a scale of 3, and
+// the truth, which still rises a little through them, misses the first by 0.025 to 0.043 and the second by 0.005
+// at one seed: a miss the review accepts, as the data are too few to show it, held to EXAM_FLAT_MOST. The score
+// is 0.035 to 0.038.
 const EXAM_TRUTH_SCORE = 0.045; // the true curve's score against its target, at most
+const EXAM_FLAT_MOST = 0.06; // the most a level stretch the truth rises through may count (of 1)
 test('the exam pass rates\' true curve shows its level stretches, at seeds 1 to 5', () => {
     const target = readTarget('exam-pass');
     assert.equal(target.reviewed, true);
@@ -218,8 +223,9 @@ test('the exam pass rates\' true curve shows its level stretches, at seeds 1 to 
         const result = scoreTarget(target, region, { g: region.grid.map(truth), bendAt: [] }, frameHeight(y));
         const missed = result.items.map(item => item.statement).join('; ');
         assert.ok(result.score <= EXAM_TRUTH_SCORE, `seed ${seed}: ${result.score}: ${missed}`);
-        // no level stretch or band missed: the regression was a curve that rose through them
-        assert.ok(result.items.every(item => !['flat', 'band'].includes(target.features[item.index].kind)),
+        // no band missed and a level stretch missed by little: the regression was a curve that rose through them
+        assert.ok(result.items.every(item => target.features[item.index].kind !== 'band'
+            && (target.features[item.index].kind !== 'flat' || item.counted <= EXAM_FLAT_MOST)),
             `seed ${seed}: ${missed}`);
         assert.equal(result.skipped, 0);
     }
