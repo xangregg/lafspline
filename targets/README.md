@@ -590,7 +590,8 @@ reads a link written with them.
 - **A fit in Aₙ is read as a curve.** Aₙ is not a band: its boxes are intervals of observations, each holding
   the fit's mean there, and it has no half-widths along x and no phase-1 fit. A fit made in it stays inside or
   leaves by its own boxes (the largest ratio is Aₙ's |w(I)|/c), and is then read from its coefficients on the
-  check grid of the band at the defaults, where its features and its bending are measured as every fit's are.
+  yardstick's check grid, where its features and its bending are measured as every fit's are; the app scores it
+  so too (since 2026-12-12; before, it had no score there).
   `score_own_region`, `half_ratio` and `region_ed` are empty for it. The leveling is in median half-widths, and
   under Aₙ that is the median over its boxes, wide intervals and narrow ones alike: the same `leveling` is not
   the same pull there as in a band. The calibration of τ, a simulation of the multiscale statistic on the data

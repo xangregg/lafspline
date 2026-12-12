@@ -1733,7 +1733,8 @@ async function startup() {
     /**
      * What the targets panel scores (targets.js): the data set's id (bundled examples and signals; null for pasted
      * and local data, which have no target file), and the yardstick (core/targets.js YARDSTICK) and the fit on its
-     * grid, whatever region is on show, or the reason there is nothing to score. A fit in Aₙ is not scored here.
+     * grid, whatever region is on show (a fit in Aₙ too, whether it leaves being Aₙ's own, over its boxes), or the
+     * reason there is nothing to score.
      */
     function targetContext(view) {
         const source = state.source;
@@ -1746,8 +1747,6 @@ async function startup() {
         let reason = null;
         if (!region)
             reason = `no region (${view.result.error})`;
-        else if (region.kind === 'An')
-            reason = 'targets are read on a band\'s grid, and the region is Aₙ';
         else if (!view.phase2)
             reason = `no fit (${view.fitError})`;
         const yardstick = reason ? null : yardstickFor(view.data);
@@ -1755,10 +1754,12 @@ async function startup() {
             reason = `no yardstick to measure with (${yardstick.error})`;
         if (reason)
             return { id, local, source, region: null, fit: null, reason };
-        // the fit is read on the yardstick's grid: the region's own unless its segments were set
+        // the fit is read on the yardstick's grid: the region's own unless its segments were set; Aₙ's boxes are
+        // not points of a curve, and its fit is read from its coefficients there (as the tools read it: fitAt)
         const { fit } = view.phase2;
         const on = yardstick.region.grid;
-        const same = on.length === region.grid.length && on.every((v, j) => v === region.grid[j]);
+        const same = region.kind !== 'An' && on.length === region.grid.length
+            && on.every((v, j) => v === region.grid[j]);
         const g = same ? fit.g : splineValues(fit.beta, on, fit.knots);
         return { id, local, source, region: yardstick.region, height: frameHeight(view.data.y),
             // the same band, with no bounds cutting it

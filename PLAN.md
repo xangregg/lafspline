@@ -1722,6 +1722,9 @@ the default fit, toward straight, is a line.
       the bootstrap band at 8%: 0.44 in its own half-widths, 0.17 in these). Fixed at today's default region, so
       no score in the tools moves (0.184 + 0.2 × 0.200 = 0.224); it no longer follows the defaults. The panel says
       when the region on show is another. A UI check (12, yardstick).
+- [x] A fit in Aₙ scored in the app (2026-12-12, by Xan): read from its coefficients on the yardstick's grid, as
+      the tools read it, whether it leaves being Aₙ's own; the same score as the tools' (the Nile 0.658, the
+      crowded top 0.168 at seed 1). UI check 12 has it.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

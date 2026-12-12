@@ -58,6 +58,7 @@
 //    top at the defaults the panel says its half-widths are the region on show's, and with the bootstrap band at 8%
 //    that they are not, while the half-widths its readings are in stay the same. (The panel read a fit in the
 //    region on show, and the bootstrap band nearly closes on some level stretches, which magnified their drift.)
+//    A fit in Aₙ is scored too, in the same half-widths (it had no score in the app before 2026-12-12).
 (async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const results = [];
@@ -652,15 +653,20 @@
         location.hash = '#source=crowded-top&region=boot&featureScale=0.08';
         await wait(4000);
         const boot = read();
+        location.hash = '#source=crowded-top&region=An';
+        await wait(4000);
+        const an = read();
+        const anScored = /^Target score \d/.test(panel.querySelector('.target-score')?.textContent ?? '');
         location.hash = before;
         await wait(1500);
         const onShow = /the region on show\.$/.test(band.note);
         const notOnShow = /not the region on show/.test(boot.note);
-        const same = band.units !== '' && band.units === boot.units;
-        const ok = onShow && notOnShow && same;
+        const same = band.units !== '' && band.units === boot.units && band.units === an.units;
+        const ok = onShow && notOnShow && same && anScored;
         if (!ok) {
             console.error(`yardstick: at the defaults the region on show ${onShow}, with the bootstrap band not `
-                + `${notOnShow}, the same half-widths ${same} (${band.units} | ${boot.units})`);
+                + `${notOnShow}, the same half-widths ${same} (${band.units} | ${boot.units} | ${an.units}), `
+                + `a fit in Aₙ scored ${anScored}`);
         }
         results.push({ key: 'yardstick', ok });
     }
