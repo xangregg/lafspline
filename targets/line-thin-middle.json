@@ -1,7 +1,7 @@
 {
     "id": "line-thin-middle",
-    "reviewed": false,
-    "note": "written by hand from the true curve, a straight line rising over the whole range, not drafted from the fit at the defaults, which does poorly on such lines; not yet reviewed",
+    "reviewed": true,
+    "note": "written by hand from the true curve, a straight line rising over the whole range, not drafted from the fit at the defaults, which does poorly on such lines; reviewed on 2026-12-11",
     "view": "http://localhost:8002/#source=line-thin-middle",
     "features": [
         { "kind": "up", "from": 0, "to": 1, "weight": 1 },

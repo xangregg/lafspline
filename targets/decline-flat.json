@@ -1,6 +1,6 @@
 {
     "id": "decline-flat",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=decline-flat",
     "features": [

@@ -1,6 +1,6 @@
 {
     "id": "line-fan",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=line-fan",
     "features": [

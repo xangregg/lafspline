@@ -1,6 +1,6 @@
 {
     "id": "arch-edges",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=arch-edges",
     "features": [

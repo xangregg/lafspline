@@ -1,7 +1,7 @@
 {
     "id": "yield-plateau",
-    "reviewed": false,
-    "note": "carried over from the reviewed target of the data set this one stands in for, its stretches moved to this x range; every feature holds of the truth; not yet reviewed against this data",
+    "reviewed": true,
+    "note": "carried over from the reviewed target of the data set this one stands in for, its stretches moved to this x range; every feature holds of the truth; reviewed against this data on 2026-12-11",
     "view": "http://localhost:8002/#source=yield-plateau",
     "draftedFrom": "a reviewed target of another data set of this shape",
     "features": [

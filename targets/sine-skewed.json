@@ -1,6 +1,6 @@
 {
     "id": "sine-skewed",
-    "reviewed": false,
+    "reviewed": true,
     "note": "",
     "view": "http://localhost:8002/#source=sine-skewed",
     "features": [
