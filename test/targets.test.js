@@ -11,7 +11,7 @@ import {
     curveTurns, levelRuns, draftTarget, scoreTarget, combineScores, validateTarget, formatTarget, readTarget,
     targetIndex, prepareTargets, scoreSettings, regionFor, loadLocalDataSets, targetUrl, bowOf, bendingOf, sharpestOf,
     directionAt, frameHeight, localHalf, outsideOf, offHull, bendingShare, weighedScore, parseBendingWeight, KINDS,
-    VIOLATION_CAP, FLAT_TOL, STRAIGHT_TOL, STRAIGHT_MISS, STRAIGHT_FLOOR, TURN_RISE, SHARP_WINDOW, SHARP_COST,
+    VIOLATION_CAP, FLAT_TOL, HULL_TOL, STRAIGHT_TOL, STRAIGHT_MISS, STRAIGHT_FLOOR, TURN_RISE, SHARP_WINDOW, SHARP_COST,
     BOW_SPAN_FLOOR, bowSpan, BENDING_FLOOR,
     BENDING_WEIGHT, DRAFT_KNOBS,
     wantsLocalData, parseArgs,
@@ -319,12 +319,12 @@ test('the sharpest bend is the most the curve turns over a piece of fixed length
     assert.equal(scoreOf([{ kind: 'flat', from: 0, to: 0.2 }], kink).total, 0);
 });
 
-test('convex and concave are how far the fit leaves its convex or concave hull, beyond FLAT_TOL', () => {
+test('convex and concave are how far the fit leaves its convex or concave hull, beyond HULL_TOL', () => {
     const of = (kind, f, from = 0, to = 1) => scoreOf([{ kind, from, to }], f);
     const bowl = x => 4 * (x - 0.5) ** 2;
     // a bowl is convex all along, and not concave: 1 below the chord at its middle
     assert.equal(of('convex', bowl).total, 0);
-    assert.ok(Math.abs(of('concave', bowl).violations[0] - (1 - FLAT_TOL)) < TOL);
+    assert.ok(Math.abs(of('concave', bowl).violations[0] - (1 - HULL_TOL)) < TOL);
     assert.equal(of('concave', x => -bowl(x)).total, 0);
     // a straight line and a kink that turns up are convex at any amount of bend; a line is concave too
     assert.equal(of('convex', x => 3 * x - 1).total, 0);
@@ -332,12 +332,12 @@ test('convex and concave are how far the fit leaves its convex or concave hull, 
     assert.equal(of('convex', x => Math.max(0, 10 * (x - 0.6))).total, 0);
     // a hump of 0.3 on a straight line is 0.3 above the line, which is the convex hull under it
     const hump = x => x + 0.3 * Math.max(0, 1 - Math.abs(x - 0.5) / 0.1);
-    assert.ok(Math.abs(of('convex', hump).violations[0] - (0.3 - FLAT_TOL)) < TOL);
+    assert.ok(Math.abs(of('convex', hump).violations[0] - (0.3 - HULL_TOL)) < TOL);
     assert.match(of('convex', hump).items[0].statement,
         /0\.30 local half-widths \(1 each\) above its convex hull, by more than 0\.05 over 17% of the stretch/);
     // Regression of the reading asked for first, the share of the stretch whose curvature has the wrong sign: a
     // ripple of 0.001 on a steep convex curve flips the sign over half the stretch and was half a miss; it is
-    // within FLAT_TOL of the hull
+    // within HULL_TOL of the hull
     const ripple = x => bowl(x) + 0.001 * Math.sin(40 * Math.PI * x);
     assert.equal(of('convex', ripple).total, 0);
     // only the stretch counts: a sine is convex over its second half and not over its first
@@ -347,7 +347,7 @@ test('convex and concave are how far the fit leaves its convex or concave hull, 
     const wide = { grid, half: new Float64Array(G).fill(2) };
     const humped = scoreTarget({ id: 't', reviewed: true, features: [{ kind: 'convex', from: 0, to: 1 }] }, wide,
         fitOf(hump));
-    assert.ok(Math.abs(humped.violations[0] - (0.15 - FLAT_TOL)) < TOL);
+    assert.ok(Math.abs(humped.violations[0] - (0.15 - HULL_TOL)) < TOL);
     // a convex or concave feature has no lo or hi
     assert.throws(() => validateTarget({ id: 't', reviewed: true,
         features: [{ kind: 'convex', from: 0, to: 1, lo: 0 }] }, 0, 1), /only band, bow, bending and sharpest/);
@@ -582,25 +582,46 @@ test('a feature\'s weight multiplies its violation, and a weight of 0 leaves it 
     assert.ok(Math.abs(mixed.total - (5 * one + 0.5 * (1 - FLAT_TOL))) < TOL);
 });
 
-test('a feature\'s scale multiplies its violation before the cap, and is checked', () => {
-    const part = { kind: 'flat', from: 0, to: 0.05 }; // the wave rises 0.31 there: 0.26 beyond what flat allows
+test('a feature\'s scale: read before the tolerance in half-widths, else times the violation, up to the cap', () => {
+    // the wave rises 0.31 over [0, 0.05], in a region of half-width 1
+    const rise = wave(0.05);
+    const part = { kind: 'band', from: 0, to: 0.05, lo: 0.5, hi: 1 }; // below the band by 0.35 on average
+    const flat = { kind: 'flat', from: 0, to: 0.05 };
     const lost = { kind: 'up', from: 0.3, to: 0.7 }; // more than 1, counted as 1
     const held = { kind: 'max', from: 0.2, to: 0.3 };
     const some = scoreOf([part], wave).violations[0];
-    assert.ok(some > 0.2 && some < 0.3);
+    assert.ok(some > 0.3 && some < 0.4);
     // a scale of 1 is no scale, to the last bit
-    assert.deepEqual(scoreOf([{ ...part, scale: 1 }, lost, held], wave), scoreOf([part, lost, held], wave));
-    // a violation times its own scale, as measured in violations and counted in penalties and the score; the
-    // other features keep theirs
+    assert.deepEqual(scoreOf([{ ...part, scale: 1 }, { ...flat, scale: 1 }, lost, held], wave),
+        scoreOf([part, flat, lost, held], wave));
+    // a band has no tolerance: its violation times its own scale, as measured in violations and counted in
+    // penalties and the score; the other features keep theirs
     const twice = scoreOf([{ ...part, scale: 2 }, { ...part, weight: 2 }], wave);
     assert.deepEqual(twice.violations, [some, some]);
     assert.ok(Math.abs(twice.penalties[0] - 2 * some) < TOL);
     assert.ok(Math.abs(twice.penalties[1] - 2 * some) < TOL);
     assert.ok(Math.abs(twice.score - Math.sqrt(((2 * some) ** 2 + 2 * some ** 2) / 3)) < TOL);
+    // a flat stretch is read at the scale before the tolerance comes off: its range times 4, less FLAT_TOL, more
+    // than 4 times the violation; within the tolerance at 1, a miss at 4
+    const scaledFlat = scoreOf([{ ...flat, scale: 2 }], wave);
+    assert.ok(Math.abs(scaledFlat.violations[0] - (rise - FLAT_TOL)) < TOL);
+    assert.ok(Math.abs(scaledFlat.penalties[0] - (2 * rise - FLAT_TOL)) < TOL);
+    const drift = x => 0.02 * x; // a slope that rises 0.02 over x, within FLAT_TOL
+    const whole = { kind: 'flat', from: 0, to: 1 };
+    assert.equal(scoreOf([whole], drift).total, 0);
+    assert.ok(Math.abs(scoreOf([{ ...whole, scale: 4 }], drift).total - (4 * 0.02 - FLAT_TOL)) < TOL);
+    // so does turning back (not-falling over the wave's fall of 1.90 half-widths) and convex's distance from its
+    // hull
+    const falls = { kind: 'not-falling', from: 0.3, to: 0.7 };
+    const fell = scoreOf([falls], wave).violations[0] + TURN_RISE;
+    assert.ok(Math.abs(scoreOf([{ ...falls, scale: 0.5 }], wave).penalties[0] - (0.5 * fell - TURN_RISE)) < TOL);
+    const hump = x => x + 0.3 * Math.max(0, 1 - Math.abs(x - 0.5) / 0.1);
+    const convex = scoreOf([{ kind: 'convex', from: 0, to: 1, scale: 2 }], hump);
+    assert.ok(Math.abs(convex.penalties[0] - (0.6 - HULL_TOL)) < TOL);
     // up to the cap: past it more scale changes nothing, and the score stays at most 1
     assert.equal(scoreOf([{ ...part, scale: 1 / some }], wave).score, VIOLATION_CAP);
     assert.equal(scoreOf([{ ...part, scale: 100 }], wave).score, VIOLATION_CAP);
-    assert.ok(scoreOf([{ ...lost, scale: 0.1 }], wave).score < VIOLATION_CAP);
+    assert.equal(scoreOf([{ ...flat, scale: 100 }], wave).score, VIOLATION_CAP);
     // a feature met stays met; one below a scale of 1 counts for less
     assert.equal(scoreOf([{ ...held, scale: 10 }], wave).score, 0);
     assert.ok(Math.abs(scoreOf([{ ...part, scale: 0.5 }], wave).score - some / 2) < TOL);
@@ -609,9 +630,14 @@ test('a feature\'s scale multiplies its violation before the cap, and is checked
     assert.ok(scoreOf([{ ...part, weight: 3, scale: 2 }], wave).items[0].statement.endsWith(
         `(${m} × scale 2 = ${d}, ${d} × weight 3)`));
     assert.ok(scoreOf([{ ...part, scale: 10 }], wave).items[0].statement.endsWith(`(${m} × scale 10 counted as 1)`));
+    assert.ok(scaledFlat.items[0].statement.endsWith(
+        `(spans ${(2 * rise).toFixed(2)} at scale 2, ${(2 * rise - FLAT_TOL).toFixed(2)} beyond the tolerance)`));
+    assert.ok(scoreOf([{ ...flat, scale: 10 }], wave).items[0].statement.endsWith(
+        `(spans ${(10 * rise).toFixed(2)} at scale 10, ${(10 * rise - FLAT_TOL).toFixed(2)} beyond the tolerance, `
+        + 'counted as 1)'));
     // refused unless a number above 0
     for (const scale of [0, -1, Infinity, '2'])
-        assert.throws(() => scoreOf([{ ...part, scale }], wave), /flat \[0, 0\.05\]: scale must be a number above 0/);
+        assert.throws(() => scoreOf([{ ...part, scale }], wave), /band \[0, 0\.05\]: scale must be a number above 0/);
     // and written after the weight, whatever order it was added in
     assert.match(formatTarget({ id: 't', reviewed: true, features: [{ note: 'n', scale: 4, kind: 'flat', from: 0,
         to: 1, weight: 2 }] }), /\{ "kind": "flat", "from": 0, "to": 1, "weight": 2, "scale": 4, "note": "n" \}/);

@@ -161,9 +161,14 @@ test('a stand-in\'s truth is the mean of its draws, and its noise is what its re
 // Features of a stand-in's target its truth misses by the review's choice, each with the most it may count (of 1)
 // at seeds 1 to 5, so that a miss that grows is still caught. The crowded top's last 1.1 of x, called level in the
 // review of 2026-12-11 after its rise (to 98.9): the truth still rises over it, by 0.31 to 0.40 local half-widths
-// (0.26 to 0.35 counted).
+// (0.29 to 0.37 counted since flat's tolerance was halved, 2026-12-12; 0.26 to 0.35 before). Since then two level
+// stretches the truth nearly holds miss by a little: the yield plateau's [40, 94.03], where the true curve still
+// rises 135, 0.03 to 0.05 half-widths (0.008 to 0.020 counted at seeds 1 to 10), and level-fall's [44.7, 50],
+// 0.04 to 0.05 (0.010 to 0.022).
 const TRUTH_MISSES = {
     'crowded-top': [{ kind: 'flat', from: 98.9, to: 100, most: 0.4 }],
+    'yield-plateau': [{ kind: 'flat', from: 40, to: 94.03, most: 0.025 }],
+    'level-fall': [{ kind: 'flat', from: 44.7, to: 50, most: 0.025 }],
 };
 
 test('each stand-in\'s truth shows every feature of its target at seeds 1 to 5, in the region at the defaults', () => {

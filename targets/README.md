@@ -226,8 +226,8 @@ y range.
 
 | `kind` | What it asks of the fit on the stretch | Violation |
 |---|---|---|
-| `flat` | level | its range of values there, in local half-widths (0.05 is allowed) |
-| `straight` | a straight line at any slope | its largest distance from the line through its two ends, in local half-widths (0.05 is allowed) |
+| `flat` | level | its range of values there, in local half-widths (0.025 is allowed; 0.05 until 2026-12-12) |
+| `straight` | a straight line at any slope | its largest distance from the line through its two ends, as a share of that line's rise, or of a local half-width where it rises less (1% is allowed, 2% until 2026-12-12; 21% off is a miss) |
 | `convex`, `concave` | bends one way only, or not at all: `convex` up (its slope never falls), `concave` down (its slope never rises), at any amount of bend | its largest distance from its convex hull (under it) or concave hull (over it), in local half-widths (0.05 is allowed) |
 | `bow` | its average second derivative there, as a height, is between `lo` and `hi` (either may be left out) | how far the bow is outside the range, as a share of its width `hi` − `lo` (with one end open, of the other limit's size; 0.1 at least), so a bow off by the width of its range is a miss |
 | `bending` | all its bending there, whichever way, as the same height, is between `lo` and `hi` (either may be left out) | how far the bending is outside the range, as a share: (bending − `hi`) / (`hi` + 1) over, (`lo` − bending) / `lo` under |
@@ -370,13 +370,18 @@ A fit's score on a data set is how much of the target it misses, from 0 (every f
   what the data can tell apart, so a feature off by 1 is missed, and how much further off it is does not outweigh
   the rest. The violations of `max`, `min`, `bends`, `bending` and `bow` are shares, 1 for a miss, and a `sharpest`'s is
   0.05 a degree;
-- a feature's `"scale"` (1 when left out, since 2026-12-12) multiplies its violation before it is counted up to
-  1. It is for a feature the region's half-width judges too leniently, where the region is wide beside what is a
-  miss of it by eye: Montana's monthly deaths have half-widths of about 8, so a fit that misses the 1997 spike by
-  about a death is 0.15 half-widths off, and the data set scored 0.077 at the defaults with that miss the largest
-  of its three. With a scale of 4 on the spike a quarter of a half-width counts in full. Raising its weight
-  cannot do this: the score is an average of the violations by weight, never more than the largest. The report
-  shows the violation as measured and as counted (`0.15 × scale 4 = 0.60`);
+- a feature's `"scale"` (1 when left out, since 2026-12-12) says how strictly it is read, for a feature the
+  region's half-width judges too leniently, where the region is wide beside what is a miss of it by eye:
+  Montana's monthly deaths have half-widths of about 8, so a fit that misses the 1997 spike by about a death is
+  0.15 half-widths off, and the data set scored 0.077 at the defaults with that miss the largest of its three.
+  Raising its weight cannot do this: the score is an average of the violations by weight, never more than the
+  largest. Where the kind is read in half-widths against a tolerance (`flat`, `convex`, `concave`, and turning
+  back for `up`, `down`, `not-falling` and `not-rising`), what is read is multiplied by the scale before the
+  tolerance comes off, so the scale is the number of the feature's units to a half-width: the fit's last 10% of x
+  there rises 0.04 half-widths, within flat's tolerance however it was multiplied after it, and at a scale of 4
+  spans 0.16, 0.135 beyond. Elsewhere the violation is multiplied by it: at 4, the spike's 0.15 counts 0.60. The
+  report shows the reading at the scale (`spans 0.16 at scale 4, 0.14 beyond the tolerance`, `0.15 × scale 4 =
+  0.60`);
 - the score is the violations' root mean square, each counting by its weight: √(Σ weight × violation² / Σ weight).
   So a weight says how much a feature matters beside the others of its target, and a data set does not count
   for more because more was written about it. Until 2026-12-11 it was the mean, Σ weight × violation / Σ weight,

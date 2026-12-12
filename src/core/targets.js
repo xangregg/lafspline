@@ -55,15 +55,18 @@
 // A turn of the curve counts when the fit leaves it by more than this on both sides (curveTurns); and where the fit
 // is within this of its lowest or highest over an area, it is at its bottom or top there (max, min)
 export const TURN_RISE = 0.05;
-// a flat, convex or concave stretch may be off by this much (local half-widths)
-export const FLAT_TOL = 0.05;
+// A flat stretch may span this much (local half-widths): 0.05 until 2026-12-12, halved by Xan, as a short stretch
+// of a steady trend passed (Montana's monthly deaths rise 0.04 half-widths over their last 10% of x)
+export const FLAT_TOL = 0.025;
+// a convex or concave stretch may be off its hull by this much (local half-widths); FLAT_TOL until it was halved
+export const HULL_TOL = 0.05;
 // A straight stretch is read as its largest distance from the chord through its ends, as a share of the chord's
 // rise: what the eye judges a line by, whatever the noise. In local half-widths (as until 2026-12-11) a wide region
 // let a fit wiggle: on a straight line with four times the noise, the fit at the defaults was off by 9% to 28% of
 // its rise and scored better than on the plain line, though it is bent as much or more. It may be off by
 // STRAIGHT_TOL of its rise, and STRAIGHT_MISS more is a miss: a fit 22% of its rise off its chord is missed in
 // full.
-export const STRAIGHT_TOL = 0.02; // share of the rise
+export const STRAIGHT_TOL = 0.01; // share of the rise (0.02 until 2026-12-12, halved by Xan)
 export const STRAIGHT_MISS = 0.2; // share of the rise, beyond STRAIGHT_TOL
 // The least rise a straight stretch's distance is a share of (local half-widths): a stretch that rises less, a
 // level one or a short one, would divide by about 0 (on the fanning line's last 8% of x the fit is off by 244% of a
@@ -86,8 +89,9 @@ export const VIOLATION_CAP = 1;
 // (bowSpan), not its distance outside in half-widths. 5: SHARP_COST is 0.05, where it was 0.1. 6: a target's
 // score is the root mean square of its features' violations, not their mean. 7: the convex and concave kinds,
 // which change no score of a target without them. 8: straight is a share of its rise (STRAIGHT_TOL), not a
-// distance in local half-widths.
-export const SCORING = 8;
+// distance in local half-widths. 9: flat's and straight's tolerances halved (FLAT_TOL, STRAIGHT_TOL), and a
+// feature's scale, where it has one, applied before a tolerance in half-widths (violation).
+export const SCORING = 9;
 // A phase-1 fit that bends less than this (half-widths) counts as bending this much in a bending share: below
 // it the share would be the ratio of two bendings that the data cannot tell from none
 export const BENDING_FLOOR = 1;
@@ -695,7 +699,7 @@ function bowRange(f, unit = '') {
  * - straight: its largest distance from the line through its two ends there, as a share of that line's rise (but
  *   at least STRAIGHT_FLOOR local half-widths), beyond STRAIGHT_TOL, over STRAIGHT_MISS: a share of the rise
  *   is what the eye judges a line by, and a wide region no longer lets a fit wiggle;
- * - convex, concave: its largest distance from its convex or concave hull there (offHull), beyond FLAT_TOL, so
+ * - convex, concave: its largest distance from its convex or concave hull there (offHull), beyond HULL_TOL, so
  *   that a straight stretch meets both, and a wiggle the data cannot tell from none is not a miss;
  * - not-falling, not-rising: the farthest it turns back, beyond TURN_RISE (what makes a turn);
  * - up, down: the same, plus 1 unless it moves more than CHANGE_RISE that way between the two ends;
@@ -722,10 +726,15 @@ function bowRange(f, unit = '') {
  *   and one more is a miss (and one bend where none was allowed); each bend short of the least costs 1 / least,
  *   so a fit with none of them is a miss. Whole bends would all count as VIOLATION_CAP: one too many as much as
  *   ten, which gives a search nothing to follow.
+ * A feature's scale (1 when left out) is the number of its units to a half-width where its kind is read in
+ * half-widths against a tolerance (flat, convex, concave and the turning back of up, down, not-falling and
+ * not-rising): what is read is multiplied by it before the tolerance comes off, so a scale of 4 holds the
+ * stretch to a quarter of the tolerance, and returned as scaled, with what it reads at that scale (atScale).
+ * Elsewhere scoreTarget multiplies the violation by it.
  *
  * @returns {{penalty: number, found: string}}  found: what the fit shows instead, for the report
  */
-function violation(f, region, s, fit, height) {
+function violation(f, region, s, fit, height, scale = 1) {
     const { grid } = region;
     const { xs, ys } = pointsOver(grid, fit.g, f.from, f.to);
     const local = localHalf(region, f.from, f.to);
@@ -733,7 +742,8 @@ function violation(f, region, s, fit, height) {
     const unit = `local half-widths (${Number(local.toPrecision(3))} each)`;
     if (f.kind === 'flat') {
         const span = (Math.max(...ys) - Math.min(...ys)) / local;
-        return { penalty: Math.max(span - FLAT_TOL, 0), found: `spans ${span.toFixed(2)} ${unit}` };
+        return { penalty: Math.max(span - FLAT_TOL, 0), found: `spans ${span.toFixed(2)} ${unit}`,
+            scaled: Math.max(scale * span - FLAT_TOL, 0), atScale: `spans ${(scale * span).toFixed(2)}` };
     }
     if (f.kind === 'straight') {
         const off = offChord(xs, ys);
@@ -749,12 +759,13 @@ function violation(f, region, s, fit, height) {
     }
     if (f.kind === 'convex' || f.kind === 'concave') {
         const convex = f.kind === 'convex';
-        const { gap, share } = offHull(xs, ys, convex ? 1 : -1, FLAT_TOL * local);
+        const { gap, share } = offHull(xs, ys, convex ? 1 : -1, HULL_TOL * local / scale);
         const off = gap / local;
-        const where = off > FLAT_TOL ? `, by more than ${FLAT_TOL} over ${(100 * share).toFixed(0)}% of the stretch`
-            : '';
-        return { penalty: Math.max(off - FLAT_TOL, 0),
-            found: `${off.toFixed(2)} ${unit} ${convex ? 'above its convex' : 'below its concave'} hull${where}` };
+        const where = scale * off > HULL_TOL ? `, by more than ${HULL_TOL}${scale === 1 ? '' : ` at scale ${scale}`} `
+            + `over ${(100 * share).toFixed(0)}% of the stretch` : '';
+        return { penalty: Math.max(off - HULL_TOL, 0),
+            found: `${off.toFixed(2)} ${unit} ${convex ? 'above its convex' : 'below its concave'} hull${where}`,
+            scaled: Math.max(scale * off - HULL_TOL, 0), atScale: `is off by ${(scale * off).toFixed(2)}` };
     }
     if (f.kind === 'up' || f.kind === 'down' || f.kind === 'not-falling' || f.kind === 'not-rising') {
         const dir = f.kind === 'up' || f.kind === 'not-falling' ? 1 : -1;
@@ -762,7 +773,9 @@ function violation(f, region, s, fit, height) {
         const moved = (ys[ys.length - 1] - ys[0]) * dir / s;
         const still = (f.kind === 'up' || f.kind === 'down') && !(moved > CHANGE_RISE);
         return { penalty: Math.max(back - TURN_RISE, 0) + (still ? 1 : 0),
-            found: `moves ${(moved * dir).toFixed(2)} half-widths, turns back ${back.toFixed(2)}` };
+            found: `moves ${(moved * dir).toFixed(2)} half-widths, turns back ${back.toFixed(2)}`,
+            scaled: Math.max(scale * back - TURN_RISE, 0) + (still ? 1 : 0),
+            atScale: `turns back ${(scale * back).toFixed(2)}` };
     }
     if (f.kind === 'max' || f.kind === 'min') {
         const area = areaOf(f, grid);
@@ -832,13 +845,12 @@ function violation(f, region, s, fit, height) {
 }
 
 /**
- * A fit's score against a target: how much of the target it misses, 0 to 1. Each feature's violation, times its
- * scale (1 when left out), counts up to VIOLATION_CAP, and the score is their root mean square by weight (1 when
- * left out):
- * √(Σ weight · violation² / Σ weight). So the weights say how much a feature matters beside the others of its
- * target, not how much the data set matters beside other data sets, and a miss is not diluted by the number of
- * features met as it is in a mean. A fit that leaves the region misses the whole target: its score is 1, and
- * its features are still read, for the report.
+ * A fit's score against a target: how much of the target it misses, 0 to 1. Each feature's violation, at its scale
+ * (1 when left out; violation), counts up to VIOLATION_CAP, and the score is their root mean square by weight (1
+ * when left out): √(Σ weight · violation² / Σ weight). So the weights say how much a feature matters beside the
+ * others of its target, not how much the data set matters beside other data sets, and a miss is not diluted by the
+ * number of features met as it is in a mean. A fit that leaves the region misses the whole target: its score is 1,
+ * and its features are still read, for the report.
  *
  * @param {object} target
  * @param {{grid: Float64Array, half: Float64Array}} region  a band: its check grid and half-widths
@@ -877,21 +889,29 @@ export function scoreTarget(target, region, fit, height) {
         }
         const weight = f.weight ?? 1;
         const scale = f.scale ?? 1;
-        const { penalty, found } = violation(f, region, s, fit, height);
-        const scaled = scale * penalty;
+        const read = violation(f, region, s, fit, height, scale);
+        const { penalty, found } = read;
+        // read in units of a half-width over the scale where the kind has a tolerance in half-widths, else
+        // multiplied by it
+        const scaled = read.scaled ?? scale * penalty;
         const counted = Math.min(scaled, VIOLATION_CAP);
         weights += weight;
         violations.push(penalty);
         penalties.push(weight * counted);
         readings.push(found);
         if (weight * counted > 0) {
-            // what was measured, and what it was counted as: times the scale, then up to the cap
-            const measured = scale === 1 ? penalty.toFixed(2) : `${penalty.toFixed(2)} × scale ${scale}`;
+            // what was measured, and what it was counted as: at the scale, then up to the cap
             let counting = '';
-            if (scaled > VIOLATION_CAP)
-                counting = `${measured} counted as ${VIOLATION_CAP}`;
-            else if (scale !== 1)
-                counting = `${measured} = ${scaled.toFixed(2)}`;
+            if (scale !== 1 && read.scaled !== undefined) {
+                counting = `${read.atScale} at scale ${scale}, ${scaled.toFixed(2)} beyond the tolerance`
+                    + (scaled > VIOLATION_CAP ? `, counted as ${VIOLATION_CAP}` : '');
+            }
+            else if (scale !== 1) {
+                const as = scaled > VIOLATION_CAP ? `counted as ${VIOLATION_CAP}` : `= ${scaled.toFixed(2)}`;
+                counting = `${penalty.toFixed(2)} × scale ${scale} ${as}`;
+            }
+            else if (scaled > VIOLATION_CAP)
+                counting = `${penalty.toFixed(2)} counted as ${VIOLATION_CAP}`;
             const weighted = weight === 1 ? '' : `${counted.toFixed(2)} × weight ${weight}`;
             const how = [counting, weighted].filter(Boolean).join(', ');
             items.push({ statement: `${f.kind} [${f.from}, ${f.to}]: ${found}${how ? ` (${how})` : ''}`,

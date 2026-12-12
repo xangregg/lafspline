@@ -23,7 +23,7 @@
 
 import {
     scoreTarget, validateTarget, formatTarget, areaOf, bowOf, bendingOf, sharpestOf, directionAt, valueAt,
-    localHalf, bendingShare, KINDS, median, SHARP_WINDOW, SHARP_COST, TURN_MOST, BENDING_FLOOR, FLAT_TOL,
+    localHalf, bendingShare, KINDS, median, SHARP_WINDOW, SHARP_COST, TURN_MOST, BENDING_FLOOR, FLAT_TOL, HULL_TOL,
     STRAIGHT_TOL, STRAIGHT_MISS, STRAIGHT_FLOOR,
     TURN_RISE, CHANGE_RISE,
 } from '../core/targets.js';
@@ -54,10 +54,13 @@ const SCORE_DIGITS = 3; // decimals of a target's score, which is 0 to 1
 const PENALTY_DIGITS = 2; // and of a feature's weighted violation
 // The tips of the feature table's columns
 const TABLE_TIPS = Object.freeze({
-    scale: 'What the feature\'s violation is multiplied by before it counts, up to 1 (1 when left empty): at 4 a '
-        + 'miss of a quarter of a half-width counts in full. For a feature the region\'s half-width judges too '
+    scale: 'How strictly the feature is read (1 when left empty), for one the region\'s half-width judges too '
         + 'leniently, where the region is wide beside what is a miss by eye; raising its weight cannot lift the '
-        + 'score above its largest violation.',
+        + 'score above its largest violation. Where the kind is read in half-widths against a tolerance (flat, '
+        + 'convex, concave, and turning back for up, down, not-falling and not-rising), what is read is multiplied '
+        + 'by it before the tolerance comes off: at 4, a flat stretch is held to a quarter of the tolerance. '
+        + 'Elsewhere the violation is multiplied by it: at 4 a miss of a quarter of a half-width counts in full. '
+        + 'Either way it counts up to 1.',
     violation: 'The feature\'s violation, times its scale and counted up to 1, times its weight. Heights are in '
         + 'half-widths of the region: for flat, convex, concave and band its half-width on the stretch (local), '
         + 'for the rest its median half-width; straight is a share of its rise. Hover a value for what the fit '
@@ -99,11 +102,11 @@ const KIND_HINTS = {
         + 'judges a line by, however noisy the data.',
     convex: 'Convex asks that the fit bend up only on the stretch (its slope never falls), at any amount of bend; '
         + 'a straight line is convex. Its violation is how far the fit rises above its convex hull, in local '
-        + `half-widths, beyond ${FLAT_TOL}, and not the sign of its curvature, which wiggles where the fit is `
+        + `half-widths, beyond ${HULL_TOL}, and not the sign of its curvature, which wiggles where the fit is `
         + 'nearly straight.',
     concave: 'Concave asks that the fit bend down only on the stretch (its slope never rises), at any amount of '
         + 'bend; a straight line is concave. Its violation is how far the fit falls below its concave hull, in '
-        + `local half-widths, beyond ${FLAT_TOL}, and not the sign of its curvature, which wiggles where the fit `
+        + `local half-widths, beyond ${HULL_TOL}, and not the sign of its curvature, which wiggles where the fit `
         + 'is nearly straight.',
     bow: 'A bow is the fit\'s average second derivative over the stretch as a height in half-widths (straight is '
         + '0, positive bends up; an empty end is open); it sees only the slopes at the two ends, and grows with the '

@@ -1701,6 +1701,16 @@ the default fit, toward straight, is a line.
       lift a score above its largest violation. In the scoring, the target files, the app's target editor (a
       column beside the weight) and the search's feature table (`scale`). No feature has one yet, so no score
       moves.
+- [x] Flat's and straight's tolerances halved, and a scale read before a tolerance (2026-12-12, by Xan): Montana's
+      monthly fit rises 0.04 half-widths over its last 10% of x, which the eye calls not flat and flat's
+      tolerance (0.05) passed, and a scale multiplied after the tolerance could not reach. FLAT_TOL is 0.025 and
+      STRAIGHT_TOL 1% of the rise; convex and concave keep 0.05 (HULL_TOL). Where a kind is read in half-widths
+      against a tolerance (flat, convex, concave, turning back), its scale multiplies the reading before the
+      tolerance comes off; elsewhere it multiplies the violation. Scoring version 9. At the defaults the reviewed
+      suite reads 0.136 + 0.2 × 0.204 = 0.176 at seeds 1 to 5 and 0.137 + 0.2 × 0.205 = 0.178 at 6 to 10 (0.168
+      and 0.170 before); every target that moved scores worse by 0.005 to 0.036, most the lines, CO2 growth and the
+      share rise. Two stand-ins' truths now miss a level stretch by a little (the yield plateau's, level-fall's;
+      at most 0.022), listed in the test of their truths.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project
