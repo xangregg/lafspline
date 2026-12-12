@@ -143,8 +143,8 @@ const state = {
     q: 1, // power penalty's exponent: 2 is 'quadratic', 1 is ℓ₁ trend filtering, toward 0 the count
     // leveled differences (fit.js fitLeveled, PLAN §1.4d to §1.4f). Their ambition is not a/ε but a feature scale:
     // a = (ε + ω)·(fitScale/2π)⁴ (fit.js scaleAmbition). fitScale, leveling and levelSpan are where a search on
-    // the reviewed targets ended (targets/README.md, 2026-12-07), not the fitter's own defaults (LEVELING_DEFAULTS:
-    // 0.1 on spans of 0.2)
+    // the reviewed targets ended (targets/README.md, 2026-12-07; the leveling 0.2 since 2026-12-12, from 0.25), not
+    // the fitter's own defaults (LEVELING_DEFAULTS: 0.1 on spans of 0.2)
     fitScale: 0.13, // share of the x range: a sine of this period is halved, inside the region
     // ω: the weight of the data's least squares, in ε's units. Off: on the reviewed targets 0.01 read 0.143
     // against 0.146 without it, less than neighboring settings differ by (targets/README.md, 2026-12-07), and
@@ -153,7 +153,7 @@ const state = {
     // the cost on the rise of every span of x (fit.js fitLeveled's unsquared spans, PLAN §1.4f):
     // how far it moves a steady trend's two ends toward each other, in median half-widths (0: none); the spans'
     // length, a share of the x range; and with a value above it, every length from the span to that one
-    leveling: 0.25,
+    leveling: 0.2,
     levelSpan: 0.1,
     levelSpanTo: LEVELING_DEFAULTS.spanTo,
     ambitionFrom: 'ratio', // the ambition knob: 'ratio' (a/ε, logRatio) | 'star' (decades from a*, ambition)

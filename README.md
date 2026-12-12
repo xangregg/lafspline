@@ -56,7 +56,8 @@ default), from a constant (first differences). How it is counted is the choice o
 The app's defaults for the share toward flat, the bend length, the cost of an inflection, κ and ε are where a
 search over the settings ended on the reviewed targets, the written-down judgments of what a good fit shows on
 each example ([targets/README.md](targets/README.md)); they were 15%, 5%, 1, 10⁴ and 0.1 before. Leveled
-differences' feature scale, leveling and span are where a second search ended, for that penalty alone.
+differences' feature scale, leveling and span are where a second search ended, for that penalty alone; the
+leveling went from 0.25 to 0.2 on 2026-12-12, after a search with the simulated lines at half weight.
 
 ### Leveled differences (the default penalty)
 
@@ -68,8 +69,8 @@ feature scale does. Longer features are kept, shorter ones smoothed away, wherev
 Squared differences alone never make a stretch exactly level: a small rise is cheap, so the fit keeps every one
 the center has. The **leveling** adds a cost on the rise of every span of x of a given length s (10% of the range
 by default) that is not squared: each window [u, u + s] pays √(s·∫g′²) over it, at a weight set by M, a distance
-in median half-widths (0.25 by default). Like a lasso on groups, it takes small rises out whole. A steady trend
-that rises less than about 12·s·(1 − s)·M across the x range (0.27 half-widths at the defaults) is leveled
+in median half-widths (0.2 by default). Like a lasso on groups, it takes small rises out whole. A steady trend
+that rises less than about 12·s·(1 − s)·M across the x range (0.22 half-widths at the defaults) is leveled
 entirely; a steeper one keeps its slope and has each end moved toward the other by up to about M. That edge is
 sharp with spans of 20% or more; at the defaults the squared differences round the fit and it is soft (measured
 on a line: half that rise keeps nothing, just below it a tenth, twice it 40%). The readouts list the stretches

@@ -471,7 +471,7 @@ listed.
 | `q` | 1 | 0.25, 0.5, 0.75, 1, 1.5 | the power penalty |
 | `fitScale` | 0.13 | 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6 | leveled differences |
 | `dataWeight` | 0 | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | leveled differences |
-| `leveling` | 0.25 | 0, 0.05, 0.1, 0.15, 0.25, 0.5, 1 | leveled differences |
+| `leveling` | 0.2 (0.25 until 2026-12-12) | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.5, 1 | leveled differences |
 | `levelSpan` | 0.1 | 0.1, 0.15, 0.2, 0.3, 0.4 | leveled differences |
 | `levelSpanTo` | 0 | 0, 0.25, 0.4, 0.5 | leveled differences |
 | `alpha` | 0.9 | 0.7, 0.8, 0.85, 0.9, 0.95, 0.99 | always |
@@ -900,6 +900,28 @@ were, its feature scale of 0.13 among them.
   (`bootWeights` now, `covariance` before). A setting's region is made in 1 to 2 s for a setting's 75 runs,
   where the bootstrap band took 24 s on a worker, so a search from the defaults is that much faster. The tables
   are in `localdata/search-results/2026-12-09-band-default` and `-band-default-shaped`, on this machine only.
+
+**The leveling is 0.2** (2026-12-12, from 0.25): `leveling` in the app's state (`main.js`) and in the tools
+(`KNOB_DEFAULTS`), and 0.2 is on its grid. It comes from a search with λ by the feature scale held (not GCV's,
+which reads about as well but adds a third smoothing and does best on the lines), with the four simulated lines
+at a weight of 0.5 and each signal and size drawing noise of its own. From the defaults it moved the leveling
+to 0.15 (0.193 to 0.186) and the fit's feature scale to 0.16 (0.184); no other knob gained. As 0.2 was not on
+the grid, the leveling at 0.15, 0.2 and 0.25 and the feature scale at 0.13, 0.16 and 0.2 were scored at seeds
+1 to 5 and at seeds 6 to 10, which the search did not see:
+
+| leveling | `fitScale` 0.13 | 0.16 | 0.2 |
+|---|---|---|---|
+| 0.15 | 0.186 / 0.188 | 0.184 / 0.186 | 0.189 / 0.191 |
+| 0.2 | **0.183 / 0.184** | 0.183 / 0.184 | 0.191 / 0.192 |
+| 0.25 (before) | 0.193 / 0.193 | 0.194 / 0.194 | 0.200 / 0.201 |
+
+The feature scale stays at 0.13, as 0.16 reads the same. At seeds 1 to 5 the new defaults read 0.137 + 0.2 ×
+0.228 = 0.183, against 0.149 + 0.2 × 0.218 = 0.193; λ by GCV, the rest as they were, reads 0.181 and 0.185.
+Per data set the gains are largest on methane's growth (0.282 to 0.016) and xkcd's curve fitting (0.157 to
+0.001), then 0.03 to 0.08 on sine-skewed, Tukey's coal, the nostalgia music, the sine, the annual ozone, Lees
+Ferry, the Nile, Cleveland's curve and the Kyoto blossoms; the losses, 0.02 to 0.04, on bike sharing, the
+ramp, the ramp with a gap, the sparse plateau, the age groups, the noise and the very noisy line. The tables are
+in `localdata/search-results/2026-12-11-climb-scale-lines-half`, on this machine only.
 
 ## Scoring a design
 

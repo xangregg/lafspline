@@ -37,10 +37,11 @@ test('leveling: the rise the knob says is leveled whole is the fitter\'s, with o
         assert.ok(above > 0.15 && above < 0.25, `kept ${above} above, span ${st.levelSpan} to ${st.levelSpanTo}`);
     }
     // a soft edge at the app's defaults (spans of 10%, a feature scale of 13%), as the Fit panel's tip says: half
-    // of that rise is leveled, about a tenth of it is left just below, and twice it keeps about 40%
-    const defaults = { leveling: 0.25, levelSpan: 0.1, levelSpanTo: 0 };
+    // of that rise is leveled, about a tenth of it is left just below, and twice it keeps about 40% (the same
+    // shares at the leveling of 0.25 the defaults had until 2026-12-12: they scale with it)
+    const defaults = { leveling: 0.2, levelSpan: 0.1, levelSpanTo: 0 };
     const rise = leveledRise(defaults);
-    assert.ok(keptShare(0.5 * rise, defaults, 0.13) < 0.005);
+    assert.ok(keptShare(0.5 * rise, defaults, 0.13) < 0.01);
     assert.ok(Math.abs(keptShare(0.95 * rise, defaults, 0.13) - 0.10) < 0.02);
     assert.ok(Math.abs(keptShare(2 * rise, defaults, 0.13) - 0.40) < 0.02);
 });

@@ -1600,6 +1600,14 @@ the default fit, toward straight, is a line.
       On the new draws the skewed sine's true curve turned 100° to 107° at its sharpest at n = 167 and 83, over
       its target's 100° (0.113 and 0.098 against 0.000 at n = 500), so its four sharpest bends ask for 75° to
       105°, as the sine's do (by Xan): the truth then scores 0.000, 0.000 and 0.009 at seeds 1 to 10.
+- [x] The simulated lines count half, and the leveling is 0.2 (2026-12-12, by Xan): `line`, `line-fan`,
+      `line-noisy` and `line-thin-middle` have a target weight of 0.5, as λ by GCV does very well on them. A
+      climb with λ by the feature scale held (GCV adds a third smoothing) moved the leveling to 0.15 and the
+      fit's feature scale to 0.16 (0.193 → 0.184); scored off the grid, the leveling at 0.2 reads 0.183 at
+      seeds 1 to 5 and 0.184 at seeds 6 to 10 (0.193 and 0.193 at 0.25), with the feature scale at 0.13 or 0.16
+      alike, level with λ by GCV (0.181, 0.185). 0.2 is the default in the app and the tools and on the
+      leveling's grid; the readouts pinned in the tests at 0.25 are kept with it named, beside the app's at 0.2
+      (the Nile ED 2.999, largest ratio 0.8613; the ramp in Aₙ ED 3.95). targets/README.md has the table.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

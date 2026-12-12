@@ -93,11 +93,11 @@ export const KNOB_DEFAULTS = Object.freeze({
     q: 1, // the power penalty's exponent
     // leveled differences (PLAN §1.4d to §1.4f), under the names of the app's links: the ambition as a feature
     // scale, the data term and the leveling (the fitter's unsquared spans). fitScale,
-    // leveling and levelSpan are where a search on the reviewed targets ended (targets/README.md, 2026-12-07),
-    // not the fitter's own defaults (0.1 and 0.2 for the last two)
+    // leveling and levelSpan are where a search on the reviewed targets ended (targets/README.md, 2026-12-07;
+    // the leveling 0.2 since 2026-12-12, from 0.25), not the fitter's own defaults (0.1 and 0.2 for the last two)
     fitScale: 0.13, // share of the x range: a = (ε + ω)·(fitScale/2π)⁴ in place of a/ε
     dataWeight: 0, // ω, the weight of the observations' least squares, in ε's units (0: no data term)
-    leveling: 0.25, // M, the leveling: median half-widths (0: none)
+    leveling: 0.2, // M, the leveling: median half-widths (0: none)
     levelSpan: 0.1, // the length of the leveling's spans, share of the x range
     levelSpanTo: LEVELING_DEFAULTS.spanTo, // above levelSpan: lengths from the span to this; else the one length
     // the region: its coverage, and for the two bands how their P-spline's λ is chosen (main.js lambdaMode: by
@@ -144,7 +144,7 @@ export const KNOB_VALUES = Object.freeze({
     fitScale: [0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6],
     // moved with fitScale held, so the ambition (ε + ω)·(fitScale/2π)⁴ moves with it, as epsilon's does
     dataWeight: [0, 0.001, 0.01, 0.03, 0.1, 0.3, 1],
-    leveling: [0, 0.05, 0.1, 0.15, 0.25, 0.5, 1],
+    leveling: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.5, 1],
     levelSpan: [0.1, 0.15, 0.2, 0.3, 0.4],
     levelSpanTo: [0, 0.25, 0.4, 0.5],
     alpha: [0.7, 0.8, 0.85, 0.9, 0.95, 0.99],

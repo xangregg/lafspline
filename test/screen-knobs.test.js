@@ -196,9 +196,12 @@ test('the Nile in the P-spline band and in Aₙ, and the ramp in Aₙ, as the ap
         // the ramp on the even design from 0 to 1 (2026-12-10; 3.753 on the paper's i/n before it), with noise of
         // its own (2026-12-11, signals.js drawSeed; 3.749 with the seed as given)
         [ramp, { region: 'An', family: 'every', anShare: 0 }, 3.768, 2.680, 3999],
+        // at the leveling of 0.2, the default since 2026-12-12 (the app, that day); the rest were read at 0.25
+        [nile, { region: 'band', leveling: 0.2 }, 2.999],
+        [ramp, { region: 'An', family: 'every', anShare: 0, leveling: 0.2 }, 3.950, 2.680, 3999],
     ];
     for (const [data, set, ed, tau, intervals] of cases) {
-        const knobs = { ...KNOB_DEFAULTS, ...set };
+        const knobs = { ...KNOB_DEFAULTS, leveling: 0.25, ...set };
         const region = regionAt(data.x, data.y, knobs);
         const on = data === nile ? yardstick : defaultRegion(data.x, data.y);
         const fit = fitAt(region, knobs, { yardstick: on });
@@ -279,17 +282,20 @@ test('the Nile under each penalty, and in a region at other knobs, as the app sh
 test('leveled differences: the Nile as the app shows it, with the data term\'s observations', () => {
     const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
     const data = { x: nile.x, y: nile.y };
-    // at the defaults, in the P-spline band at 6% (the app, 2026-12-09): the largest |g − c|/h and the effective
-    // dimension
-    const now = fitAt(defaultRegion(nile.x, nile.y), KNOB_DEFAULTS, { data });
-    assert.ok(Math.abs(now.maxRatio - 0.8951) < 5e-5, `largest ratio ${now.maxRatio}`);
-    assert.ok(Math.abs(now.ed - 2.527) < 5e-4, `ED ${now.ed}`);
-    assert.deepEqual([now.leaves, now.settled, signature(now)], [false, true, 'smooth']);
+    // at the defaults, in the P-spline band at 6%: the largest |g − c|/h and the effective dimension, as the app
+    // showed them with the leveling at 0.25 (2026-12-09) and at 0.2, the default since 2026-12-12
+    for (const [leveling, ratio, ed] of [[0.25, 0.8951, 2.527], [0.2, 0.8613, 2.999]]) {
+        const now = fitAt(defaultRegion(nile.x, nile.y), { ...KNOB_DEFAULTS, leveling }, { data });
+        assert.ok(Math.abs(now.maxRatio - ratio) < 5e-5, `largest ratio ${now.maxRatio}`);
+        assert.ok(Math.abs(now.ed - ed) < 5e-4, `ED ${now.ed}`);
+        assert.deepEqual([now.leaves, now.settled, signature(now)], [false, true, 'smooth']);
+    }
+    assert.equal(KNOB_DEFAULTS.leveling, 0.2);
     // the rest in the bootstrap band at 8%, the default region when these were read
     const region = regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS, ...BOOT_08 });
-    const leveled = { ...KNOB_DEFAULTS, ...BOOT_08, penalty: 'leveled' };
+    const leveled = { ...KNOB_DEFAULTS, ...BOOT_08, penalty: 'leveled', leveling: 0.25 };
     // the app's readouts (2026-12-07): the largest |g − c|/h and the effective dimension, at the fit's defaults
-    // and at a setting with every leveled knob off its default
+    // of that day (the leveling at 0.25) and at a setting with every leveled knob off its default
     const other = { ...leveled, fitScale: 0.16, dataWeight: 0.1, leveling: 0.1, levelSpan: 0.15,
         levelSpanTo: 0.25 };
     for (const [knobs, ratio, ed] of [[leveled, 0.9693, 2.755], [other, 1.0001, 5.514]]) {
