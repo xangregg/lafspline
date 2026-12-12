@@ -1,6 +1,7 @@
 {
     "id": "line",
     "reviewed": true,
+    "weight": 0.5,
     "note": "",
     "view": "http://localhost:8002/#source=line",
     "draftedFrom": "the fit at the app's defaults: 1·0·0·1 (bends·extremes·inflections·steps)",
