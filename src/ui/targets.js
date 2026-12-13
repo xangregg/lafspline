@@ -27,12 +27,20 @@ import {
     STRAIGHT_TOL, STRAIGHT_MISS, STRAIGHT_FLOOR,
     TURN_RISE, CHANGE_RISE, YARDSTICK_LABEL,
 } from '../core/targets.js';
+import { adaptiveSteps, nextValue, DECADE_STEPS } from './stepping.js';
 
 const TARGET_DIR = 'targets/';
 const LOCAL_TARGET_DIR = 'localdata/targets/'; // the targets of the data sets in localdata/
 const TARGET_INDEX = 'index.json'; // in either: a JSON array of the ids that have a target there
 const ROUND_DIGITS = 3; // a dragged knob's value is rounded to this many significant digits of the axis's range
 const MIN_STRETCH = 0.005; // share of the x range a stretch keeps when one knob is dragged onto the other
+const SCALE_STEP_MIN = 0.01; // a feature's scale is above 0: its spinner stops here
+const BLANK_FACTOR = 1; // an empty scale or weight box stands for 1, and its spinner steps from there
+
+/** A box whose spinner steps by decades (stepping.js), from 1 when empty, not below lo. */
+function decadeSteps(input, lo) {
+    return adaptiveSteps(input, (v, up) => nextValue(v, up, DECADE_STEPS, lo), { blank: BLANK_FACTOR });
+}
 const NEW_FROM = 0.4; // a new feature's stretch, as shares of the x range
 const NEW_TO = 0.6;
 const NEW_AREA = 1; // a max or min made here gets an area this many widths of its stretch wider on each side
@@ -576,9 +584,12 @@ export function createTargets(container, chart, opts) {
             } });
     }
 
-    /** A feature's scale: empty is 1, left out of the file; anything but a number above 0 is put back. */
+    /**
+     * A feature's scale: empty is 1, left out of the file; anything but a number above 0 is put back. Its spinner
+     * steps by decades from 1 when empty (stepping.js).
+     */
     function scaleInput(f, i) {
-        return el('input', { type: 'number', step: 'any', min: 0, value: f.scale ?? null, placeholder: 1,
+        return decadeSteps(el('input', { type: 'number', step: 'any', min: 0, value: f.scale ?? null, placeholder: 1,
             'data-field': 'scale', 'aria-label': 'Scale', class: 'target-scale', onchange: event => {
                 const v = Number(event.target.value);
                 if (event.target.value === '')
@@ -591,7 +602,7 @@ export function createTargets(container, chart, opts) {
                 }
                 selected = i;
                 refresh();
-            } });
+            } }), SCALE_STEP_MIN);
     }
 
     function featureRow(target, f, i) {
@@ -723,8 +734,8 @@ export function createTargets(container, chart, opts) {
                 } }), ' reviewed']),
                 el('label', { title: 'How much this data set counts beside the others when scores are combined '
                     + '(1 when left empty). It does not change this data set\'s own score.', text: 'data set weight ' },
-                [el('input', { type: 'number', min: 0, step: 'any', value: target.weight ?? null, placeholder: 1,
-                    class: 'target-weight', onchange: event => {
+                [decadeSteps(el('input', { type: 'number', min: 0, step: 'any', value: target.weight ?? null,
+                    placeholder: 1, class: 'target-weight', onchange: event => {
                         const v = Number(event.target.value);
                         if (event.target.value === '')
                             delete target.weight;
@@ -733,7 +744,7 @@ export function createTargets(container, chart, opts) {
                         else
                             event.target.value = target.weight ?? '';
                         refresh();
-                    } })]),
+                    } }), 0)]),
                 el('label', { class: 'target-note', text: 'note ' }, [el('input', { type: 'text',
                     value: target.note ?? '', onchange: event => {
                         target.note = event.target.value;

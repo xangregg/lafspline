@@ -17,6 +17,7 @@ import {
 import { fmtExp } from './format.js';
 import { infoIcon, setInfo } from './info.js';
 import { sourcePicker } from './picker.js';
+import { adaptiveSteps, nextValue, DECADE_STEPS } from './stepping.js';
 
 const DEBOUNCE = 300; // ms for typed input
 const USER = 'user';
@@ -52,6 +53,7 @@ const ALPHA_STEP = 0.01;
 const EPSILON_FINE = 0.01;
 const EPSILON_COARSE = 0.1;
 const EPSILON_COARSE_FROM = 0.1;
+const EPSILON_STEPS = Object.freeze([[EPSILON_COARSE_FROM, EPSILON_FINE], [Infinity, EPSILON_COARSE]]);
 const FEATURE_SCALE_MIN = 0.02; // the slider's low end: finer than a few knot spacings the basis cannot follow
 // The sliders span less than a link may hold (urlstate.js AMBITION_RANGE, FEATURE_SCALE_RANGE, AN_SHARE_RANGE), for
 // finer steps where the useful values are; a value beyond the span shows its thumb at the nearer end, and its own
@@ -401,11 +403,8 @@ function el(tag, attrs = {}, children = []) {
 
 /**
  * The number input for ε, whose spinner and arrow keys step by EPSILON_FINE below EPSILON_COARSE_FROM and by
- * EPSILON_COARSE from there up: 0.09 ↑ 0.1 ↑ 0.2, and 0.2 ↓ 0.1 ↓ 0.09. A number input has a single step, and the
- * spinner's buttons cannot be told apart from where the pointer is (they are smaller than the box), so while a key
- * or the pointer is down the input steps finely, the direction is read from the value's move, and the value is
- * then set to the step the rule gives. Otherwise the step is 'any', so a typed 0.15 is no step mismatch. Its min
- * is 0, not EPSILON_RANGE[0], so a step down from the low end is seen, and pulled back to it.
+ * EPSILON_COARSE from there up: 0.09 ↑ 0.1 ↑ 0.2, and 0.2 ↓ 0.1 ↓ 0.09 (stepping.js adaptiveSteps). Its min is 0,
+ * not EPSILON_RANGE[0], so a step down from the low end is seen, and pulled back to it.
  *
  * @param {number} value                    starting ε
  * @param {(patch: object) => void} apply   debounced state update
@@ -415,39 +414,9 @@ function epsilonInput(value, apply) {
     const [lo, hi] = EPSILON_RANGE;
     const input = el('input', { type: 'number', min: '0', max: String(hi), step: 'any', value: String(value) });
     const tidy = v => Number(Math.min(hi, Math.max(lo, v)).toFixed(10));
-    // the next value up or down from v, on the fine grid below the boundary and the coarse one from it up
-    const next = (v, up) => {
-        const size = (up ? v < EPSILON_COARSE_FROM : v <= EPSILON_COARSE_FROM) ? EPSILON_FINE : EPSILON_COARSE;
-        const k = up ? Math.floor(v / size + 1e-9) + 1 : Math.ceil(v / size - 1e-9) - 1;
-        return tidy(k * size);
-    };
-    let stepping = false;
-    let before = value;
-    const start = () => {
-        stepping = true;
-        before = input.valueAsNumber;
-        input.step = String(EPSILON_FINE);
-    };
-    const stop = () => {
-        stepping = false;
-        input.step = 'any';
-    };
-    input.addEventListener('keydown', e => {
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown')
-            start();
-    });
-    input.addEventListener('keyup', stop);
-    input.addEventListener('pointerdown', start);
-    input.addEventListener('pointerup', stop);
-    input.addEventListener('pointercancel', stop);
-    input.addEventListener('blur', stop);
+    adaptiveSteps(input, (v, up) => nextValue(v, up, EPSILON_STEPS, lo, hi), { fine: EPSILON_FINE });
     input.addEventListener('input', () => {
-        let v = input.valueAsNumber;
-        if (stepping && Number.isFinite(v) && Number.isFinite(before) && v !== before) {
-            v = next(before, v > before);
-            input.value = String(v);
-            before = v;
-        }
+        const v = input.valueAsNumber;
         if (Number.isFinite(v) && v >= lo && v <= hi)
             apply({ epsilon: v });
     });
@@ -552,8 +521,14 @@ export function leveledRise(st) {
  */
 export function createControls(container, state, onChange, examples = [], local = []) {
     const later = debounce(onChange, DEBOUNCE);
-    const numberInput = (key, attrs, parse = Number) => {
+    // with decades, the spinner steps by 0.01 below 1, by 0.1 to 10 and by 1 above (stepping.js), not by attrs.step
+    const numberInput = (key, attrs, parse = Number, decades = false) => {
         const input = el('input', { type: 'number', value: String(state[key] ?? ''), ...attrs });
+        if (decades) {
+            const lo = attrs.min ?? -Infinity;
+            const hi = attrs.max ?? Infinity;
+            adaptiveSteps(input, (v, up) => nextValue(v, up, DECADE_STEPS, lo, hi));
+        }
         input.addEventListener('input', () => {
             const v = parse(input.value);
             if (input.value !== '' && Number.isFinite(v) && input.checkValidity())
@@ -603,7 +578,7 @@ export function createControls(container, state, onChange, examples = [], local 
         onChange(patch);
     });
     const nInput = numberInput('n', { min: 10, max: MAX_N, step: 1 }, v => Math.round(Number(v)));
-    const sigmaInput = numberInput('sigma', { min: 0, step: 'any' });
+    const sigmaInput = numberInput('sigma', { min: 0, step: 'any' }, Number, true);
     const seedInput = numberInput('seed', { step: 1, id: 'seed' }, v => Math.round(Number(v)));
     const newSeed = el('button', { type: 'button', text: 'New seed' });
     newSeed.addEventListener('click', () => {
@@ -863,16 +838,16 @@ export function createControls(container, state, onChange, examples = [], local 
     const leveledHint = el('span', { class: 'field-hint' });
     const levelingBox = el('div', {}, [
         field('data term ω', numberInput('dataWeight', { min: DATA_WEIGHT_RANGE[0], max: DATA_WEIGHT_RANGE[1],
-            step: 'any' }), TIPS.dataWeight),
+            step: 'any' }, Number, true), TIPS.dataWeight),
         field('leveling, by', el('div', {}, [numberInput('leveling', { min: LEVELING_RANGE[0],
-            max: LEVELING_RANGE[1], step: 'any' }), leveledHint]), TIPS.leveling),
+            max: LEVELING_RANGE[1], step: 'any' }, Number, true), leveledHint]), TIPS.leveling),
         field('leveling span', levelSpan.row, TIPS.levelSpan),
         field('longest span', levelSpanTo.row, TIPS.levelSpanTo),
         field('straightening, by', numberInput('straightening', { min: STRAIGHTENING_RANGE[0],
-            max: STRAIGHTENING_RANGE[1], step: 'any' }), TIPS.straightening),
+            max: STRAIGHTENING_RANGE[1], step: 'any' }, Number, true), TIPS.straightening),
         field('straightening span', straightSpan.row, TIPS.straightSpan),
         field('straightening tolerance', numberInput('straightTolerance', { min: STRAIGHT_TOLERANCE_RANGE[0],
-            max: STRAIGHT_TOLERANCE_RANGE[1], step: 'any' }), TIPS.straightTolerance),
+            max: STRAIGHT_TOLERANCE_RANGE[1], step: 'any' }, Number, true), TIPS.straightTolerance),
     ]);
     const costAttrs = { min: SHAPE_COST_RANGE[0], max: SHAPE_COST_RANGE[1], step: 0.5 };
     const shapeCosts = el('div', { class: 'row' }, [

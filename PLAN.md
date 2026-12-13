@@ -1739,6 +1739,12 @@ the default fit, toward straight, is a line.
       (signals.js `startSeed`): choosing the signal, its link without a seed and its thumbnail all use it, the
       picker's note says so, and choosing a signal now brings its seed as it brings its n and noise. The scores
       and tests read their seeds as before. A UI check (9, picker) has it.
+- [x] Spinner steps that follow the value (2026-12-12, by Xan): the leveling at 0.15 stepped up to 1.15, as a box
+      with step 'any' steps by 1. σ, the data term, the leveling, the straightening and its tolerance, and the
+      target editor's scale and weight step by 0.01 below 1, by 0.1 to 10 and by 1 above (src/ui/stepping.js,
+      ε's way of stepping made general; ε keeps its own steps, 0.01 below 0.1 and 0.1 above); an empty scale or
+      weight steps from 1. Tested by the rule (test/stepping.test.js); a synthetic event moves no spinner, so the
+      boxes were checked by hand in the app (keys both ways, the mouse up).
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project
