@@ -41,7 +41,8 @@
 //    for every example and signal, each with its observations drawn and the chosen one marked and focused; a
 //    cell under the pointer has its full label in the popup; the filter leaves the cells that match; the arrow
 //    keys move the focus, Enter chooses (the button, the link and the chart follow) and Escape closes with
-//    nothing changed and the focus back on the button.
+//    nothing changed and the focus back on the button. The exam pass rates start at a seed of their own (11, and
+//    the popup's note says so), which their link does not write, and choosing another signal brings seed 1 back.
 // 10. A band far taller than the data does not set the y axis the chart starts from (src/ui/yrange.js): on the
 //    ozone readings by wind speed, whose band is several times the data's range, the axis stays near the data,
 //    a note under the plot gives the band's range, its button zooms out to all of it (the note goes), and Reset
@@ -546,14 +547,32 @@
         press(document.activeElement, 'Escape');
         const closed = popup.hidden && button.value === value && document.activeElement === button
             && button.getAttribute('aria-expanded') === 'false';
+        // a signal's own seed: the exam pass rates start at 11, the ramp at 1
+        const seed = document.getElementById('seed');
+        const choose = async source => {
+            press(button, 'ArrowDown');
+            await wait(100);
+            const cell = cells.find(c => c.dataset.source === source);
+            cell.focus();
+            press(cell, 'Enter');
+            await wait(2500);
+        };
+        const noted = popup.querySelector('.picker-note').textContent.includes('Exam pass: seed 11');
+        await choose('exam-pass');
+        const exam = seed.value === '11' && location.hash.includes('source=exam-pass')
+            && !location.hash.includes('seed=');
+        await choose('ramp');
+        const ramp = seed.value === '1' && !location.hash.includes('seed=');
         location.hash = before;
         await wait(2500);
-        const ok = all && drawn && marked && named && filtered && entered && chosen && right && back && closed;
+        const ok = all && drawn && marked && named && filtered && entered && chosen && right && back && closed
+            && noted && exam && ramp;
         if (!ok) {
             console.error(`the picker: a cell for every example and signal ${all}, each drawn ${drawn}, the chosen `
                 + `one marked and focused ${marked}, the full label on hover ${named}, the filter ${filtered}, down `
                 + `from the filter ${entered}, Enter chooses ${chosen}, right ${right} and left ${back}, Escape `
-                + `closes ${closed}`);
+                + `closes ${closed}, the note names the exam's seed ${noted}, the exam at seed 11 ${exam} and the `
+                + `ramp at 1 ${ramp}`);
         }
         results.push({ key: 'picker', ok });
     }

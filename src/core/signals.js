@@ -73,6 +73,13 @@ const DECLINE_DROP = 60; // counts: how far above the level the mean starts
 // is made as a sum of this many geometric counts.
 const DECLINE_SIZE = 8;
 const EXAM_HOURS = [0.5, 6.5]; // hours of study: the range of x
+// The seed the app starts the exam pass rates at, and their thumbnail is drawn at (startSeed): at START_SEED the
+// draw is the most unlucky of seeds 1 to 12, the true curve 1.77 half-widths off the center of the band at the
+// defaults (the others 0.76 to 1.47). This one is their median by that measure (1.04), chosen by it and not by a
+// fit, so that it holds when the fitter's defaults change (2026-12-12). The scores and tests read seeds 1 to 5
+// and 6 to 10 as for every signal.
+const EXAM_SEED = 11;
+export const START_SEED = 1; // the seed the app starts a signal at, and draws its thumbnail at, unless it has one
 export const EXAM_MIDPOINT = 3; // hours at which the probability of passing is ½
 // per hour: the log odds of passing rise by this much for each hour, so the probability goes from 10% to 90% in
 // 2·ln 9/3 = 1.46 hours. At 1.5, as it was, the curve rose through the stretches its target calls level; at 5 it
@@ -173,6 +180,7 @@ function declineHeight(t) {
  * @property {string} short    a few words, for where the label does not fit (under a thumbnail)
  * @property {function(number): number} f   signal on t ∈ [0, 1]
  * @property {number} n        default sample size
+ * @property {number} [seed]   the seed the app starts it at and draws its thumbnail at; START_SEED without
  * @property {number} sigma    default noise sd (not read where the signal names its noise: readsSigma)
  * @property {'bernoulli'|'negbin'|'own'} [noise]  'bernoulli': y is 1 with probability f and else 0. 'negbin': y
  *     is a count, negative binomial with mean f and the signal's size. 'own': the signal's draw makes it. The
@@ -243,6 +251,7 @@ export const SIGNALS = {
         // the probability of passing, a logistic curve in the hours t stands for
         f: t => 1 / (1 + Math.exp(-EXAM_SLOPE * (EXAM_HOURS[0] + (EXAM_HOURS[1] - EXAM_HOURS[0]) * t - EXAM_MIDPOINT))),
         n: 200, sigma: 0, sd: null,
+        seed: EXAM_SEED,
         noise: 'bernoulli',
         x: EXAM_HOURS,
         axes: { x: 'Hours of study', y: 'Passed (1) or failed (0)' },
@@ -372,6 +381,17 @@ export function signalSizes(name) {
  */
 export function readsSigma(name) {
     return !specOf(name)?.noise;
+}
+
+/**
+ * The seed the app starts a signal at, when it is chosen or named in a link without a seed, and its thumbnail is
+ * drawn at: its own, or START_SEED. The tools' seeds are their own and do not read it.
+ *
+ * @param {string} name  key of SIGNALS or TEST_SIGNALS
+ * @returns {number}
+ */
+export function startSeed(name) {
+    return specOf(name)?.seed ?? START_SEED;
 }
 
 /**

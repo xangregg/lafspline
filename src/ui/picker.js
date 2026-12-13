@@ -8,11 +8,11 @@
 // one tip serves every icon: its thumbnails are built once. Nothing here touches the DOM when the module loads, so
 // that the pure parts (the sections, the filter's match, the moves of the arrow keys) are tested in Node.
 //
-// A thumbnail is not the chart: it is the fit at the defaults (a signal at its own n and noise and THUMB_SEED),
+// A thumbnail is not the chart: it is the fit at the defaults (a signal at its own n, noise and starting seed),
 // whatever the settings now. The popup says so, and says which cells have no curve.
 
-import { SIGNALS } from '../core/signals.js';
-import { thumbnail, THUMB_WIDTH, THUMB_HEIGHT, THUMB_SEED } from '../core/thumbnail.js';
+import { SIGNALS, START_SEED, startSeed } from '../core/signals.js';
+import { thumbnail, THUMB_WIDTH, THUMB_HEIGHT } from '../core/thumbnail.js';
 
 const THUMBNAILS = 'data/thumbnails.json';
 const EXAMPLE_PREFIX = 'example:';
@@ -66,6 +66,17 @@ export function pickerNeighbors(examples, local, source) {
     if (at < 0)
         return { previous: null, next: null };
     return { previous: entries[at - 1] ?? null, next: entries[at + 1] ?? null };
+}
+
+/**
+ * The signals that start at a seed of their own, for the popup's note: ' (Exam pass: seed 11)', or '' if none.
+ *
+ * @returns {string}
+ */
+export function seedsOfTheirOwn() {
+    const own = Object.keys(SIGNALS).filter(name => startSeed(name) !== START_SEED)
+        .map(name => `${SIGNALS[name].short}: seed ${startSeed(name)}`);
+    return own.length ? ` (${own.join('; ')})` : '';
 }
 
 /**
@@ -256,7 +267,7 @@ async function fillThumbnails(p) {
     const without = p.cells.filter(cell => !cell.curve).length;
     p.note.textContent = 'A thumbnail has every observation, one dot for those that share a pixel, and the fit at '
         + 'the default settings, not at the settings now; a simulated signal is drawn at its own n and noise, seed '
-        + `${THUMB_SEED}.`
+        + `${START_SEED}${seedsOfTheirOwn()}.`
         + (without ? ` ${without} ${without === 1 ? 'has' : 'have'} no curve: no fit was written for `
             + `${without === 1 ? 'it' : 'them'}.` : '');
 }

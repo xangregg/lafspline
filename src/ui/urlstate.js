@@ -8,7 +8,7 @@
 // No DOM use: runs in Node for tests (CompressionStream is global in Node ≥ 18 and in browsers).
 // Copied with the field table rewritten for lafspline's state (see VENDORED.md).
 
-import { SIGNALS, readsSigma } from '../core/signals.js';
+import { SIGNALS, readsSigma, startSeed } from '../core/signals.js';
 import { LOG_LAMBDA_RANGE } from '../core/pspline.js';
 import { WEIGHTS } from '../core/bootstrap.js';
 import { makeAnchors, anchorTuples } from '../core/anchors.js';
@@ -117,14 +117,15 @@ const bool = {
 };
 
 /**
- * n and σ a simulated signal starts with: its own σ, and its own n capped at MAX_N.
+ * n, σ and the seed a simulated signal starts with: its own σ, its own n capped at MAX_N, and its starting seed
+ * (signals.js startSeed: 1 but for the exam pass rates).
  *
  * @param {string} source  key of SIGNALS
- * @returns {{n: number, sigma: number}|null}  null for user data
+ * @returns {{n: number, sigma: number, seed: number}|null}  null for user data
  */
 export function signalDefaults(source) {
     const spec = SIGNALS[source];
-    return spec ? { n: Math.min(spec.n, MAX_N), sigma: spec.sigma } : null;
+    return spec ? { n: Math.min(spec.n, MAX_N), sigma: spec.sigma, seed: startSeed(source) } : null;
 }
 
 // bundled data sets (data/) and local ones (localdata/, this machine only); the app checks the id exists
@@ -247,6 +248,8 @@ function defaultFor(key, st, defaults) {
         return sim.n;
     if (sim && key === 'sigma')
         return sim.sigma;
+    if (sim && key === 'seed')
+        return sim.seed;
     return defaults[key];
 }
 
@@ -369,6 +372,7 @@ export async function hashToState(hash, defaults) {
     if (sim) {
         st.n = sim.n;
         st.sigma = sim.sigma;
+        st.seed = sim.seed;
     }
     for (const [key, raw] of params) {
         if (key === 'source' || key === 'data')

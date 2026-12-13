@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pickerSections, pickerNeighbors, pickerMatches, pickerMove, pointsPath } from '../src/ui/picker.js';
+import { pickerSections, pickerNeighbors, pickerMatches, pickerMove, pointsPath, seedsOfTheirOwn }
+    from '../src/ui/picker.js';
 import { SIGNALS } from '../src/core/signals.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -123,4 +124,8 @@ test('a section the filter emptied is passed over, and one column is a list', ()
 test('a thumbnail\'s points are one path, a dot at each pixel', () => {
     assert.equal(pointsPath([]), '');
     assert.equal(pointsPath([3, 40, 10.5, 14]), 'M3 40h0M10.5 14h0');
+});
+
+test('the popup\'s note names the signals that start at a seed of their own', () => {
+    assert.equal(seedsOfTheirOwn(), ' (Exam pass: seed 11)');
 });

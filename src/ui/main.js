@@ -11,8 +11,7 @@
 // kept on the region.
 
 import * as d3 from 'd3';
-import { simulate, signalFunction, SIGNALS } from '../core/signals.js';
-import { THUMB_SEED } from '../core/thumbnail.js';
+import { simulate, signalFunction, SIGNALS, startSeed } from '../core/signals.js';
 import { parseTable, prepareXY, rowIndex } from '../core/data.js';
 import { readDataset, splitMetadata, datasetId, indexEntry } from '../core/datasets.js';
 import { bandRegion, checkBand, checkGrid } from '../core/band.js';
@@ -1639,7 +1638,7 @@ async function startup() {
         dataOf: async source => {
             if (examples.has(source))
                 await ensureText(source);
-            const data = deriveData({ ...paneState(source), seed: THUMB_SEED }, exampleTexts, examples);
+            const data = deriveData({ ...paneState(source), seed: startSeed(source) }, exampleTexts, examples);
             return data.x ? { x: data.x, y: data.y } : null;
         },
     });

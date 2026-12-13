@@ -1733,6 +1733,12 @@ the default fit, toward straight, is a line.
       their settings named (`BEFORE_SCAN`), beside the app's at the new ones (the Nile ED 2.262, largest ratio
       0.8756; the ramp in Aₙ ED 3.712). The straightening's grid goes to 0.2. targets/README.md has the scan.
       Thumbnails regenerated.
+- [x] A starting seed of its own for the exam pass rates (2026-12-12, by Xan): at seed 1 their thumbnail and first
+      view showed the most unlucky of seeds 1 to 12 (the true curve 1.77 half-widths off the band's center, the
+      others 0.76 to 1.47). They start at seed 11, the median by that measure, chosen by it and not by a fit
+      (signals.js `startSeed`): choosing the signal, its link without a seed and its thumbnail all use it, the
+      picker's note says so, and choosing a signal now brings its seed as it brings its n and noise. The scores
+      and tests read their seeds as before. A UI check (9, picker) has it.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

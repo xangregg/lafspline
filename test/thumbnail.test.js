@@ -8,7 +8,7 @@ import {
     thumbnail, thumbnailFrame, thumbnailPoints, thumbnailCurve, THUMB_WIDTH, THUMB_HEIGHT, THUMB_PAD, CURVE_TOL,
     CURVE_DIGITS,
 } from '../src/core/thumbnail.js';
-import { SIGNALS } from '../src/core/signals.js';
+import { SIGNALS, simulate, startSeed, START_SEED } from '../src/core/signals.js';
 import { readDataset } from '../src/core/datasets.js';
 import {
     bundledSources, buildThumbnails, thumbnailsText, staleThumbnails, STALE_TOL,
@@ -196,4 +196,34 @@ test('a written file is out of date when its size, sources, pixels or a curve di
     const came = file(fresh);
     came.thumbnails.b.fit = [3, 3, 9, 9];
     assert.deepEqual(staleThumbnails(came, fresh), ['b: no fit now (none)']);
+});
+
+// how far a draw's true curve strays from the center of the band at the defaults: the largest |f − c|/h
+function truthOff(name, seed) {
+    const spec = SIGNALS[name];
+    const { x, y } = simulate(name, spec.n, spec.sigma, seed);
+    const band = defaultRegion(x, y);
+    const [lo, hi] = spec.x ?? [0, 1];
+    return Math.max(...band.grid.map((gx, j) => Math.abs(spec.f((gx - lo) / (hi - lo)) - band.center[j])
+        / band.half[j]));
+}
+
+test('the exam pass rates start at a seed of their own, the median of seeds 1 to 12, and their thumbnail too', () => {
+    // regression (2026-12-12): at seed 1 the exam's thumbnail showed its most unlucky draw of seeds 1 to 12, the
+    // true curve 1.77 half-widths off the band's center (the others 0.76 to 1.47); its own seed is their median by
+    // that measure, which no fit enters (the lower of the middle two)
+    const SEEDS = 12;
+    const off = Array.from({ length: SEEDS }, (_, k) => ({ seed: k + 1, off: truthOff('exam-pass', k + 1) }));
+    const sorted = [...off].sort((a, b) => a.off - b.off);
+    assert.equal(sorted.at(-1).seed, START_SEED);
+    assert.ok(Math.abs(off[0].off - 1.77) < 0.005, `seed 1: ${off[0].off}`);
+    assert.equal(startSeed('exam-pass'), sorted[SEEDS / 2 - 1].seed);
+    assert.equal(startSeed('exam-pass'), 11);
+    // every other signal starts at seed 1, and an example data set has no seed
+    assert.deepEqual(Object.keys(SIGNALS).filter(name => startSeed(name) !== START_SEED), ['exam-pass']);
+    assert.equal(startSeed('example:nile-flow'), START_SEED);
+    // the thumbnail is the draw at that seed: the one the app starts the signal at
+    const { x, y } = simulate('exam-pass', SIGNALS['exam-pass'].n, 0, 11);
+    const source = bundledSources().find(s => s.key === 'exam-pass');
+    assert.deepEqual([source.x, source.y], [x, y]);
 });

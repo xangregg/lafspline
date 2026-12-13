@@ -2,8 +2,8 @@
 // observations and the fit at the app's defaults, in the pixels of the picture (src/core/thumbnail.js), for a
 // picker that shows them all at once. One file, so that the picker asks for it once and neither reads forty data
 // files nor fits them when it opens. A thumbnail is what choosing its data set shows first: the data as bundled,
-// a signal at its own n and σ and the seed the app starts at, and the fit at KNOB_DEFAULTS in the region at the
-// defaults, as the targets' tools make it.
+// a signal at its own n and σ and the seed the app starts it at (signals.js startSeed), and the fit at
+// KNOB_DEFAULTS in the region at the defaults, as the targets' tools make it.
 //
 // The file is keyed by the app's names for its sources (example:<id>, a signal's key). It goes stale when a data
 // file, a default or the fitter changes: npm test fails then (test/thumbnail.test.js), and this writes it again.
@@ -19,8 +19,8 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readDataset } from '../src/core/datasets.js';
-import { simulate, SIGNALS } from '../src/core/signals.js';
-import { thumbnail, THUMB_WIDTH, THUMB_HEIGHT, CURVE_TOL, THUMB_SEED } from '../src/core/thumbnail.js';
+import { simulate, SIGNALS, startSeed } from '../src/core/signals.js';
+import { thumbnail, THUMB_WIDTH, THUMB_HEIGHT, CURVE_TOL } from '../src/core/thumbnail.js';
 import { defaultRegion, fitAt, KNOB_DEFAULTS } from './screen-knobs.mjs';
 import { loadLocalDataSets } from './targets.mjs';
 
@@ -28,7 +28,6 @@ const DATA_DIR = new URL('../data/', import.meta.url);
 const LOCAL_DIR = new URL('../localdata/', import.meta.url);
 const FILE = 'thumbnails.json';
 const EXAMPLE_PREFIX = 'example:'; // as in the app's links
-export { THUMB_SEED }; // src/core/thumbnail.js has it, for the app's picker, which draws a signal's points at it
 export const STALE_TOL = 2 * CURVE_TOL; // px: a written curve this near a fresh one is the same curve (two
 // simplifications of one curve are within CURVE_TOL and a rounding of it each, 0.39 px together)
 const ABOUT = 'points: the pixels that hold an observation, each once, x then y; fit: the fit at the app\'s '
@@ -49,7 +48,7 @@ export function bundledSources() {
         sources.push({ key: `${EXAMPLE_PREFIX}${entry.id}`, x: d.x, y: d.y });
     }
     for (const [name, signal] of Object.entries(SIGNALS)) {
-        const sim = simulate(name, signal.n, signal.sigma, THUMB_SEED);
+        const sim = simulate(name, signal.n, signal.sigma, startSeed(name));
         sources.push({ key: name, x: sim.x, y: sim.y });
     }
     return sources;

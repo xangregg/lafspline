@@ -117,7 +117,7 @@ test('choosing a signal brings its own σ and n', async () => {
     assert.equal(state.n, Math.min(SIGNALS.exp5.n, MAX_N));
     assert.equal(state.sigma, SIGNALS.exp5.sigma);
     assert.deepEqual(signalDefaults('heavisine'),
-        { n: Math.min(SIGNALS.heavisine.n, MAX_N), sigma: SIGNALS.heavisine.sigma });
+        { n: Math.min(SIGNALS.heavisine.n, MAX_N), sigma: SIGNALS.heavisine.sigma, seed: 1 });
     assert.equal(signalDefaults('user'), null);
     // signals taken out of the menu (Blocks, Bumps, Doppler): an old link falls back to the default source
     const old = await hashToState('#source=blocks', DEFAULTS);
@@ -145,7 +145,22 @@ test('choosing a signal brings its own σ and n', async () => {
     assert.equal((await stateToHash({ ...fan.state, sigma: 0.3 }, DEFAULTS)).hash, '#source=line-fan&sigma=0.3');
     assert.equal((await hashToState('#source=example%3Aexam-pass-simulated', DEFAULTS)).state.source,
         'example:exam-pass-simulated');
-    assert.deepEqual(signalDefaults('exam-pass'), { n: 200, sigma: 0 });
+    assert.deepEqual(signalDefaults('exam-pass'), { n: 200, sigma: 0, seed: 11 });
+});
+
+test('a signal with a seed of its own starts there, and a link writes the seed only where it is another', async () => {
+    // the exam pass rates start at seed 11 (2026-12-12; signals.js startSeed): a link that names no seed, an
+    // older one among them, opens it there, and the seed is written only when it is not 11
+    const exam = await hashToState('#source=exam-pass', DEFAULTS);
+    assert.equal(exam.state.seed, 11);
+    assert.equal((await stateToHash(exam.state, DEFAULTS)).hash, '#source=exam-pass');
+    const one = await hashToState('#source=exam-pass&seed=1', DEFAULTS);
+    assert.equal(one.state.seed, 1);
+    assert.equal((await stateToHash(one.state, DEFAULTS)).hash, '#source=exam-pass&seed=1');
+    // every other signal at seed 1, as before, whatever seed the defaults hold
+    assert.equal((await hashToState('#source=ramp', { ...DEFAULTS, seed: 5 })).state.seed, 1);
+    assert.equal((await stateToHash({ ...DEFAULTS, seed: 1 }, DEFAULTS)).hash, '');
+    assert.equal((await stateToHash({ ...DEFAULTS, seed: 11 }, DEFAULTS)).hash, '#seed=11');
 });
 
 test('invalid and unknown values are ignored and reported', async () => {

@@ -4,7 +4,7 @@
 // of the project the copied modules came from (VENDORED.md; el, field, debounce are the same helpers). Emits partial
 // state patches.
 
-import { SIGNALS, readsSigma } from '../core/signals.js';
+import { SIGNALS, readsSigma, startSeed } from '../core/signals.js';
 import { LOG_LAMBDA_RANGE } from '../core/pspline.js';
 import { lambdaSourceName, MIN_POINTS_PER_PERIOD } from '../core/thumb.js';
 import { makeAnchors, anchorTuples } from '../core/anchors.js';
@@ -591,17 +591,20 @@ export function createControls(container, state, onChange, examples = [], local 
     source.onChange(value => {
         const patch = { source: value };
         const spec = SIGNALS[value];
+        // a signal starts at its own n, noise and seed (a seed of its own where seed 1 draws an unlucky sample)
         if (spec) {
             patch.n = Math.min(spec.n, MAX_N);
             patch.sigma = spec.sigma;
+            patch.seed = startSeed(value);
             nInput.value = String(patch.n);
             sigmaInput.value = String(patch.sigma);
+            seedInput.value = String(patch.seed);
         }
         onChange(patch);
     });
     const nInput = numberInput('n', { min: 10, max: MAX_N, step: 1 }, v => Math.round(Number(v)));
     const sigmaInput = numberInput('sigma', { min: 0, step: 'any' });
-    const seedInput = numberInput('seed', { step: 1 }, v => Math.round(Number(v)));
+    const seedInput = numberInput('seed', { step: 1, id: 'seed' }, v => Math.round(Number(v)));
     const newSeed = el('button', { type: 'button', text: 'New seed' });
     newSeed.addEventListener('click', () => {
         const seed = Math.floor(Math.random() * 1e6);
