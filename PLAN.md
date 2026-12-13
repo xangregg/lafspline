@@ -1752,6 +1752,9 @@ the default fit, toward straight, is a line.
       scale, its edges held) was tried first and read worse (0.244, 0.290): it rounds the features the targets ask
       for. targets/README.md has both; the tests pin the Nile (ED 2.259, largest ratio 0.8770) and the ramp in
       Aₙ (ED 3.666) at the new defaults, beside the readouts with the data term on.
+- [x] Less scrolling in the Fit section (2026-12-13, by Xan): the data term, the longest span, the anchors and the
+      bounds, rarely changed from their defaults, are in the Fit section's Advanced; it opens by itself when one of
+      them comes into use (from a link, say) and is otherwise left as the user set it.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

@@ -836,13 +836,14 @@ export function createControls(container, state, onChange, examples = [], local 
     const straightSpan = slider('straightSpan', STRAIGHT_SPAN_RANGE[0], STRAIGHT_SPAN_RANGE[1], LEVEL_SPAN_STEP,
         v => `${Math.round(100 * v)}%`);
     const leveledHint = el('span', { class: 'field-hint' });
+    // the data term and the longest span are rarely changed from their defaults (off): they sit in Advanced
+    const dataWeightField = field('data term ω', numberInput('dataWeight', { min: DATA_WEIGHT_RANGE[0],
+        max: DATA_WEIGHT_RANGE[1], step: 'any' }, Number, true), TIPS.dataWeight);
+    const levelSpanToField = field('longest span', levelSpanTo.row, TIPS.levelSpanTo);
     const levelingBox = el('div', {}, [
-        field('data term ω', numberInput('dataWeight', { min: DATA_WEIGHT_RANGE[0], max: DATA_WEIGHT_RANGE[1],
-            step: 'any' }, Number, true), TIPS.dataWeight),
         field('leveling, by', el('div', {}, [numberInput('leveling', { min: LEVELING_RANGE[0],
             max: LEVELING_RANGE[1], step: 'any' }, Number, true), leveledHint]), TIPS.leveling),
         field('leveling span', levelSpan.row, TIPS.levelSpan),
-        field('longest span', levelSpanTo.row, TIPS.levelSpanTo),
         field('straightening, by', numberInput('straightening', { min: STRAIGHTENING_RANGE[0],
             max: STRAIGHTENING_RANGE[1], step: 'any' }, Number, true), TIPS.straightening),
         field('straightening span', straightSpan.row, TIPS.straightSpan),
@@ -889,9 +890,15 @@ export function createControls(container, state, onChange, examples = [], local 
     const boundsField = field('bounds (lower, upper)', el('div', { class: 'row' },
         [boundInput('lower'), boundInput('upper')]), TIPS.bounds);
     const ambitionFromField = field('ambition measured as', ambitionFrom, TIPS.ambitionFrom);
-    // Shaped bends' knobs are rarely changed from their defaults, so they sit here rather than beside the penalty.
+    // Settings rarely changed from their defaults sit here rather than beside the penalty: leveled differences'
+    // data term and longest span, the anchors and bounds, and shaped bends' knobs.
+    const anchorsField = field('anchors', anchorsInput, TIPS.anchors);
     const advanced = el('details', {}, [
         el('summary', { text: 'Advanced' }),
+        levelSpanToField,
+        dataWeightField,
+        anchorsField,
+        boundsField,
         ambitionFromField,
         bendLengthField,
         shapeCosts,
@@ -933,8 +940,6 @@ export function createControls(container, state, onChange, examples = [], local 
         powerField,
         fitScaleField,
         levelingBox,
-        field('anchors', anchorsInput, TIPS.anchors),
-        boundsField,
         advanced,
         heading('Display', TIPS.displayHead),
         toggle('showData', 'data points'),
@@ -947,6 +952,7 @@ export function createControls(container, state, onChange, examples = [], local 
     );
 
     let lastColumns = null;
+    let advancedInUse = false;
     function sync(st, { columns = [], nsegAuto = null, lambdaChosen = null, lambdaUsed: used = null,
         scaleRaised = null, ambition: amb = null }) {
         // the gallery's panes choose their own data; the seed and true f apply to its simulated ones
@@ -1035,6 +1041,15 @@ export function createControls(container, state, onChange, examples = [], local 
         flatField.hidden = leveled;
         fitScaleField.hidden = !leveled;
         levelingBox.hidden = !leveled;
+        dataWeightField.hidden = !leveled;
+        levelSpanToField.hidden = !leveled;
+        // a setting moved into Advanced that is in use (from a link, say) is not left out of sight: Advanced opens
+        // when one comes into use, and is otherwise left as the user set it
+        const inUse = (leveled && (st.dataWeight > 0 || st.levelSpanTo > st.levelSpan)) || st.anchors.length > 0
+            || (!an && (Number.isFinite(st.lower) || Number.isFinite(st.upper)));
+        if (inUse && !advancedInUse)
+            advanced.open = true;
+        advancedInUse = inUse;
         if (document.activeElement !== fitScale.input)
             fitScale.set(st.fitScale);
         if (document.activeElement !== levelSpan.input)
