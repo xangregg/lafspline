@@ -157,8 +157,8 @@ test('each region\'s knobs are covered in its rows, a design with values of its 
     const read = readDesign(text);
     assert.deepEqual(read.settings.map(s => s.knobs), design.settings);
     // a knob that does not act in a row has its default there, so the values given must hold it
-    assert.throws(() => coveringDesign({ knobs: names, strength: 2, grids: { fitScale: [0.1, 0.16] } }),
-        /values given for fitScale .* its default \(0\.13\) among them/);
+    assert.throws(() => coveringDesign({ knobs: names, strength: 2, grids: { fitScale: [0.1, 0.13] } }),
+        /values given for fitScale .* its default \(0\.16\) among them/);
     assert.throws(() => coveringDesign({ knobs: names, strength: 2, grids: { epsilon: [0.01, 0.03] } }),
         /values given for epsilon must be those of a knob in the design/);
     assert.throws(() => coveringDesign({ knobs: names, strength: 2, grids: { region: ['boot', 'bootPct'] } }),

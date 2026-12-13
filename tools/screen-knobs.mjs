@@ -75,8 +75,10 @@ export const BOOT_SMALL_N = 1000; // observations
 const UNDERSMOOTH_DEFAULT = 1 / 4; // multiplier on the λ a criterion or a rule of thumb chose (main.js undersmooth)
 
 // The app's defaults (src/ui/main.js state; a test holds the two together). flat, bendLength, inflectionCost,
-// epsilon and logKappa are where a search on the reviewed targets ended (targets/README.md), not the fitter's own
-// defaults; the rounding limit is not a setting of the app, which leaves it at the fitter's.
+// epsilon and logKappa are where searches on the reviewed targets ended (targets/README.md), not the fitter's own
+// defaults; epsilon and logKappa, with the data term, the fit's feature scale and the straightening, since a
+// broad scan and its climbs on 2026-12-12 (0.01 and 3.5 before). The rounding limit is not a setting of the app,
+// which leaves it at the fitter's.
 export const KNOB_DEFAULTS = Object.freeze({
     logRatio: -2, // log₁₀ a/ε
     flat: 0.2, // share of the ambition toward flat
@@ -84,8 +86,8 @@ export const KNOB_DEFAULTS = Object.freeze({
     extremumCost: SHAPE_DEFAULTS.extremum, // plain bends
     inflectionCost: 2, // plain bends
     roundingLimit: SHAPE_DEFAULTS.roundingLimit, // plain bends × (center's range / median half-width)²
-    epsilon: 0.01, // pull toward the region's center, per grid point
-    logKappa: 3.5, // log₁₀ κ, the weight outside the region
+    epsilon: 0.1, // pull toward the region's center, per grid point (0.01 until 2026-12-12)
+    logKappa: 5, // log₁₀ κ, the weight outside the region (3.5 until 2026-12-12)
     // the ambition penalty (main.js penalty): shaped bends, the count of differences (sparse), Σ|differences|^q
     // (power), their squares (quadratic), or leveled differences (leveled), the default since 2026-12-07 (shaped
     // bends before: targets/README.md has the scores of both)
@@ -94,18 +96,21 @@ export const KNOB_DEFAULTS = Object.freeze({
     // leveled differences (PLAN §1.4d to §1.4f), under the names of the app's links: the ambition as a feature
     // scale, the data term and the leveling (the fitter's unsquared spans). fitScale,
     // leveling and levelSpan are where a search on the reviewed targets ended (targets/README.md, 2026-12-07;
-    // the leveling 0.2 on 2026-12-12, from 0.25, then 0.15 with the straightening), not the fitter's own defaults
-    // (0.1 and 0.2 for the last two)
-    fitScale: 0.13, // share of the x range: a = (ε + ω)·(fitScale/2π)⁴ in place of a/ε
-    dataWeight: 0, // ω, the weight of the observations' least squares, in ε's units (0: no data term)
-    leveling: 0.15, // M, the leveling: median half-widths (0: none)
+    // the leveling 0.2 on 2026-12-12, from 0.25, then 0.15 with the straightening and 0.2 again after a broad
+    // scan that day), not the fitter's own defaults (0.1 and 0.2 for the last two); fitScale and dataWeight since
+    // the broad scan
+    fitScale: 0.16, // share of the x range: a = (ε + ω)·(fitScale/2π)⁴ in place of a/ε (0.13 until 2026-12-12)
+    // ω, the weight of the observations' least squares, in ε's units (0: no data term, the default until 2026-12-12)
+    dataWeight: 0.01,
+    leveling: 0.2, // M, the leveling: median half-widths (0: none)
     levelSpan: 0.1, // the length of the leveling's spans, share of the x range
     levelSpanTo: LEVELING_DEFAULTS.spanTo, // above levelSpan: lengths from the span to this; else the one length
     // the straightening (fitLeveled's windows on the curvature, PLAN §1.4h): its weight in median half-widths
-    // (0: none), and the windows' length, a share of the x range; where a study and two searches ended
-    // (2026-12-12), not the fitter's own defaults (STRAIGHTENING_DEFAULTS: off)
-    straightening: 0.05,
-    straightSpan: 0.1,
+    // (0: none), and the windows' length, a share of the x range; where a broad scan and its climbs ended
+    // (2026-12-12; 0.05 on windows of 0.1 after a study and two searches that day), not the fitter's own defaults
+    // (STRAIGHTENING_DEFAULTS: off)
+    straightening: 0.15,
+    straightSpan: 0.2,
     // where a window's cost levels off: its distance off straight, median half-widths (0: it does not)
     straightTolerance: 0.1,
     // the region: its coverage, and for the two bands how their P-spline's λ is chosen (main.js lambdaMode: by
@@ -155,9 +160,9 @@ export const KNOB_VALUES = Object.freeze({
     leveling: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.5, 1],
     levelSpan: [0.1, 0.15, 0.2, 0.3, 0.4],
     levelSpanTo: [0, 0.25, 0.4, 0.5],
-    // the straightening's around the values a study tried (PLAN §1.4h): above 0.05 it widened the tight bends
-    // more than it straightened the lines at every span tried
-    straightening: [0, 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1],
+    // the straightening's around the values a study tried (PLAN §1.4h), where above 0.05 it widened the tight
+    // bends more than it straightened the lines; with the tolerance a broad scan's climbs went to 0.15 (2026-12-12)
+    straightening: [0, 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2],
     straightSpan: [0.03, 0.05, 0.1, 0.2, 0.3],
     straightTolerance: [0, 0.05, 0.1, 0.2, 0.5, 1],
     alpha: [0.7, 0.8, 0.85, 0.9, 0.95, 0.99],

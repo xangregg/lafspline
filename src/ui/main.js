@@ -144,29 +144,31 @@ const state = {
     // leveled differences (fit.js fitLeveled, PLAN §1.4d to §1.4f). Their ambition is not a/ε but a feature scale:
     // a = (ε + ω)·(fitScale/2π)⁴ (fit.js scaleAmbition). fitScale, leveling and levelSpan are where a search on
     // the reviewed targets ended (targets/README.md, 2026-12-07; the leveling 0.2 on 2026-12-12, from 0.25, then
-    // 0.15 with the straightening), not the fitter's own defaults (LEVELING_DEFAULTS: 0.1 on spans of 0.2)
-    fitScale: 0.13, // share of the x range: a sine of this period is halved, inside the region
-    // ω: the weight of the data's least squares, in ε's units. Off: on the reviewed targets 0.01 read 0.143
-    // against 0.146 without it, less than neighboring settings differ by (targets/README.md, 2026-12-07), and
-    // with it off ε does not act on a fit inside its region, so there is one knob fewer
-    dataWeight: 0,
+    // 0.15 with the straightening, and 0.2 again with fitScale 0.16 from 0.13 after a broad scan that day), not the
+    // fitter's own defaults (LEVELING_DEFAULTS: 0.1 on spans of 0.2)
+    fitScale: 0.16, // share of the x range: a sine of this period is halved, inside the region
+    // ω: the weight of the data's least squares, in ε's units. 0.01 since the broad scan of 2026-12-12, with ε at
+    // 0.1 and log₁₀ κ at 5 (off before: on the reviewed targets of 2026-12-07 it gained less than neighboring
+    // settings differed by, and with it off ε does not act on a fit inside its region)
+    dataWeight: 0.01,
     // the cost on the rise of every span of x (fit.js fitLeveled's unsquared spans, PLAN §1.4f):
     // how far it moves a steady trend's two ends toward each other, in median half-widths (0: none); the spans'
     // length, a share of the x range; and with a value above it, every length from the span to that one
-    leveling: 0.15,
+    leveling: 0.2,
     levelSpan: 0.1,
     levelSpanTo: LEVELING_DEFAULTS.spanTo,
     // the straightening (fit.js fitLeveled's windows on the curvature, PLAN §1.4h): their weight, in median
     // half-widths (0: none), their length, a share of the x range, and where a window's cost levels off, its
-    // distance off straight in median half-widths (0: it does not). Where a study and two searches on the reviewed
-    // targets ended (PLAN §1.4h, 2026-12-12), not the fitter's own defaults (STRAIGHTENING_DEFAULTS: off)
-    straightening: 0.05,
-    straightSpan: 0.1,
+    // distance off straight in median half-widths (0: it does not). Where a broad scan of the settings on the
+    // reviewed targets and its climbs ended (targets/README.md, 2026-12-12; 0.05 on spans of 0.1 earlier that day),
+    // not the fitter's own defaults (STRAIGHTENING_DEFAULTS: off)
+    straightening: 0.15,
+    straightSpan: 0.2,
     straightTolerance: 0.1,
     ambitionFrom: 'ratio', // the ambition knob: 'ratio' (a/ε, logRatio) | 'star' (decades from a*, ambition)
     logRatio: -2, // log₁₀ a/ε: the ambition against the pull toward the region's center
     ambition: -3.4, // decades from a*, the largest ambition before the fit leaves the region
-    // flat, bendLength, inflectionCost, logKappa and epsilon start where a search over the settings on the
+    // flat, bendLength, inflectionCost, logKappa and epsilon start where searches over the settings on the
     // reviewed targets ended (targets/README.md, Searching the settings), not at the fitter's own defaults
     // (fit.js SHAPE_DEFAULTS: a bend length of 0.05, an inflection at 1). tools/screen-knobs.mjs KNOB_DEFAULTS
     // has the same values, and a test holds the two together.
@@ -178,8 +180,9 @@ const state = {
     localMoves: false, // a local search over the steps and bends after the usual search (opts.localMoves)
     extremeTurns: false, // extremes charged at every turn of the fit, not once per bend (shape.extremesBy 'turns')
     flatWidth: 0, // the share toward flat by the region's width: above 0 less where wide, below 0 more; 0: off
-    logKappa: 3.5, // log₁₀ κ
-    epsilon: 0.01, // pull toward the region's center (the core's default too: fit.js DEFAULT_EPSILON)
+    logKappa: 5, // log₁₀ κ (3.5 until 2026-12-12)
+    // pull toward the region's center (0.01 until 2026-12-12, which is the core's default: fit.js DEFAULT_EPSILON)
+    epsilon: 0.1,
     anchors: [], // phase 2: [x, y] points the fit passes through exactly, or [x, y, slope] (core/anchors.js)
     lower: null, // phase 2: bounds on the fit, applied to a band's boxes (null: none); not to Aₙ
     upper: null,

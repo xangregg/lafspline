@@ -487,17 +487,17 @@ listed.
 | `extremumCost` | 2 | 0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 6 | shaped bends |
 | `inflectionCost` | 2 | 0, 0.5, 1, 1.5, 2, 3, 4 | shaped bends |
 | `roundingLimit` | 0.2 | 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1 | shaped bends (not a setting of the app) |
-| `epsilon` | 0.01 | 0.01, 0.03, 0.1, 0.3, 1 | always |
-| `logKappa` | 3.5 | 3, 3.5, 4, 5, 6 | always |
+| `epsilon` | 0.1 (0.01 until 2026-12-12) | 0.01, 0.03, 0.1, 0.3, 1 | always |
+| `logKappa` | 5 (3.5 until 2026-12-12) | 3, 3.5, 4, 5, 6 | always |
 | `penalty` | leveled (shaped until 2026-12-07) | shaped, sparse, power, quadratic, leveled | always |
 | `q` | 1 | 0.25, 0.5, 0.75, 1, 1.5 | the power penalty |
-| `fitScale` | 0.13 | 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6 | leveled differences |
-| `dataWeight` | 0 | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | leveled differences |
-| `leveling` | 0.15 (0.25 until 2026-12-12, then 0.2) | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.5, 1 | leveled differences |
+| `fitScale` | 0.16 (0.13 until 2026-12-12) | 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6 | leveled differences |
+| `dataWeight` | 0.01 (0 until 2026-12-12) | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | leveled differences |
+| `leveling` | 0.2 (0.25 until 2026-12-12, then 0.2, 0.15 and 0.2 that day) | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.5, 1 | leveled differences |
 | `levelSpan` | 0.1 | 0.1, 0.15, 0.2, 0.3, 0.4 | leveled differences |
 | `levelSpanTo` | 0 | 0, 0.25, 0.4, 0.5 | leveled differences |
-| `straightening` | 0.05 (since 2026-12-12) | 0, 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1 | leveled differences |
-| `straightSpan` | 0.1 (since 2026-12-12) | 0.03, 0.05, 0.1, 0.2, 0.3 | leveled differences |
+| `straightening` | 0.15 (since 2026-12-12; 0.05 earlier that day) | 0, 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2 | leveled differences |
+| `straightSpan` | 0.2 (since 2026-12-12; 0.1 earlier that day) | 0.03, 0.05, 0.1, 0.2, 0.3 | leveled differences |
 | `straightTolerance` | 0.1 (since 2026-12-12) | 0, 0.05, 0.1, 0.2, 0.5, 1 | leveled differences |
 | `alpha` | 0.9 | 0.7, 0.8, 0.85, 0.9, 0.95, 0.99 | always |
 | `lambdaMode` | scale | scale, gcv, aic, silverman, rot | the two bands |
@@ -948,6 +948,38 @@ Per data set the gains are largest on methane's growth (0.282 to 0.016) and xkcd
 Ferry, the Nile, Cleveland's curve and the Kyoto blossoms; the losses, 0.02 to 0.04, on bike sharing, the
 ramp, the ramp with a gap, the sparse plateau, the age groups, the noise and the very noisy line. The tables are
 in `localdata/search-results/2026-12-11-climb-scale-lines-half`, on this machine only.
+
+**A broad scan, and new defaults** (2026-12-12, by Xan). A covering array of strength 3 over the fit's and the
+region's knobs (868 settings: the three regions at feature scales of 0.04 to 0.2 and coverages of 0.85, 0.9 and
+0.95; leveled differences, shaped bends and squared differences; most of the fit's knobs over wide grids, a few
+values of the rest) was scored on the reviewed targets at seeds 1 to 5. No setting of it read below the defaults
+(0.224); by median, coverage 0.9 and leveled differences did best, a feature scale of 0.04 and no leveling worst.
+Climbs from five of its best rows (one knob at a time on the design's grids, the region and the penalty held)
+ended above the defaults but one, from a row at coverage 0.85 (0.217). From its end with the coverage held at 0.9
+and the straightening's grid taken past 0.1, a climb ended at ε 0.1, log₁₀ κ 5, the data term ω 0.01, the fit's
+feature scale 0.16, the leveling 0.2 and the straightening 0.15 on spans of 0.2 (τ 0.1 as before), now the
+defaults of the app and the tools:
+
+| setting | seeds 1 to 5 | seeds 6 to 10 | neighborhood mean | median |
+|---|---|---|---|---|
+| the defaults before | 0.184 + 0.2 × 0.200 = 0.224 | 0.185 + 0.2 × 0.201 = 0.225 | 0.2284 | 0.2269 |
+| the new defaults | 0.178 + 0.2 × 0.201 = 0.218 | 0.179 + 0.2 × 0.203 = 0.219 | 0.2213 | 0.2189 |
+
+The neighborhood is the setting and its 14 neighbors halfway to the next grid value of the region's feature
+scale, the fit's, the leveling, its span and the straightening's amount, span and tolerance, one at a time. No
+midpoint beside the new defaults gains more than 0.002 (the leveling's span at 0.075 and the leveling at 0.175
+come closest), and 11 of its 14 neighbors read below the old defaults themselves, so it is not a ridge. The
+straightening reads 0.2209, 0.2183 and 0.2198 at 0.1, 0.15 and 0.2. Per data set (seeds 6 to 10) the gains are
+the lines (the line 0.562 to 0.317, the very noisy line 0.397 to 0.240, the sparse middle 0.349 to 0.225), CO2
+growth (0.282 to 0.063), the noise (0.380 to 0.184) and the rural commutes (0.133 to 0.050); the losses
+Montana's monthly deaths (0.252 to 0.419), xkcd's curve fitting (0.036 to 0.184), Tukey's coal (0.079 to 0.205),
+the sine (0.243 to 0.355), and by 0.05 to 0.08 chess recall, bike sharing, the Kyoto blossoms and Cleveland's
+curve (0.713 to 0.767): more straightening and leveling make the lines straight and the noise flat, and
+take some of every curved data set's bends. Shaped bends read the same at the new ε and κ (0.261 against 0.260).
+A link that names none of these knobs now shows the new defaults. At both centers the region's feature scale at
+0.05 reads 0.023 to 0.026 worse than at 0.06, nearly all of it the Chapel Hill bus rides (0.14 to 0.64): a jump
+of one data set's region, beside the default. The tables are in `localdata/search-results/2026-12-12-broad3`
+and `2026-12-12-broad3-climb`, on this machine only.
 
 ## Scoring a design
 

@@ -39,8 +39,8 @@ The phase-2 fit is a cubic P-spline g = Bβ on a fine check grid. It minimizes
 
 where c and h are the region's center and half-width at each grid point (for Aₙ, each term is one interval instead:
 a box for the fit's mean over it). The first term makes the region nearly
-hard (κ = 10^3.5 in the app); the second is a slight pull toward the center (ε = 0.01, the low end of the app's
-range of 0.01 to 1) that also makes the fit unique. All
+hard (κ = 10^5 in the app); the second is a slight pull toward the center (ε = 0.1 in the app, which takes 0.01
+to 1) that also makes the fit unique. All
 terms are scaled by the region's median half-width, with x mapped to [0, 1], so they mean the same whatever the
 units, the number of segments or the grid density. Inside the region only the ambition weight a and ε trade off.
 Under the default penalty, leveled differences, the knob for it is a **feature scale** (below). Under the others
@@ -69,20 +69,20 @@ feature scale does. Longer features are kept, shorter ones smoothed away, wherev
 Squared differences alone never make a stretch exactly level: a small rise is cheap, so the fit keeps every one
 the center has. The **leveling** adds a cost on the rise of every span of x of a given length s (10% of the range
 by default) that is not squared: each window [u, u + s] pays √(s·∫g′²) over it, at a weight set by M, a distance
-in median half-widths (0.15 by default). Like a lasso on groups, it takes small rises out whole. A steady trend
-that rises less than about 12·s·(1 − s)·M across the x range (0.16 half-widths at the defaults) is leveled
+in median half-widths (0.2 by default). Like a lasso on groups, it takes small rises out whole. A steady trend
+that rises less than about 12·s·(1 − s)·M across the x range (0.22 half-widths at the defaults) is leveled
 entirely; a steeper one keeps its slope and has each end moved toward the other by up to about M. That edge is
 sharp with spans of 20% or more; at the defaults the squared differences round the fit and it is soft (measured
 on a line: half that rise keeps nothing, just below it a tenth, twice it 40%). The readouts list the stretches
 that came out level. With M at 0 the penalty is the squared differences at the feature scale.
-The **straightening** (0.05 on windows of 10% by default) is the same idea on the bends: each window pays
+The **straightening** (0.15 on windows of 20% by default) is the same idea on the bends: each window pays
 √(s³·∫g″²), its turn times its length, so a small turn is taken out whole and a stretch can be exactly straight. A
 straight line costs nothing; a curve that bends one way keeps straight sides and gathers its bend between them, and
 a bend tighter than a span is widened, unless a tolerance is set: then a window's cost levels off once it is that
 far off straight, so a bend that cannot practically be made straight is left alone (0.1 half-widths by default).
 The readouts list the stretches that came out straight.
 A least-squares term on the observations themselves can be added beside the pull to the region's center (the
-data term ω, off by default).
+data term ω, 0.01 by default).
 
 It is solved by majorize-minimize (iteratively reweighted squared differences), which approaches the minimizer,
 and the readouts say whether the iteration settled. The fit is smooth: no piece is exactly straight unless the

@@ -259,9 +259,9 @@ const TIPS = {
         + 'whatever the scale, and past a* the fit leaves the region.',
     dataWeight: 'ω, the weight of the least squares of the observations, in the units of ε: ω = ε pulls the fit '
         + 'toward the observations as hard as ε pulls it toward the region\'s center where the half-width is the '
-        + 'median. 0, the default: no data term, and the data enter through the region alone. With one, little '
-        + 'ambition takes the fit toward the observations\' own B-spline regression, held by the region, not toward '
-        + 'the center.',
+        + 'median. 0.01 by default; at 0 there is no data term, and the data enter through the region alone. '
+        + 'With one, little ambition takes the fit toward the observations\' own B-spline regression, held by '
+        + 'the region, not toward the center.',
     leveling: 'How much of the fit is leveled (0: none, and the penalty is the squared second differences '
         + 'alone). Turned up, slow drifts and wiggles go where the region leaves room, and more of the fit is '
         + 'level.\n'
@@ -287,7 +287,7 @@ const TIPS = {
         + 'at most 8 lengths, each counted alike), so that no one length marks the fit. The longer spans level '
         + 'more at the same number: the rise that is leveled whole grows with the mean of the two lengths, as '
         + 'the line under the leveling shows.',
-    straightening: 'How much of the fit is straightened (0: none, the default). Turned up, wiggles and gentle '
+    straightening: 'How much of the fit is straightened (0: none; 0.15 by default). Turned up, wiggles and gentle '
         + 'curves go where the region leaves room, and more of the fit is exactly straight.\n'
         + 'The same idea as the leveling, on the bends in place of the rises: the fit pays for how much it turns '
         + 'within every span of x of the length below, wherever the span lies, for the turn itself, not its square. '
@@ -295,14 +295,14 @@ const TIPS = {
         + 'the leveling it does not move a steady trend\'s ends; a curve that bends one way keeps straight sides '
         + 'and gathers its bend between them, and a bend tighter than a span is widened.\n'
         + 'The number is in half-widths of the region: on a parabola held to stay one it is about how far the '
-        + 'middle would move toward its chord. Small values do the most good: on the targets 0.005 to 0.02 '
-        + 'helped, and 0.05 and more widened tight bends (a step, the Nile\'s drop) more than it straightened '
-        + 'lines. Like the leveling it does not shrink with the feature scale.',
+        + 'middle would move toward its chord. Without a tolerance, 0.05 and more widened tight bends (a step, '
+        + 'the Nile\'s drop) more than it straightened lines; with one, 0.15 on spans of 20% did best on the '
+        + 'targets. Like the leveling it does not shrink with the feature scale.',
     straightSpan: 'The length of the spans whose turn is charged, as a share of the x range. A straight stretch '
         + 'is made of whole spans, so none is shorter than this, and a bend tighter than a span is widened toward '
         + 'a span\'s length where the region leaves room, so a short span keeps bends sharper.',
     straightTolerance: 'Where a span\'s cost levels off, as its distance off a straight line in half-widths of the '
-        + 'region (0: it does not, the default). A span that is off straight by less than this is straightened as '
+        + 'region (0: it does not; 0.1 by default). A span that is off straight by less than this is straightened as '
         + 'without it; one that is off by more costs about the same however much more, so a bend that cannot '
         + 'practically be made straight (a step, a sharp drop) is left to the other costs and not widened. The '
         + 'leveling off is smooth: at this distance the next bit costs about a third of what it does near '
@@ -360,7 +360,7 @@ const TIPS = {
     kappa: 'Weight on the squared distance outside the region, per squared half-width: larger makes the region '
         + 'harder.',
     epsilon: 'Weight on the squared distance from the region\'s center: a slight pull inside the region, which also '
-        + 'makes the fit unique. 0.01 by default, from 0.01 to 1; the arrows step by 0.01 below 0.1 and by 0.1 above.',
+        + 'makes the fit unique. 0.1 by default, from 0.01 to 1; the arrows step by 0.01 below 0.1 and by 0.1 above.',
     anchors: 'Points the fit must pass through, as x, y separated by semicolons (0, 0; 16, 1). A third number '
         + 'sets the fit\'s slope there too: 0 makes it level off (10, 1, 0). They are imposed exactly in every '
         + 'solve but are not data: the region knows nothing of them, so one the data disagree with pushes the fit '

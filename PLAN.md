@@ -1725,6 +1725,14 @@ the default fit, toward straight, is a line.
 - [x] A fit in Aₙ scored in the app (2026-12-12, by Xan): read from its coefficients on the yardstick's grid, as
       the tools read it, whether it leaves being Aₙ's own; the same score as the tools' (the Nile 0.658, the
       crowded top 0.168 at seed 1). UI check 12 has it.
+- [x] A broad scan and new defaults (2026-12-12, by Xan): a covering array of 868 settings over the regions, three
+      penalties and the fit's knobs, climbs from its best rows, and midpoints beside the end. The defaults are ε
+      0.1, log₁₀ κ 5, ω 0.01, the fit's feature scale 0.16, the leveling 0.2 and the straightening 0.15 on spans
+      of 0.2: 0.218 / 0.219 at seeds 1 to 5 / 6 to 10, against 0.224 / 0.225; the lines, CO2 growth and the noise
+      better, the curved data sets worse. The readouts pinned in the tests at the old defaults are kept with
+      their settings named (`BEFORE_SCAN`), beside the app's at the new ones (the Nile ED 2.262, largest ratio
+      0.8756; the ramp in Aₙ ED 3.712). The straightening's grid goes to 0.2. targets/README.md has the scan.
+      Thumbnails regenerated.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

@@ -112,7 +112,7 @@ test('a level bottom that reaches into the stretch is a minimum there, wherever 
 
     const [{ x, y }] = loadDataSets({ data: new Set(['ozone-annual']), seeds: [1] });
     const ozone = defaultRegion(x, y);
-    const fit = fitAt(ozone, { ...KNOB_DEFAULTS, logRatio: -2.3 });
+    const fit = fitAt(ozone, { ...KNOB_DEFAULTS, logRatio: -2.3 }, { data: { x, y } });
     const min = { id: 'ozone-annual', reviewed: true, features: [{ kind: 'min', from: 1992.5, to: 1996.5 }] };
     assert.equal(scoreTarget(min, ozone, fit).total, 0);
 });
@@ -506,8 +506,8 @@ test('scored settings carry each run\'s bending share, and a weight adds its mea
     const scores = scoreSettings(weighted, KNOB_DEFAULTS);
     scores.rows.forEach((row, k) => {
         row.runs.forEach((run, r) => {
-            const { region: where } = weighted[k].runs[r];
-            assert.deepEqual(run.bending, bendingShare(where, fitAt(where, KNOB_DEFAULTS).g));
+            const { region: where, x, y } = weighted[k].runs[r];
+            assert.deepEqual(run.bending, bendingShare(where, fitAt(where, KNOB_DEFAULTS, { data: { x, y } }).g));
             assert.ok(run.bending.share > 0 && run.bending.share < 1);
         });
         assert.ok(Math.abs(row.bending - row.runs.reduce((a, run) => a + run.bending.share, 0) / row.runs.length)
@@ -769,7 +769,7 @@ test('a fit made in another region is measured with the yardstick, the region at
     assert.ok(wide.rows.every(row => row.runs[0].region.halfRatio > 1.1));
     const dog = wide.rows.find(row => row.id === 'dog-ages').runs[0];
     const own = regionAt(run.x, run.y, wideKnobs);
-    const fit = fitAt(own, wideKnobs);
+    const fit = fitAt(own, wideKnobs, { data: { x: run.x, y: run.y } });
     assert.equal(dog.score, scoreTarget(target, run.region, fit, run.height).score);
     assert.equal(dog.scoreOwn, scoreTarget(target, own, fit, run.height).score);
     assert.deepEqual(dog.bending, bendingShare(run.region, fit.g));
@@ -797,7 +797,7 @@ test('a fit made in another region is measured with the yardstick, the region at
     const dogAn = an.rows.find(row => row.id === 'dog-ages').runs[0];
     const boxes = regionFor(run, anKnobs);
     assert.equal(boxes.kind, 'An');
-    const curve = fitAt(boxes, anKnobs, { yardstick: run.region });
+    const curve = fitAt(boxes, anKnobs, { yardstick: run.region, data: { x: run.x, y: run.y } });
     assert.equal(curve.g.length, run.region.grid.length);
     assert.equal(dogAn.score, scoreTarget(target, run.region, curve, run.height).score);
     assert.deepEqual(dogAn.bending, bendingShare(run.region, curve.g));
@@ -1002,7 +1002,7 @@ test('the Nile\'s draft describes the fit it is made from, scores 0 there and mo
     // a draft is made under shaped bends at the defaults, whatever the default penalty: their fit counts its
     // bends, which the draft's last feature needs, and the default's (leveled differences) counts nothing
     assert.deepEqual(DRAFT_KNOBS, { ...KNOB_DEFAULTS, penalty: 'shaped' });
-    assert.equal(fitAt(nile, KNOB_DEFAULTS).bends, undefined);
+    assert.equal(fitAt(nile, KNOB_DEFAULTS, { data: { x, y } }).bends, undefined);
     const fit = fitAt(nile, DRAFT_KNOBS);
     assert.equal(fit.bends, 2);
     const target = draftTarget(id, nile, fit);
