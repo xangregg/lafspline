@@ -261,7 +261,7 @@ const TIPS = {
         + 'whatever the scale, and past a* the fit leaves the region.',
     dataWeight: 'ω, the weight of the least squares of the observations, in the units of ε: ω = ε pulls the fit '
         + 'toward the observations as hard as ε pulls it toward the region\'s center where the half-width is the '
-        + 'median. 0.01 by default; at 0 there is no data term, and the data enter through the region alone. '
+        + 'median. 0 by default: there is no data term, and the data enter through the region alone. '
         + 'With one, little ambition takes the fit toward the observations\' own B-spline regression, held by '
         + 'the region, not toward the center.',
     leveling: 'How much of the fit is leveled (0: none, and the penalty is the squared second differences '

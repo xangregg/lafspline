@@ -1745,6 +1745,13 @@ the default fit, toward straight, is a line.
       ε's way of stepping made general; ε keeps its own steps, 0.01 below 0.1 and 0.1 above); an empty scale or
       weight steps from 1. Tested by the rule (test/stepping.test.js); a synthetic event moves no spinner, so the
       boxes were checked by hand in the app (keys both ways, the mouse up).
+- [x] The data term off again (2026-12-13, by Xan): ω 0.01 gained 0.0015 over none (0.218 against 0.220 at seeds
+      1 to 5), less than neighboring settings differ by, and the center ε pulls toward is already a least-squares
+      fit of the same observations; ω is 0 in the app and the tools, and ε then acts through κ/ε alone. A climb
+      with ω held at 0 moved no other default. A smoother center for the pull (2 or 3 times the band's feature
+      scale, its edges held) was tried first and read worse (0.244, 0.290): it rounds the features the targets ask
+      for. targets/README.md has both; the tests pin the Nile (ED 2.259, largest ratio 0.8770) and the ramp in
+      Aₙ (ED 3.666) at the new defaults, beside the readouts with the data term on.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

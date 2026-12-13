@@ -492,7 +492,7 @@ listed.
 | `penalty` | leveled (shaped until 2026-12-07) | shaped, sparse, power, quadratic, leveled | always |
 | `q` | 1 | 0.25, 0.5, 0.75, 1, 1.5 | the power penalty |
 | `fitScale` | 0.16 (0.13 until 2026-12-12) | 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6 | leveled differences |
-| `dataWeight` | 0.01 (0 until 2026-12-12) | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | leveled differences |
+| `dataWeight` | 0 (0.01 from 2026-12-12 to 2026-12-13) | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | leveled differences |
 | `leveling` | 0.2 (0.25 until 2026-12-12, then 0.2, 0.15 and 0.2 that day) | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.5, 1 | leveled differences |
 | `levelSpan` | 0.1 | 0.1, 0.15, 0.2, 0.3, 0.4 | leveled differences |
 | `levelSpanTo` | 0 | 0, 0.25, 0.4, 0.5 | leveled differences |
@@ -980,6 +980,31 @@ A link that names none of these knobs now shows the new defaults. At both center
 0.05 reads 0.023 to 0.026 worse than at 0.06, nearly all of it the Chapel Hill bus rides (0.14 to 0.64): a jump
 of one data set's region, beside the default. The tables are in `localdata/search-results/2026-12-12-broad3`
 and `2026-12-12-broad3-climb`, on this machine only.
+
+**The data term off again** (2026-12-13, by Xan). At the defaults of the broad scan ω reads, as score + 0.2 ×
+bending (seeds 1 to 5; 6 to 10):
+
+| ω | 0 | 0.01 | 0.015 | 0.02 | 0.03 | 0.05 |
+|---|---|---|---|---|---|---|
+| seeds 1 to 5 | 0.2197 | 0.2183 | 0.2180 | 0.2175 | 0.2178 | 0.2193 |
+| seeds 6 to 10 | 0.2208 | 0.2193 | 0.2187 | 0.2180 | 0.2179 | 0.2183 |
+
+Each step up lowers the mean score and raises the bending by about as much at weight 0.2. Fibers' distances
+gains most (0.143 at 0, 0.058 at 0.01, 0.021 at 0.02), then Tukey's coal, the Kyoto blossoms, Central England's
+temperatures and ozone; the sparse plateau, the line with a thin middle, the ramp and GISTEMP lose. The gain of
+0.0015 is less than neighboring settings differ by, and the center ε pulls toward is already a least-squares fit
+of the same observations, so the data term is off again: one moving part fewer, and ε then acts through κ/ε
+alone. A climb from the defaults with ω held at 0 (the coverage held at 0.9) moved nothing: every other knob reads
+best at its default as at ω 0.01, each grid value 0.000 to 0.004 above its value there; ε 0.01 and 0.1 read the
+same (0.2198 and 0.2197), as do log₁₀ κ 3.5 and 5. Over the defaults and their 17 one-step neighbors the mean is
+0.2373, against 0.2352 at ω 0.01. The climb is in `localdata/search-results/2026-12-13-omega0-climb`.
+
+A smoother center was tried first, the pull's target a P-spline of the observations at 2 or 3 times the
+band's feature scale (the scale it used, raised for small n), the band's edges held: it read 0.244 and 0.290
+(0.246 and 0.289 at seeds 6 to 10). The fit already smooths the center (where the center moved by 0.43
+half-widths at most in the median data set, the fit moved by 0.04), and what of the move reaches it is the real
+features the smoother center rounds: Tukey's coal misses its trough and peak (0.205 to 0.628), the Nile's drop
+rounds off (0.141 to 0.484), methane's growth 0.002 to 0.267, while the lines and ramps gain 0.02 to 0.08.
 
 ## Scoring a design
 

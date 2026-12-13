@@ -82,7 +82,7 @@ a bend tighter than a span is widened, unless a tolerance is set: then a window'
 far off straight, so a bend that cannot practically be made straight is left alone (0.1 half-widths by default).
 The readouts list the stretches that came out straight.
 A least-squares term on the observations themselves can be added beside the pull to the region's center (the
-data term ω, 0.01 by default).
+data term ω, off by default: the center is already a least-squares fit of the same observations).
 
 It is solved by majorize-minimize (iteratively reweighted squared differences), which approaches the minimizer,
 and the readouts say whether the iteration settled. The fit is smooth: no piece is exactly straight unless the

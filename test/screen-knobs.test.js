@@ -190,6 +190,8 @@ const NEW_DEFAULTS = Object.freeze({ leveling: 0.15, straightening: 0.05, straig
 // from before it was read at these
 const BEFORE_SCAN = Object.freeze({ epsilon: 0.01, logKappa: 3.5, fitScale: 0.13, dataWeight: 0, leveling: 0.15,
     straightening: 0.05, straightSpan: 0.1 });
+// The data term as the broad scan left it, on for a day (2026-12-12 to 2026-12-13; off before and since)
+const SCAN_DATA_TERM = Object.freeze({ dataWeight: 0.01 });
 
 test('the Nile in the P-spline band and in Aₙ, and the ramp in Aₙ, as the app shows them', () => {
     const [nile, ramp] = loadDataSets({ data: new Set(['nile-flow', 'ramp']), seeds: [1] });
@@ -217,8 +219,12 @@ test('the Nile in the P-spline band and in Aₙ, and the ramp in Aₙ, as the ap
         [nile, { region: 'band', ...NEW_DEFAULTS }, 2.710],
         [ramp, { region: 'An', family: 'every', anShare: 0, ...NEW_DEFAULTS }, 3.845, 2.680, 3999],
         // at the defaults since the broad scan (the app, that day), the data term's observations given
-        [nile, { ...KNOB_DEFAULTS, region: 'band' }, 2.262],
-        [ramp, { ...KNOB_DEFAULTS, region: 'An', family: 'every', anShare: 0 }, 3.712, 2.680, 3999],
+        [nile, { ...KNOB_DEFAULTS, ...SCAN_DATA_TERM, region: 'band' }, 2.262],
+        [ramp, { ...KNOB_DEFAULTS, ...SCAN_DATA_TERM, region: 'An', family: 'every', anShare: 0 }, 3.712, 2.680,
+            3999],
+        // and with the data term off again (2026-12-13)
+        [nile, { ...KNOB_DEFAULTS, region: 'band' }, 2.259],
+        [ramp, { ...KNOB_DEFAULTS, region: 'An', family: 'every', anShare: 0 }, 3.666, 2.680, 3999],
     ];
     for (const [data, set, ed, tau, intervals] of cases) {
         const knobs = { ...KNOB_DEFAULTS, ...BEFORE_SCAN, leveling: 0.25, straightening: 0, ...set };
@@ -305,7 +311,7 @@ test('the Nile under each penalty, and in a region at other knobs, as the app sh
 test('leveled differences: the straightening is read from its knobs, and is on at the defaults', () => {
     const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
     const region = defaultRegion(nile.x, nile.y);
-    // with the data term off, which needs the observations (on at the defaults since 2026-12-12)
+    // with the data term off, which needs the observations (on at the defaults from 2026-12-12 to 2026-12-13)
     const fitAt0 = (r, knobs) => fitAt(r, { ...knobs, dataWeight: 0 });
     const off = { ...KNOB_DEFAULTS, straightening: 0, straightSpan: 0.05, straightTolerance: 0 };
     assert.notDeepEqual(fitAt0(region, KNOB_DEFAULTS).g, fitAt0(region, off).g);
@@ -327,20 +333,22 @@ test('leveled differences: the Nile as the app shows it, with the data term\'s o
     const data = { x: nile.x, y: nile.y };
     // at the defaults, in the P-spline band at 6%: the largest |g − c|/h and the effective dimension, as the app
     // showed them with the leveling at 0.25 (2026-12-09) and at 0.2 (2026-12-12), without the straightening, at
-    // the defaults later that day, and at those since the broad scan
+    // the defaults later that day, at those of the broad scan (the data term on), and with the data term off again
     for (const [set, ratio, ed] of [[{ ...BEFORE_SCAN, leveling: 0.25, straightening: 0 }, 0.8951, 2.527],
         [{ ...BEFORE_SCAN, leveling: 0.2, straightening: 0 }, 0.8613, 2.999],
-        [{ ...BEFORE_SCAN, ...NEW_DEFAULTS }, 0.8332, 2.710], [{}, 0.8756, 2.262]]) {
+        [{ ...BEFORE_SCAN, ...NEW_DEFAULTS }, 0.8332, 2.710], [SCAN_DATA_TERM, 0.8756, 2.262],
+        [{}, 0.8770, 2.259]]) {
         const now = fitAt(defaultRegion(nile.x, nile.y), { ...KNOB_DEFAULTS, ...set }, { data });
         assert.ok(Math.abs(now.maxRatio - ratio) < 5e-5, `largest ratio ${now.maxRatio}`);
         assert.ok(Math.abs(now.ed - ed) < 5e-4, `ED ${now.ed}`);
         assert.deepEqual([now.leaves, now.settled, signature(now)], [false, true, 'smooth']);
     }
+    // every knob the scan moved is off its value before it but the data term, which is back at 0
     for (const [knob, value] of Object.entries({ ...NEW_DEFAULTS, ...BEFORE_SCAN }))
-        assert.equal(KNOB_DEFAULTS[knob] === value, !(knob in BEFORE_SCAN), knob);
+        assert.equal(KNOB_DEFAULTS[knob] === value, !(knob in BEFORE_SCAN) || knob === 'dataWeight', knob);
     assert.deepEqual([KNOB_DEFAULTS.epsilon, KNOB_DEFAULTS.logKappa, KNOB_DEFAULTS.fitScale, KNOB_DEFAULTS.dataWeight,
         KNOB_DEFAULTS.leveling, KNOB_DEFAULTS.straightening, KNOB_DEFAULTS.straightSpan],
-        [0.1, 5, 0.16, 0.01, 0.2, 0.15, 0.2]);
+        [0.1, 5, 0.16, 0, 0.2, 0.15, 0.2]);
     // the rest in the bootstrap band at 8%, the default region when these were read
     const region = regionAt(nile.x, nile.y, { ...KNOB_DEFAULTS, ...BOOT_08 });
     const leveled = { ...KNOB_DEFAULTS, ...BEFORE_SCAN, ...BOOT_08, penalty: 'leveled', leveling: 0.25,

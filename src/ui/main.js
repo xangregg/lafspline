@@ -146,10 +146,11 @@ const state = {
     // 0.15 with the straightening, and 0.2 again with fitScale 0.16 from 0.13 after a broad scan that day), not the
     // fitter's own defaults (LEVELING_DEFAULTS: 0.1 on spans of 0.2)
     fitScale: 0.16, // share of the x range: a sine of this period is halved, inside the region
-    // ω: the weight of the data's least squares, in ε's units. 0.01 since the broad scan of 2026-12-12, with ε at
-    // 0.1 and log₁₀ κ at 5 (off before: on the reviewed targets of 2026-12-07 it gained less than neighboring
-    // settings differed by, and with it off ε does not act on a fit inside its region)
-    dataWeight: 0.01,
+    // ω: the weight of the data's least squares, in ε's units. Off: on the reviewed targets it gains less than
+    // neighboring settings differ by (2026-12-07, and 0.0015 at 0.01 after the broad scan of 2026-12-12, when it
+    // was on for a day), the center is already a least-squares fit of the same observations, and with it off ε
+    // does not act on a fit inside its region
+    dataWeight: 0,
     // the cost on the rise of every span of x (fit.js fitLeveled's unsquared spans, PLAN §1.4f):
     // how far it moves a steady trend's two ends toward each other, in median half-widths (0: none); the spans'
     // length, a share of the x range; and with a value above it, every length from the span to that one
