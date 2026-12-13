@@ -1755,6 +1755,12 @@ the default fit, toward straight, is a line.
 - [x] Less scrolling in the Fit section (2026-12-13, by Xan): the data term, the longest span, the anchors and the
       bounds, rarely changed from their defaults, are in the Fit section's Advanced; it opens by itself when one of
       them comes into use (from a link, say) and is otherwise left as the user set it.
+- [x] Shorter still (2026-12-13, by Xan): the P-spline band's covariance is in the Region section's Advanced, and the
+      lines under knobs are in their tips: the feature scale raised for small n (the scale in use, "→ 10%", then stays
+      in view at the right of the label line, where its width moves nothing), the ambition in decades from a* (the
+      fit's feature scale, a/ε) or as a/ε (decades from a*), and the rise the leveling takes out whole. UI check 7
+      reads that rise from the leveling's tip and finds the data term and the longest span in Advanced, open or
+      closed.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

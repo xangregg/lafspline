@@ -522,6 +522,17 @@ body.gallery main {
     font-size: 0.85rem;
 }
 
+/* a value at the right of a field's label line (the feature scale in use) */
+.field-label:has(> .field-note:not([hidden])) {
+    display: flex;
+    align-items: baseline;
+}
+
+.field-note {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+
 .field-hint {
     color: var(--muted);
     font-size: 0.75rem;

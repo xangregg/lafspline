@@ -273,8 +273,8 @@ const TIPS = {
         + 'The number is a distance in half-widths of the region (its median). A steady trend keeps its slope and '
         + 'has each of its two ends moved toward the other by up to about this much; one that rises less than '
         + 'about 12 × span × (1 − span) × this across the whole x range is leveled whole (with a longest span '
-        + 'above the span, the mean of the two lengths in place of the first "span"). The line under the number '
-        + 'has that rise for the settings here.\n'
+        + 'above the span, the mean of the two lengths in place of the first "span"); the last line here has that '
+        + 'rise for the settings in use.\n'
         + 'This cost does not shrink with the feature scale: a large number holds the fit outside the region '
         + 'whatever the scale, and the panel then says so.',
     levelSpan: 'The length of the spans whose rise is charged, as a share of the x range: the scale of what is '
@@ -288,7 +288,7 @@ const TIPS = {
         + 'that one length. Above it: spans of every length from the leveling span to this one (evenly spaced, '
         + 'at most 8 lengths, each counted alike), so that no one length marks the fit. The longer spans level '
         + 'more at the same number: the rise that is leveled whole grows with the mean of the two lengths, as '
-        + 'the line under the leveling shows.',
+        + 'the leveling\'s explanation shows.',
     straightening: 'How much of the fit is straightened (0: none; 0.15 by default). Turned up, wiggles and gentle '
         + 'curves go where the region leaves room, and more of the fit is exactly straight.\n'
         + 'The same idea as the leveling, on the bends in place of the rises: the fit pays for how much it turns '
@@ -768,12 +768,14 @@ export function createControls(container, state, onChange, examples = [], local 
     const undersmoothField = field('undersmoothing', undersmooth, TIPS.undersmooth);
     const featureScale = slider('featureScale', FEATURE_SCALE_MIN, FEATURE_SCALE_MAX, FEATURE_SCALE_STEP,
         v => `${Math.round(100 * v)}%`);
-    const featureScaleHint = el('span', { class: 'field-hint' });
-    const featureScaleField = field('feature scale', featureScale.row, TIPS.featureScale);
-    featureScaleField.append(featureScaleHint);
+    const featureScaleInfo = infoIcon(TIPS.featureScale, 'feature scale');
+    const featureScaleField = field('feature scale', featureScale.row, featureScaleInfo);
+    // the scale in use when the band raises the slider's, at the right of the label line: beside the slider, a
+    // value of changing width would move the slider under the pointer
+    const featureScaleUsed = el('span', { class: 'field-note', title: 'The scale in use for these data (see ⓘ)' });
+    featureScaleField.querySelector('.field-label').append(featureScaleUsed);
     const diff = select('diff', DIFF_OPTIONS, Number);
     const bandBox = el('div', { class: 'group' }, [
-        covarianceField,
         weightsField,
         field('λ', lambdaMode, lambdaInfo),
         logLambdaField,
@@ -794,6 +796,7 @@ export function createControls(container, state, onChange, examples = [], local 
     // regions it applies to.
     const regionAdvanced = el('details', {}, [
         el('summary', { text: 'Advanced' }),
+        covarianceField,
         weightsField,
         diffField,
         field('segments', nsegInput, nsegInfo),
@@ -806,15 +809,12 @@ export function createControls(container, state, onChange, examples = [], local 
     const ambition = slider('ambition', AMBITION_SLIDER[0], AMBITION_SLIDER[1], AMBITION_STEP, signed);
     const ends = () => el('div', { class: 'slider-ends' }, [el('span', { text: '← detail' }),
         el('span', { text: 'simplicity →' })]);
-    // under each knob, the ambition in the other knob's measure
-    const ambitionRatio = el('span', { class: 'field-hint' });
+    // each knob's tip gives the ambition in the other knob's measure
     const ambitionInfo = infoIcon(TIPS.ambition, 'ambition');
-    const ambitionField = field('ambition (decades from a*)', el('div', {}, [ambition.row, ends(), ambitionRatio]),
-        ambitionInfo);
+    const ambitionField = field('ambition (decades from a*)', el('div', {}, [ambition.row, ends()]), ambitionInfo);
     const ratio = slider('logRatio', RATIO_SLIDER[0], RATIO_SLIDER[1], AMBITION_STEP, v => fmtExp(10 ** v));
-    const ratioDecades = el('span', { class: 'field-hint' });
     const ratioInfo = infoIcon(TIPS.ratio, 'ambition a/ε');
-    const ratioField = field('ambition (a/ε)', el('div', {}, [ratio.row, ends(), ratioDecades]), ratioInfo);
+    const ratioField = field('ambition (a/ε)', el('div', {}, [ratio.row, ends()]), ratioInfo);
     const ambitionFrom = select('ambitionFrom', AMBITION_FROM_OPTIONS);
     const penalty = select('penalty', PENALTY_OPTIONS);
     const flat = slider('flat', 0, 1, FLAT_STEP, v => `${Math.round(100 * v)}%`);
@@ -826,23 +826,22 @@ export function createControls(container, state, onChange, examples = [], local 
     const powerField = field('power q', power.row, TIPS.q);
     const fitScale = slider('fitScale', FIT_SCALE_SLIDER[0], FIT_SCALE_SLIDER[1], FIT_SCALE_STEP,
         v => `${Math.round(100 * v)}%`);
-    const fitScaleDecades = el('span', { class: 'field-hint' });
-    const fitScaleField = field('feature scale of the fit', el('div', {}, [fitScale.row, ends(), fitScaleDecades]),
-        TIPS.fitScale);
+    const fitScaleInfo = infoIcon(TIPS.fitScale, 'feature scale of the fit');
+    const fitScaleField = field('feature scale of the fit', el('div', {}, [fitScale.row, ends()]), fitScaleInfo);
     const levelSpan = slider('levelSpan', LEVEL_SPAN_RANGE[0], LEVEL_SPAN_RANGE[1], LEVEL_SPAN_STEP,
         v => `${Math.round(100 * v)}%`);
     const levelSpanTo = slider('levelSpanTo', LEVEL_SPAN_TO_RANGE[0], LEVEL_SPAN_TO_RANGE[1], LEVEL_SPAN_STEP,
         v => `${Math.round(100 * v)}%`);
     const straightSpan = slider('straightSpan', STRAIGHT_SPAN_RANGE[0], STRAIGHT_SPAN_RANGE[1], LEVEL_SPAN_STEP,
         v => `${Math.round(100 * v)}%`);
-    const leveledHint = el('span', { class: 'field-hint' });
+    const levelingInfo = infoIcon(TIPS.leveling, 'leveling');
     // the data term and the longest span are rarely changed from their defaults (off): they sit in Advanced
     const dataWeightField = field('data term ω', numberInput('dataWeight', { min: DATA_WEIGHT_RANGE[0],
         max: DATA_WEIGHT_RANGE[1], step: 'any' }, Number, true), TIPS.dataWeight);
     const levelSpanToField = field('longest span', levelSpanTo.row, TIPS.levelSpanTo);
     const levelingBox = el('div', {}, [
-        field('leveling, by', el('div', {}, [numberInput('leveling', { min: LEVELING_RANGE[0],
-            max: LEVELING_RANGE[1], step: 'any' }, Number, true), leveledHint]), TIPS.leveling),
+        field('leveling, by', numberInput('leveling', { min: LEVELING_RANGE[0], max: LEVELING_RANGE[1],
+            step: 'any' }, Number, true), levelingInfo),
         field('leveling span', levelSpan.row, TIPS.levelSpan),
         field('straightening, by', numberInput('straightening', { min: STRAIGHTENING_RANGE[0],
             max: STRAIGHTENING_RANGE[1], step: 'any' }, Number, true), TIPS.straightening),
@@ -984,12 +983,15 @@ export function createControls(container, state, onChange, examples = [], local 
         const byScale = st.lambdaMode === 'scale';
         logLambdaField.hidden = !given;
         featureScaleField.hidden = !byScale;
-        // the band uses a larger scale than the slider's when the data have too few points for it
-        featureScaleHint.hidden = !scaleRaised;
-        if (scaleRaised) {
-            featureScaleHint.textContent = `Raised to ${+(100 * scaleRaised.scale).toPrecision(3)}% for these data: `
-                + `a period spans at least ${scaleRaised.minPoints} of the ${scaleRaised.n} observations.`;
-        }
+        // the band uses a larger scale than the slider's when the data have too few points for it: the label line
+        // shows the scale in use, and the tip says why
+        const pct = v => `${+(100 * v).toPrecision(3)}%`;
+        featureScaleUsed.hidden = !scaleRaised;
+        featureScaleUsed.textContent = scaleRaised ? `→ ${pct(scaleRaised.scale)}` : '';
+        setInfo(featureScaleInfo, TIPS.featureScale + (scaleRaised
+            ? `\nRaised to ${pct(scaleRaised.scale)} for these data: a period spans at least `
+                + `${scaleRaised.minPoints} of the ${scaleRaised.n} observations.`
+            : ''));
         undersmoothField.hidden = given || byScale;
         const chosen = lambdaChosen !== null
             ? `\n${lambdaSourceName(st.lambdaMode)} chose λ = ${fmtExp(lambdaChosen)} (log λ = `
@@ -1031,7 +1033,13 @@ export function createControls(container, state, onChange, examples = [], local 
             now = ` Here a* = ${fmtExp(amb.star)}; now a = ${fmtExp(amb.a)}`
                 + (amb.clamped ? (amb.sparse ? ' (the top of the range).' : ' (the largest computed reliably).') : '.');
         }
-        setInfo(ambitionInfo, TIPS.ambition + now);
+        const asRatio = amb ? ` a/ε = ${fmtExp(amb.a / st.epsilon)}: ${amb.sparse
+            ? 'a plain bend is kept only if it lowers the mean squared distance from the center, in half-widths, '
+                + `by more than ${fmtExp((1 - st.flat) * amb.a / st.epsilon)} (a/ε times 1 − toward flat), a step `
+                + `by more than ${fmtExp(st.flat * amb.a / st.epsilon)}.`
+            : 'the weight on the mean squared derivative (∫g″², or ∫g′² toward flat, x in [0, 1]) against the mean '
+                + 'squared distance from the center, in half-widths.'}` : '';
+        setInfo(ambitionInfo, TIPS.ambition + now + asRatio);
         // leveled differences have their own ambition knob, a feature scale, and no share toward flat
         const leveled = st.penalty === 'leveled';
         const byRatio = st.ambitionFrom === 'ratio';
@@ -1058,13 +1066,10 @@ export function createControls(container, state, onChange, examples = [], local 
             levelSpanTo.set(st.levelSpanTo);
         if (document.activeElement !== straightSpan.input)
             straightSpan.set(st.straightSpan);
-        leveledHint.textContent = st.leveling > 0
-            ? `a trend rising less than about ${fmtExp(leveledRise(st))} half-widths across x is leveled`
-            : 'no leveling: squared second differences alone';
-        setInfo(ratioInfo, TIPS.ratio + (amb && !amb.capped && !amb.unreachable
-            ? ` Here a* = ${fmtExp(amb.star)}, so a/ε = ${fmtExp(amb.star / st.epsilon)} at a*.` : ''));
-        ratioDecades.hidden = !amb || amb.unreachable;
-        fitScaleDecades.hidden = !amb || amb.unreachable;
+        setInfo(levelingInfo, TIPS.leveling + (st.leveling > 0
+            ? `\nNow a trend rising less than about ${fmtExp(leveledRise(st))} half-widths across x is leveled.`
+            : '\nNow no leveling: squared second differences alone.'));
+        let decades = '';
         if (amb && !amb.unreachable) {
             const d = Math.log10(amb.a / amb.star);
             const r = Math.abs(d) < DECADES_SAME ? '0' : Math.abs(d).toFixed(1);
@@ -1074,21 +1079,11 @@ export function createControls(container, state, onChange, examples = [], local 
                 text = `beyond ${amb.sparse ? 'the top of the range' : 'the largest computed reliably'}; using that`;
             else if (amb.capped)
                 text += ', where the fit still stays inside';
-            ratioDecades.textContent = text;
-            fitScaleDecades.textContent = `a = ${fmtExp(amb.a)}, ${text}`;
-            ratioDecades.title = `a = ${fmtExp(amb.a)}; a* = ${fmtExp(amb.star)}, the largest ambition before the `
-                + 'fit leaves the region';
+            decades = `\nNow a = ${fmtExp(amb.a)}, ${text}.`;
         }
-        ambitionRatio.hidden = !amb;
-        if (amb) {
-            ambitionRatio.textContent = `a/ε = ${fmtExp(amb.a / st.epsilon)}`;
-            ambitionRatio.title = amb.sparse
-                ? 'The ambition in use over ε. A plain bend is kept only if it lowers the mean squared distance '
-                    + `from the center, in half-widths, by more than ${fmtExp((1 - st.flat) * amb.a / st.epsilon)} `
-                    + `(a/ε times 1 − toward flat), a step by more than ${fmtExp(st.flat * amb.a / st.epsilon)}.`
-                : 'The ambition in use over ε: the weight on the mean squared derivative (∫g″², or ∫g′² toward '
-                    + 'flat, x in [0, 1]) against the mean squared distance from the center, in half-widths.';
-        }
+        setInfo(ratioInfo, TIPS.ratio + (amb && !amb.capped && !amb.unreachable
+            ? ` Here a* = ${fmtExp(amb.star)}, so a/ε = ${fmtExp(amb.star / st.epsilon)} at a*.` : '') + decades);
+        setInfo(fitScaleInfo, TIPS.fitScale + decades);
         powerField.hidden = st.penalty !== 'power';
         bendLengthField.hidden = st.penalty !== 'shaped';
         shapeCosts.hidden = st.penalty !== 'shaped';

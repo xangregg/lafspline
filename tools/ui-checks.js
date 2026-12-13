@@ -30,8 +30,9 @@
 // 6. A link to a data set that is not here, put in the address of the open page, shows the default data set and
 //    says so. (Regression: only a link the page was opened with was checked; on a change of the hash the name went
 //    to the simulator as a signal's, which threw, and the page kept the chart of the data set before.)
-// 7. Leveled differences, chosen by a link: the fit's own knobs take the place of a/ε and the share toward flat,
-//    the readouts name the penalty and give its leveling and its data term, and the fit is inside the region.
+// 7. Leveled differences, chosen by a link: the fit's own knobs take the place of a/ε and the share toward flat
+//    (the data term and the longest span in Advanced, the rise leveled whole in the leveling's tip), the readouts
+//    name the penalty and give its leveling and its data term, and the fit is inside the region.
 // 8. The default region: a link that names none shows the P-spline band (Bayesian covariance) with λ by a feature
 //    scale of 6%, the default since 2026-12-09, its claim citing the coverage simulated at that scale; the
 //    bootstrap band at 8%, the default before, is a link with both fields.
@@ -427,15 +428,21 @@
             const node = fieldOf(label);
             return Boolean(node) && node.offsetParent !== null;
         };
+        // in the Fit section's Advanced, open or closed: not hidden by the penalty
+        const offered = label => {
+            const node = fieldOf(label);
+            return Boolean(node) && !node.closest('[hidden]') && Boolean(node.closest('details'));
+        };
         const readouts = () => document.getElementById('readouts').innerText;
         // a link written when the penalty was tapered differences: its name and taperInner are read as today's, and
         // its two fields of the taper at the ends of x, whose knobs were taken out, are ignored
         location.hash = '#penalty=tapered&taperInner=0.5&taperReach=0.4&taperLevel=2';
         await wait(2500);
-        const knobs = shown('feature scale of the fit') && shown('data term') && shown('leveling, by')
-            && shown('leveling span') && shown('longest span') && !shown('ends:') && !shown('inside:')
+        const knobs = shown('feature scale of the fit') && offered('data term') && shown('leveling, by')
+            && shown('leveling span') && offered('longest span') && !shown('ends:') && !shown('inside:')
             && !shown('ambition (a/ε)') && !shown('toward flat')
-            && /rising less than about 0\.54 half-widths/.test(fieldOf('leveling, by').innerText);
+            && /rising less than about 0\.54 half-widths/.test(fieldOf('leveling, by').querySelector('.info')
+                ?.dataset.tip ?? '');
         const text = readouts();
         // the row's note is in its tip: the leveling as set, and the rise it takes out whole
         const tip = [...document.querySelectorAll('#readouts dt')]
