@@ -85,8 +85,9 @@ test('pairs of all the knobs: covered, one setting a row, the same for a seed, r
     const check = uncovered(settings, NAMES, 2);
     assert.equal(check.missing.length, 0);
     assert.equal(check.asked, design.combinations);
-    // no fewer rows than the two longest grids ask for, and not many more
-    assert.ok(settings.length >= 13 * 9 && settings.length < 400, `${settings.length} rows`);
+    // no fewer rows than the two longest grids ask for, and not many more (flat and sloped pieces' three knobs,
+    // added on 2026-12-13, took it from under 400 to 483)
+    assert.ok(settings.length >= 13 * 9 && settings.length < 500, `${settings.length} rows`);
 
     // a knob that does not act in a row has its default there, so no two rows are one setting
     for (const knobs of settings) {

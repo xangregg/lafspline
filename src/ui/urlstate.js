@@ -25,9 +25,14 @@ export const AMBITION_FROM = ['ratio', 'star']; // the ambition knob's measure (
 export const LOG_KAPPA_RANGE = [1, 8]; // log₁₀ κ
 export const EPSILON_RANGE = [0.01, 1]; // ε, the pull toward the region's center (fit.js); below 0.01 changed little
 export const UNDERSMOOTH_VALUES = [1, 1 / 4, 1 / 16, 1 / 64];
-export const PENALTIES = ['quadratic', 'sparse', 'shaped', 'power', 'leveled']; // ambition penalty: squared
-// differences, their count, the count of bends with rounding (fit.js fitShaped), Σ|second differences|^q (fit.js
-// fitPower), or squared differences at a feature scale with a cost on the rise of spans (fit.js fitLeveled)
+export const PENALTIES = ['quadratic', 'sparse', 'shaped', 'power', 'leveled', 'pieces']; // ambition penalty:
+// squared differences, their count, the count of bends with rounding (fit.js fitShaped), Σ|second differences|^q
+// (fit.js fitPower), squared differences at a feature scale with a cost on the rise of spans (fit.js fitLeveled),
+// or flat and sloped pieces (pieces.js fitPieces)
+// flat and sloped pieces: a flat piece's cost at length 0 (sloped pieces' fixed costs) and the length that sets
+// how costs change with length (share of the x range)
+export const PIECE_FLAT_RANGE = [0, 10];
+export const PIECE_LENGTH_RANGE = [0.01, 100];
 // leveled differences: the fit's feature scale (share of the x range; fit.js scaleAmbition) and the data term's
 // weight ω
 export const FIT_SCALE_RANGE = [0.01, 4];
@@ -179,6 +184,9 @@ const FIELDS = {
     flatWidth: num(...FLAT_WIDTH_RANGE),
     extremeTurns: bool,
     q: num(...POWER_RANGE),
+    pieceFlat: num(...PIECE_FLAT_RANGE),
+    pieceLength: num(...PIECE_LENGTH_RANGE),
+    pieceRatio: num(...LOG_RATIO_RANGE),
     fitScale: num(...FIT_SCALE_RANGE),
     dataWeight: num(...DATA_WEIGHT_RANGE),
     leveling: num(...LEVELING_RANGE),

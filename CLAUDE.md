@@ -36,7 +36,8 @@ src/core/               pure algorithms: pspline.js (basis, penalties, solve, λ
                         signals.js (the simulated signals) and standins.js (five of them: each has the shape and
                         scale of a data set that cannot be shared and none of its measurements; set by hand in
                         round numbers, never fitted to an original nor adjusted toward a score),
-                        fit.js (phase-2 fit); modules copied from the earlier project (see VENDORED.md)
+                        fit.js (phase-2 fit), pieces.js (the piecewise-linear phase-2 fit, by dynamic
+                        programming); modules copied from the earlier project (see VENDORED.md)
 src/ui/                 D3 charts, controls, state; picker.js is the grid of thumbnails a data set is chosen from
 src/lp-worker.js        module Web Worker wrapping HiGHS (if the QP solver is used)
 vendor/highs/           highs.mjs + highs.wasm copied from node_modules/highs/build/

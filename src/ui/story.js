@@ -211,6 +211,8 @@ function anSteps(view, st) {
  * inflections are kinds of bends, so the penalty's finer costs are left to the readouts.
  */
 function preferPhrase(st) {
+    if (st.penalty === 'pieces')
+        return 'preferring long flat stretches and sharp steps';
     if (st.penalty === 'leveled') {
         if (st.leveling > 0)
             return 'preferring straight lines and level stretches';
@@ -222,8 +224,16 @@ function preferPhrase(st) {
     return `preferring ${prefer} and avoiding ${st.flat === 1 ? 'steps' : 'bends'}`;
 }
 
-/** '3 straight pieces and 2 flat pieces' for a fit with pieces; '' for the others. */
+/**
+ * '3 straight pieces and 2 flat pieces' for a fit with pieces (flat and sloped ones for that penalty); '' for the
+ * others.
+ */
 function piecesPhrase(fit) {
+    if (fit.parts) {
+        const count = (k, what) => `${fmtInt(k)} ${what} piece${k === 1 ? '' : 's'}`;
+        return [fit.flats ? count(fit.flats, 'flat') : '', fit.slopes ? count(fit.slopes, 'sloped') : '']
+            .filter(Boolean).join(' and ');
+    }
     if (!fit.pieces)
         return '';
     const parts = fit.pieces.orders.map(o => `${fmtInt(o.pieces)} ${o.order === 2 ? 'straight' : 'flat'} `

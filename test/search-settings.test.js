@@ -172,7 +172,8 @@ test('knobs on a ridge are moved together, links chain, and the penalty is tried
     assert.deepEqual(loop.knobs, { kind: 'sharp', a: 4, c: 30 });
 
     // the tool's own links: the settings a search scores from a start, on an objective that only records them
-    assert.deepEqual([LINKED_KNOBS.q, LINKED_KNOBS.penalty], [['logRatio'], ['logRatio', 'q', 'fitScale']]);
+    assert.deepEqual([LINKED_KNOBS.q, LINKED_KNOBS.penalty],
+        [['logRatio'], ['logRatio', 'q', 'fitScale', 'pieceRatio']]);
     const before = { penalty: ['logRatio'], lambdaMode: LINKED_KNOBS.lambdaMode };
     const scored = (from, linked) => {
         const keys = new Set();
@@ -185,34 +186,40 @@ test('knobs on a ridge are moved together, links chain, and the penalty is tried
     };
     // under shaped bends q does not act and is not moved; the power penalty is tried from there at every other q
     // with every logRatio, leveled differences at every other feature scale of the fit (their ambition: a/ε
-    // does not act under them, so the link to it alone tried them at the one scale), and nothing else is new
+    // does not act under them, so the link to it alone tried them at the one scale), flat and sloped pieces at
+    // every other a/ε of theirs, and nothing else is new
     const others = KNOB_VALUES.q.length - 1;
     const scales = KNOB_VALUES.fitScale.length - 1;
+    const ratios = KNOB_VALUES.pieceRatio.length - 1;
     const shaped = { ...KNOB_DEFAULTS, penalty: 'shaped' };
     const fromShaped = [...scored(shaped, LINKED_KNOBS)].filter(key => !scored(shaped, before).has(key));
-    assert.equal(fromShaped.length, others * KNOB_VALUES.logRatio.length + scales);
+    assert.equal(fromShaped.length, others * KNOB_VALUES.logRatio.length + scales + ratios);
     const powerOnly = key => !key.includes(`,q=${KNOB_DEFAULTS.q},`) && key.includes('penalty=power');
     const leveledOnly = key => !key.includes(`fitScale=${KNOB_DEFAULTS.fitScale},`) && key.includes('penalty=leveled')
         && key.includes(`,logRatio=${KNOB_DEFAULTS.logRatio},`);
-    assert.ok(fromShaped.every(key => powerOnly(key) || leveledOnly(key)), fromShaped[0]);
+    const piecesOnly = key => !key.includes(`pieceRatio=${KNOB_DEFAULTS.pieceRatio},`)
+        && key.includes('penalty=pieces');
+    assert.ok(fromShaped.every(key => powerOnly(key) || leveledOnly(key) || piecesOnly(key)), fromShaped[0]);
+    assert.equal(fromShaped.filter(piecesOnly).length, ratios);
     assert.equal(fromShaped.filter(leveledOnly).length, scales);
     assert.equal([...scored(shaped, before)].filter(key => key.includes('penalty=leveled')).length, 1);
     assert.equal([...scored(shaped, before)].every(key => scored(shaped, LINKED_KNOBS).has(key)), true);
     // from the defaults, which are leveled differences (2026-12-07): the fit's feature scale is their own knob
     // and is moved as any other; shaped bends are tried at every logRatio by the link to it alone, and the power
-    // penalty beyond that at every other q with every logRatio
+    // penalty beyond that at every other q with every logRatio, and flat and sloped pieces at every other a/ε of
+    // theirs
     const fromDefaults = [...scored(KNOB_DEFAULTS, LINKED_KNOBS)].filter(key => !scored(KNOB_DEFAULTS, before).has(key));
     assert.equal(KNOB_DEFAULTS.penalty, 'leveled');
-    assert.equal(fromDefaults.length, others * KNOB_VALUES.logRatio.length);
-    assert.ok(fromDefaults.every(powerOnly), fromDefaults[0]);
+    assert.equal(fromDefaults.length, others * KNOB_VALUES.logRatio.length + ratios);
+    assert.ok(fromDefaults.every(key => powerOnly(key) || piecesOnly(key)), fromDefaults[0]);
     assert.equal([...scored(KNOB_DEFAULTS, before)].filter(key => key.includes('penalty=shaped')).length,
         KNOB_VALUES.logRatio.length);
     // under the power penalty every other q is scored at every logRatio beside the present one, and leveled
     // differences at their other feature scales again
     const power = { ...KNOB_DEFAULTS, penalty: 'power' };
     const more = [...scored(power, LINKED_KNOBS)].filter(key => !scored(power, before).has(key));
-    assert.equal(more.length, others * (KNOB_VALUES.logRatio.length - 1) + scales);
-    assert.ok(more.every(key => powerOnly(key) || leveledOnly(key)), more[0]);
+    assert.equal(more.length, others * (KNOB_VALUES.logRatio.length - 1) + scales + ratios);
+    assert.ok(more.every(key => powerOnly(key) || leveledOnly(key) || piecesOnly(key)), more[0]);
 });
 
 test('settings are written as --set reads them, Infinity included; a link carries what the app takes', async () => {

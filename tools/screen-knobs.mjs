@@ -50,6 +50,7 @@ import {
     shapedMaxAmbition, sparseMaxAmbition, powerMaxAmbition, maxAmbition, leveledMaxAmbition, scaleAmbition,
     splineValues, LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS,
 } from '../src/core/fit.js';
+import { fitPieces, PIECES_DEFAULTS } from '../src/core/pieces.js';
 
 // The app's defaults (src/ui/main.js `state` and computeBand), repeated here because src/ui needs a browser.
 // test/screen-knobs.test.js fails if they drift from main.js.
@@ -114,6 +115,12 @@ export const KNOB_DEFAULTS = Object.freeze({
     straightSpan: 0.2,
     // where a window's cost levels off: its distance off straight, median half-widths (0: it does not)
     straightTolerance: 0.1,
+    // flat and sloped pieces (pieces.js, PLAN §1.4i), under the names of the app's links: their own a/ε (log₁₀),
+    // the cost of a flat piece at length 0 (φ) and the length by which flat pieces cheapen and sloped ones dearen
+    // (ℓ, share of the x range). The app's, chosen by eye in the gallery (2026-12-13), not on the targets
+    pieceRatio: -1.6,
+    pieceFlat: PIECES_DEFAULTS.flat,
+    pieceLength: PIECES_DEFAULTS.length,
     // the region: its coverage, and for the two bands how their P-spline's λ is chosen (main.js lambdaMode: by
     // feature scale, by GCV or AIC, or by a rule of thumb), with the feature scale or the undersmoothing that
     // goes with the choice
@@ -150,7 +157,7 @@ export const KNOB_VALUES = Object.freeze({
     logKappa: [3, 3.5, 4, 5, 6],
     // names, in no order: a design's level k is the k-th of them (leveled was added last, so the others keep
     // their levels)
-    penalty: ['shaped', 'sparse', 'power', 'quadratic', 'leveled'],
+    penalty: ['shaped', 'sparse', 'power', 'quadratic', 'leveled', 'pieces'],
     q: [0.25, 0.5, 0.75, 1, 1.5], // 2 is the quadratic penalty
     // Leveled differences' grids are around the values a study tried on the reviewed targets (PLAN §1.4d to
     // §1.4f) and inside the ranges a link takes. Some pairs repeat a fit: leveling at 0 leaves the spans'
@@ -166,6 +173,12 @@ export const KNOB_VALUES = Object.freeze({
     straightening: [0, 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2],
     straightSpan: [0.03, 0.05, 0.1, 0.2, 0.3],
     straightTolerance: [0, 0.05, 0.1, 0.2, 0.5, 1],
+    // flat and sloped pieces' around the app's defaults, a/ε in half decades but for the default, −1.6, in place
+    // of −1.5, and φ's 0.25 in place of 0.2; a first search on the reviewed targets (2026-12-13) ended at the low
+    // end of a/ε and the high end of ℓ, which were widened from −1 and 1
+    pieceRatio: [-3, -2.5, -2, -1.6, -1, -0.5, 0, 0.5, 1, 1.5, 2],
+    pieceFlat: [0, 0.05, 0.1, 0.25, 0.3, 0.5, 1],
+    pieceLength: [0.03, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5, 10],
     alpha: [0.7, 0.8, 0.85, 0.9, 0.95, 0.99],
     lambdaMode: ['scale', 'gcv', 'aic', 'silverman', 'rot'], // without 'given': one λ means nothing across data sets
     featureScale: [0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3],
@@ -190,9 +203,13 @@ const BAND_KNOBS = Object.freeze(['lambdaMode', 'featureScale', 'undersmooth', '
 const SHAPE_KNOBS = Object.freeze(['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit']);
 const LEVELED_KNOBS = Object.freeze(['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo',
     'straightening', 'straightSpan', 'straightTolerance']);
-// What leveled differences do not read: their ambition comes from the feature scale, and their costs on slopes are
-// their own.
+// What leveled differences and flat and sloped pieces do not read: their ambition comes from the feature scale or
+// their own a/ε, and their costs on slopes are their own.
 const NOT_LEVELED_KNOBS = Object.freeze(['logRatio', 'flat']);
+const PIECES_KNOBS = Object.freeze(['pieceRatio', 'pieceFlat', 'pieceLength']);
+// What flat and sloped pieces do not read either: their region is hard, so κ has no part, and their ambition is
+// ε·10^pieceRatio, so ε scales the pull and the pieces' costs alike and the fit is the same at every ε.
+const NOT_PIECES_KNOBS = Object.freeze(['epsilon', 'logKappa']);
 // The knobs the screen moves: those of the fit that are numbers and act under shaped bends, which the screen is
 // held at (its signatures are their counts), whatever the default penalty is.
 export const SCREEN_KNOBS = Object.freeze(['logRatio', 'flat', ...SHAPE_KNOBS, 'epsilon', 'logKappa']);
@@ -203,17 +220,17 @@ const REGION_NAMES = { boot: 'bootstrap band', band: 'P-spline band', An: 'Aₙ'
 export const SCREEN_BASE = Object.freeze({ ...KNOB_DEFAULTS, penalty: 'shaped' });
 
 /**
- * Whether a knob acts at a setting. The shape costs are shaped bends' alone, q the power penalty's, the
- * leveling's knobs, the fit's feature scale and the data term leveled differences', which in turn read neither
- * a/ε nor the share toward flat; the feature scale goes with λ by feature scale and the undersmoothing with every
- * other choice of λ: elsewhere the knob's value changes nothing. The region decides too: the bootstrap's weights
- * are the bootstrap band's, the covariance the P-spline band's, the intervals and their shortest Aₙ's, and the
- * choice of λ with what goes with it and the penalty's order are the two bands'. Every rule reads the knobs as
- * they are written, the region among them, so that a knob that does not act is found whatever the others that do
- * not act say (under Aₙ an undersmoothing does not act, whatever the choice of λ written there). The knobs that
- * decide are the penalty, the region and the choice of λ (covering-design.mjs decidingKnobs): that the spans'
- * lengths say nothing with leveling at 0 is not a rule here, and such settings are scored as the separate
- * settings they are written as.
+ * Whether a knob acts at a setting. The shape costs are shaped bends' alone, q the power penalty's, the leveling's
+ * knobs, the fit's feature scale and the data term leveled differences', which in turn read neither a/ε nor the share
+ * toward flat; flat and sloped pieces read their own three knobs and none of those, nor ε and κ (a hard region, and an
+ * ambition in ε's units); the feature scale goes with λ by feature scale and the undersmoothing with every other choice
+ * of λ: elsewhere the knob's value changes nothing. The region decides too: the bootstrap's weights are the bootstrap
+ * band's, the covariance the P-spline band's, the intervals and their shortest Aₙ's, and the choice of λ with what goes
+ * with it and the penalty's order are the two bands'. Every rule reads the knobs as they are written, the region among
+ * them, so that a knob that does not act is found whatever the others that do not act say (under Aₙ an undersmoothing
+ * does not act, whatever the choice of λ written there). The knobs that decide are the penalty, the region and the
+ * choice of λ (covering-design.mjs decidingKnobs): that the spans' lengths say nothing with leveling at 0 is not a rule
+ * here, and such settings are scored as the separate settings they are written as.
  *
  * @param {string} name
  * @param {typeof KNOB_DEFAULTS} knobs
@@ -226,8 +243,12 @@ export function knobApplies(name, knobs) {
         return knobs.penalty === 'power';
     if (LEVELED_KNOBS.includes(name))
         return knobs.penalty === 'leveled';
+    if (PIECES_KNOBS.includes(name))
+        return knobs.penalty === 'pieces';
     if (NOT_LEVELED_KNOBS.includes(name))
-        return knobs.penalty !== 'leveled';
+        return knobs.penalty !== 'leveled' && knobs.penalty !== 'pieces';
+    if (NOT_PIECES_KNOBS.includes(name))
+        return knobs.penalty !== 'pieces';
     if (BAND_KNOBS.includes(name) && knobs.region === 'An')
         return false;
     if (name === 'featureScale')
@@ -476,9 +497,10 @@ export function flatShare(grid, g, s) {
     return level / range;
 }
 
-// The top of the ambition's range under each penalty (fit.js leavingAmbition's `top`).
+// The top of the ambition's range under each penalty (fit.js leavingAmbition's `top`); flat and sloped pieces have
+// none, as in the app (main.js PIECES_STAR): their region is hard.
 const TOP_AMBITION = Object.freeze({ shaped: shapedMaxAmbition, sparse: sparseMaxAmbition, power: powerMaxAmbition,
-    quadratic: maxAmbition, leveled: leveledMaxAmbition });
+    quadratic: maxAmbition, leveled: leveledMaxAmbition, pieces: () => Infinity });
 
 /**
  * The phase-2 fit at the knobs, as the app computes it (main.js computeFit with the a/ε knob, under the penalty
@@ -488,8 +510,9 @@ const TOP_AMBITION = Object.freeze({ shaped: shapedMaxAmbition, sparse: sparseMa
  * What a fit counts depends on its penalty. Shaped bends count bends, extremes, inflections and steps. The count
  * of differences and the power penalty leave runs of nonzero differences, which are counted as bends (second
  * differences) and steps (first), without extremes or inflections; the quadratic penalty and leveled differences
- * leave a smooth curve and count nothing. Only shaped bends give bendAt, as in the app, so a target's bends
- * feature is judged for them alone (core/targets.js scoreTarget).
+ * leave a smooth curve and count nothing. Flat and sloped pieces count their joins as bends (each is a kink,
+ * where the slope changes), without extremes, inflections or steps. Only shaped bends give bendAt, as in the app,
+ * so a target's bends feature is judged for them alone (core/targets.js scoreTarget).
  *
  * Leveled differences' data term reads the observations, which a region does not hold: they are given in
  * proto.data, and a data weight above 0 without them throws (a fit without the term would pass for the setting's).
@@ -497,7 +520,8 @@ const TOP_AMBITION = Object.freeze({ shaped: shapedMaxAmbition, sparse: sparseMa
  * A band's fit is its values on the band's check grid. Aₙ has no such grid (its boxes are intervals of
  * observations), so a fit in it is read from its coefficients on the grid of a band given in proto.yardstick,
  * where its level share is measured by that band's half-widths; without one it throws. Its largest ratio and
- * whether it leaves are Aₙ's own, over its boxes.
+ * whether it leaves are Aₙ's own, over its boxes. Flat and sloped pieces need a band and throw in Aₙ, as in the
+ * app.
  *
  * @param {object} region  a band (bootstrapBand, bandRegion) or Aₙ's boxes (regionAt)
  * @param {typeof KNOB_DEFAULTS} knobs  its region knobs are not read: the region is given
@@ -522,6 +546,8 @@ export function fitAt(region, knobs, proto = {}) {
         throw new Error('a fit in Aₙ is read on a band\'s grid (fitAt\'s proto.yardstick)');
     if (penalty === 'leveled')
         return leveledAt(region, knobs, proto);
+    if (penalty === 'pieces')
+        return piecesAt(region, knobs);
     const shape = penalty === 'shaped' ? { length: knobs.bendLength, extremum: knobs.extremumCost,
         inflection: knobs.inflectionCost, roundingLimit: knobs.roundingLimit,
         extremesBy: proto.turns ? 'turns' : 'sides', flatWidth: proto.flatWidth ?? 0 } : undefined;
@@ -589,6 +615,21 @@ function leveledAt(region, knobs, proto) {
         bendAt: undefined, terraces: undefined,
         ed: fit.ed, maxRatio: fit.maxRatio,
         leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: wanted > top, settled: fit.settled && fit.converged, ms,
+    };
+}
+
+/** fitAt for flat and sloped pieces (main.js computeFit's piecewise branch): a = ε·10^pieceRatio, no top. */
+function piecesAt(region, knobs) {
+    const spec = regionSpec(region, { ambition: knobs.epsilon * 10 ** knobs.pieceRatio, epsilon: knobs.epsilon });
+    const start = performance.now();
+    const fit = fitPieces(spec, { flat: knobs.pieceFlat, length: knobs.pieceLength });
+    const ms = performance.now() - start;
+    return {
+        g: fit.g, flatShare: flatShare(region.grid, fit.g, median(region.half)), bends: fit.parts.length - 1,
+        extremes: undefined, inflections: undefined, steps: undefined,
+        bendAt: undefined, terraces: undefined,
+        ed: fit.ed, maxRatio: fit.maxRatio,
+        leaves: fit.maxRatio > 1 + LEAVE_TOL, clamped: false, settled: fit.settled && fit.converged, ms,
     };
 }
 

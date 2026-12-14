@@ -12,7 +12,7 @@ const DEFAULTS = {
     nseg: null, diff: 2, penalty: 'quadratic', ambitionFrom: 'ratio', logRatio: -2, ambition: 0, flat: 0,
     bendLength: 0.05, extremumCost: 2, inflectionCost: 1, localMoves: false, flatWidth: 0,
     extremeTurns: false, fitScale: 0.13, dataWeight: 0, leveling: 0.25, levelSpan: 0.1, levelSpanTo: 0,
-    straightening: 0, straightSpan: 0.05, straightTolerance: 0,
+    straightening: 0, straightSpan: 0.05, straightTolerance: 0, pieceFlat: 0.2, pieceLength: 0.1, pieceRatio: 0,
     logKappa: 4, epsilon: 0.1, showData: true, showCenter: true, showBand: true, showFit: true,
     featureScale: 0.1, view: 'single', anchors: [], lower: null, upper: null,
     panes: ['example:nile-flow', 'sine', 'box', 'step', 'example:ozone-annual', 'ramp'],
@@ -82,6 +82,15 @@ test('bootstrap band settings round-trip; unknown weights are rejected', async (
     assert.equal(hash, '#region=boot&bootWeights=dirichlet');
     assert.deepEqual((await hashToState(hash, DEFAULTS)).state, st);
     assert.deepEqual((await hashToState('#bootWeights=poisson', DEFAULTS)).rejected, ['bootWeights']);
+});
+
+test('flat and sloped pieces round-trip; their costs out of range are rejected', async () => {
+    const st = { ...DEFAULTS, penalty: 'pieces', pieceFlat: 0.5, pieceLength: 0.3, pieceRatio: -0.5 };
+    const { hash } = await stateToHash(st, DEFAULTS);
+    assert.equal(hash, '#penalty=pieces&pieceFlat=0.5&pieceLength=0.3&pieceRatio=-0.5');
+    assert.deepEqual((await hashToState(hash, DEFAULTS)).state, st);
+    assert.deepEqual((await hashToState('#pieceFlat=-1&pieceLength=0&pieceRatio=9', DEFAULTS)).rejected,
+        ['pieceFlat', 'pieceLength', 'pieceRatio']);
 });
 
 test('rounded bends round-trip; a bend length or cost out of range is rejected', async () => {

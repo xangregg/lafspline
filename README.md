@@ -18,7 +18,9 @@ equally spaced knots with a penalty on the differences of their coefficients):
    distance from the region's center, and for *ambition*, its departure from a straight line or a constant. The
    ambition can be leveled differences (the default: squared differences with a cost that levels small rises),
    the squared differences alone, the number of bends or steps, shaped bends (that number with costs for
-   rounding, extremes and inflections), or the differences' sizes to a power.
+   rounding, extremes and inflections), or the differences' sizes to a power. A prototype replaces the second
+   P-spline with straight pieces (flat and sloped pieces: flat ones cheap, sloped ones dear and dearer the longer
+   they are, so rises become sharp steps), found by dynamic programming inside the region held as a hard limit.
 
 Every fit reports which region it was checked against, whether it stays inside, and what the region covers under
 which assumptions; approximate methods say so. The page's ⓘ tips and its About panel explain each setting.

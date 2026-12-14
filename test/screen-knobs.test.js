@@ -15,6 +15,7 @@ import {
 } from '../src/ui/urlstate.js';
 import { WEIGHTS } from '../src/core/bootstrap.js';
 import { SHAPE_DEFAULTS, LEVELING_DEFAULTS, STRAIGHTENING_DEFAULTS } from '../src/core/fit.js';
+import { PIECES_DEFAULTS } from '../src/core/pieces.js';
 
 // The default region until 2026-12-09, the bootstrap band at a feature scale of 8%: the tests whose numbers were
 // read in it, and are not about what the default is, name it and keep them.
@@ -60,6 +61,12 @@ test('the screen\'s defaults are the app\'s', () => {
     assert.equal(KNOB_DEFAULTS.alpha, REGION_DEFAULTS.alpha);
     assert.equal(KNOB_DEFAULTS.featureScale, FEATURE_SCALE_START);
     assert.deepEqual([...KNOB_VALUES.penalty].sort(), [...PENALTIES].sort());
+    // flat and sloped pieces (PLAN §1.4i): their own a/ε, φ and ℓ
+    has(`pieceRatio: ${KNOB_DEFAULTS.pieceRatio},`);
+    has('pieceFlat: PIECES_DEFAULTS.flat,');
+    has('pieceLength: PIECES_DEFAULTS.length,');
+    assert.deepEqual([KNOB_DEFAULTS.pieceFlat, KNOB_DEFAULTS.pieceLength],
+        [PIECES_DEFAULTS.flat, PIECES_DEFAULTS.length]);
     // leveled differences: the feature scale, the data term, the leveling and the straightening are in main.js,
     // where searches on the reviewed targets left them; the longest span is the fitter's default
     for (const knob of ['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'straightening', 'straightSpan',
@@ -123,16 +130,26 @@ test('a knob that does not act at a setting does not tell two settings apart', (
     const gcv = { ...KNOB_DEFAULTS, lambdaMode: 'gcv' };
     const LEVELED = ['fitScale', 'dataWeight', 'leveling', 'levelSpan', 'levelSpanTo', 'straightening',
         'straightSpan', 'straightTolerance'];
+    const PIECES = ['pieceRatio', 'pieceFlat', 'pieceLength'];
     // in the P-spline band with λ by feature scale: not the undersmoothing, nor the other regions' own knobs
     const OTHERS = ['undersmooth', 'bootWeights', 'family', 'anShare'];
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, shaped)),
-        ['q', ...LEVELED, ...OTHERS]);
+        ['q', ...LEVELED, ...PIECES, ...OTHERS]);
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, sparse)),
-        ['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...LEVELED, ...OTHERS]);
+        ['bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...LEVELED, ...PIECES, ...OTHERS]);
     // leveled differences read their own knobs, and neither a/ε nor the share toward flat
     const leveled = { ...KNOB_DEFAULTS };
     assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, leveled)),
-        ['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...OTHERS]);
+        ['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'q', ...PIECES,
+            ...OTHERS]);
+    // flat and sloped pieces read their own three, and neither ε (their a is ε·10^pieceRatio, so ε scales the
+    // pull and the costs alike) nor κ (their region is hard)
+    const pieces = { ...KNOB_DEFAULTS, penalty: 'pieces' };
+    assert.deepEqual(Object.keys(KNOB_DEFAULTS).filter(knob => !knobApplies(knob, pieces)),
+        ['logRatio', 'flat', 'bendLength', 'extremumCost', 'inflectionCost', 'roundingLimit', 'epsilon', 'logKappa',
+            'q', ...LEVELED, ...OTHERS]);
+    assert.equal(settingKey({ ...pieces, epsilon: 1, logKappa: 3 }), settingKey(pieces));
+    assert.notEqual(settingKey({ ...pieces, pieceLength: 0.3 }), settingKey(pieces));
     assert.equal(settingKey({ ...leveled, logRatio: -3, flat: 0.5 }), settingKey(leveled));
     assert.notEqual(settingKey({ ...leveled, fitScale: 0.2 }), settingKey(leveled));
     assert.equal(settingKey({ ...shaped, fitScale: 0.16, leveling: 1 }), settingKey(shaped));
@@ -397,6 +414,35 @@ test('leveled differences: the Nile as the app shows it, with the data term\'s o
     assert.deepEqual(fitAt(region, leveled).g, at.g);
     // a feature scale beyond the top of the range is clamped, as an a/ε is
     assert.equal(fitAt(region, { ...leveled, fitScale: 100 }, { data }).clamped, true);
+});
+
+test('flat and sloped pieces: the Nile\'s one sharp drop, their own knobs, and no fit in Aₙ', () => {
+    const [nile] = loadDataSets({ data: new Set(['nile-flow']), seeds: [1] });
+    const region = defaultRegion(nile.x, nile.y);
+    const pieces = { ...KNOB_DEFAULTS, penalty: 'pieces' };
+    // as the app shows it (2026-12-13, a/ε 10^−1.6, φ 0.25): flat, a drop from 1897.61 to 1899 (at a/ε 1 it was
+    // one grid step, 1898.84 to 1899: the pull now places its start), flat; two joins, counted as bends
+    const fit = fitAt(region, pieces);
+    assert.equal(signature(fit), '2·–·–·–');
+    assert.equal(fit.ed, 2);
+    assert.ok(fit.flatShare > 0.98 && !fit.leaves && !fit.clamped && fit.settled, `flat ${fit.flatShare}`);
+    assert.ok(fit.maxRatio < 0.7, `largest ratio ${fit.maxRatio}`);
+    // the drop: the stretch where g falls, and how far
+    const falling = [];
+    for (let j = 1; j < fit.g.length; j++) {
+        if (fit.g[j] < fit.g[j - 1])
+            falling.push(j);
+    }
+    const from = region.grid[falling[0] - 1];
+    const to = region.grid[falling[falling.length - 1]];
+    assert.ok(from >= 1897 && from < 1898 && to === 1899, `drop from ${from} to ${to}`);
+    assert.ok(fit.g[falling[0] - 1] - fit.g[falling[falling.length - 1]] > 200, 'a drop of more than 200');
+    // ε scales the pull and the pieces' costs alike, and κ has no part in a hard region
+    assert.deepEqual(fitAt(region, { ...pieces, epsilon: 1, logKappa: 3 }).g, fit.g);
+    assert.notDeepEqual(fitAt(region, { ...pieces, pieceRatio: -2 }).g, fit.g);
+    // Aₙ's boxes are not points: refused, as in the app, so a setting there scores as a failed fit
+    const an = regionAt(nile.x, nile.y, { ...pieces, region: 'An' });
+    assert.throws(() => fitAt(an, pieces, { yardstick: region }), /need a band/);
 });
 
 test('plateau: the stretch of same signatures around the default', () => {

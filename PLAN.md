@@ -1056,6 +1056,80 @@ Measured on the 49 reviewed targets, score + 0.2 × bending, at seeds 1 to 5 / 6
 - **Cost:** the scoring of 245 runs took 1.9 to 3.0 s against 1.7 to 1.9 s without it; in all 100 scorings every
   fit settled and none left its region.
 
+### 1.4i Flat and sloped pieces (a sixth ambition penalty, prototype)
+
+Asked for on 2026-12-13: a fit that is piecewise linear rather than smooth, held to the phase-1 region like the
+others, that favors flat pieces and fewer pieces. A flat piece has a small cost, smaller the longer it is; a sloped
+piece a larger one, larger the longer it is, so a rise is preferably a sharp step. `src/core/pieces.js`
+`fitPieces`, penalty `pieces` in the app ("flat and sloped pieces").
+
+    S/G = ε·mean_j ((g_j − c_j)/h_j)²  +  a·Σ_pieces cost,    l_j ≤ g_j ≤ u_j on the check grid
+    cost(flat, L) = φ·ℓ/(ℓ + L),    cost(sloped, L) = 1 + L/ℓ      (L: the piece's length, share of the x range)
+
+- **Not a spline.** g is continuous and piecewise linear with knots at check-grid points; it carries its knots and
+  is read between them by linear interpolation (`piecesValues`; main.js `fitValues` picks it over `splineValues`).
+  A step can be as narrow as one grid interval, not one basis segment.
+- **Exact, by dynamic programming**, not the adaptive ridge: the flat cost falls with a piece's length, which no
+  difference penalty expresses, and with costs per piece the optimum is a shortest path over (knot, level). From a
+  knot at (x_i, y_a) the slopes that keep a straight piece inside every box up to x_k form an interval, narrowed one
+  grid point at a time (a sweep stops when it is empty), and the pull of the piece is a quadratic in its slope,
+  accumulated alongside, so each (start, end) pair costs O(1). Knots: every grid point up to 300, else 300 spread
+  over x. Levels: one ladder y₀ + kΔ for every knot, Δ = 0.05 median half-widths, so two knots on the same rung
+  are exactly level (a box holding more than 200 rungs takes every 2nd, 4th, … of them; widening Δ for the whole
+  ladder instead, the first version, put crowded-top at S = 0.148 against 0.040); and three levels of each knot's
+  own, its box's edges and center (a box narrower than Δ, a slope edge to edge). The fit is the exact minimizer
+  over those knots and levels (a test checks it against brute force on small bands), not over all levels.
+- **Sensitivity to the ladder**, measured on the 49 examples and signals (seed 1) at the defaults by shifting the
+  band by ¼, ½ and ¾ of Δ: the pieces changed on 1 (GISTEMP, 5 or 6 flat pieces, S 0.53 to 0.64, and as much at
+  Δ = 0.01), S by more than 10% on 3 more with the same pieces at other levels (ozone and wind 38%, Cleveland's
+  curve 14%), by under 2% on the rest. A flat piece that must fit a window narrower than Δ exists only where a
+  rung falls in it. Left open: levels taken from the boxes' edges between knots, or a continuous refit of the
+  values once the pieces are chosen.
+- **Speed and safety**, at the first defaults on the 96 examples and signals at seeds 1 to 3, and a sine with n = 5000:
+  none throws, every fit inside, 1 to 304 ms in Node (59 ms for the sine), against a few ms for the splines'
+  fits.
+- **The region is hard** (κ → ∞): no piece leaves a box, so the check reads at most 1 and there is no a*. The
+  ambition is a/ε on its own slider (`pieceRatio`, default 10^−1.6 since 2026-12-13, 1 before): a sloped piece
+  costs at least a against ε times a mean squared distance that is at most 1 inside the region, so from about 1 up
+  the pieces decide and the pull breaks ties. At the a/ε knob's −2 the pull wins and the fit is a busy polyline
+  (9 pieces on the step, 13 on the line), so the shared knob was not reused. Both costs are subadditive in L, so
+  the optimum never splits a straight stretch into collinear pieces.
+- **Knobs:** φ, a flat piece's cost at length 0 in sloped pieces' fixed costs (0.25 since 2026-12-13, 0.2 before),
+  and ℓ (0.1 of the x range): a flat piece that long costs φ/2, a sloped one 2, and a slope across all of x 1 + 1/ℓ.
+- **Measured** at the first defaults (a/ε = 1, φ = 0.2): the Nile is one step at 1898 between two flat pieces, at
+  ℓ = 0.1, 0.3 and 1 alike; the step signal two sharp steps; the ramp flat, a rise over 7% of x, flat. The line is
+  where ℓ decides: a staircase of two sharp steps at ℓ = 0.1, flat–slope–flat at 0.3 and at 1 (the cheap flats
+  still trim the slope's ends at 1; only a much longer ℓ gives one slope). The sine at ℓ = 0.1 is slopes with flat
+  tops and bottoms; at ℓ = 1 five sloped pieces, no flats.
+- **Not yet:** Aₙ (its boxes bound interval means, not values) and anchors are refused with a message. Bounds
+  work, since they cut the band's boxes: the exam pass rates with 0 ≤ y ≤ 1 at seeds 1, 2, 3 and 11 fit inside.
+- **Scored** (2026-12-13): the tools know the penalty (`penalty=pieces`, with `pieceRatio`, `pieceFlat` and
+  `pieceLength`; screen-knobs.mjs `fitAt` counts a fit's joins as bends; neither ε nor κ acts under it, and a setting
+  in Aₙ fails and scores 1). On the 49 reviewed targets at seeds 1 to 5 (score + 0.2 × bending): at the app's defaults
+  (a/ε 1, φ 0.2, ℓ 0.1) 0.494 + 0.2 × 1.374 = 0.769, against 0.180 + 0.2 × 0.196 = 0.219 for leveled differences. Two
+  searches over the three knobs (the first ended at the ends of the a/ε and ℓ grids, which were widened) ended at a/ε
+  10^−1.5, φ 0.2, ℓ 10: 0.212 + 0.2 × 0.234 = 0.258. Better than leveled differences by more than 0.001 on 19 data
+  sets (Cleveland's curve 0.406 against 0.755, the box, the step, share-rise, the line, one straight piece on 14 of
+  its 15 draws, the sine, Montana's monthly deaths, corn), worse on 27 (the exam pass rates, arch-edges, ramp-gap, the
+  smooth climbs of methane and ozone, auto mpg, commutes), within 0.001 on 3. No fit failed in any of the scorings. ℓ
+  ran to the end of its grid gaining less each step (0.286 at 1, 0.266 at 2, 0.260 at 5, 0.258 at 10): the targets
+  want a sloped piece's cost not to grow with its length, so at the result a sloped piece costs about 1 whatever its
+  length and a flat one about φ, and the fit is "fewest pieces, flat ones at a fifth the price". The app's defaults
+  are left as they were.
+- **The pull can add a step** (2026-12-13): at a/ε = 1 it never could. Inside the region the whole pull is at most ε
+  and a step costs about a, so every piece was one the region forced, and the noisy line, whose region holds a flat
+  line on 12 of its 15 draws, was flat there. On its first draw (n 500) one step saves 0.145 ε of pull. A sloped
+  piece's cost by steepness instead of length, 1 + 1/(ℓ·|slope|), was tried in a scratch copy and not kept: it
+  scored better (0.434 against 0.630 at a/ε 10^−1.5, ℓ 0.1) only by trading steps for ramps (the line at n 500 one
+  straight piece, methane two ramps over 83% of x, the step's and the box's jumps short ramps on several draws).
+  The defaults are now a/ε 10^−1.6 and φ 0.25, where Xan found the gallery's fits good (by eye, not on the targets;
+  his link also had a feature scale of 10%, ε 0.5 and log₁₀ κ 4, the last two of which do not act on pieces). There
+  the noisy line has one step on 12 of its 15 draws, two on 2 and none on 1; the line a staircase of 2 to 4 sharp
+  steps; the Nile its one drop, from 1897.61 to 1899. Sloped pieces longer than 3% of x cover at most 15% of x on
+  the line, the noisy line, the ramp, methane, the exam pass rates, the Nile, the step and the box. On the reviewed
+  targets (seeds 1 to 5): 0.375 + 0.2 × 1.154 = 0.606, and 0.384 + 0.2 × 1.054 = 0.595 at a feature scale of 10%;
+  no fit failed. The grids have −1.6 in place of −1.5 and 0.25 in place of 0.2.
+
 ### 1.5 Reporting (display honesty)
 
 - Every phase-2 fit is re-checked against the region on the check grid and at the data x: largest ratio
@@ -1761,6 +1835,15 @@ the default fit, toward straight, is a line.
       fit's feature scale, a/ε) or as a/ε (decades from a*), and the rise the leveling takes out whole. UI check 7
       reads that rise from the leveling's tip and finds the data term and the longest span in Advanced, open or
       closed.
+- [x] Flat and sloped pieces (2026-12-13, by Xan; §1.4i): a sixth ambition penalty, a continuous piecewise-linear
+      fit whose flat pieces cost little and less the longer they are and whose sloped pieces cost more and more the
+      longer they are, found exactly by dynamic programming inside a hard region (src/core/pieces.js, its own a/ε,
+      φ and ℓ in the Fit section, the pieces listed in the readouts). Bands only, no anchors.
+- [x] Flat and sloped pieces scored (2026-12-13, by Xan; §1.4i): the targets' tools know the penalty and its three
+      knobs (screen-knobs.mjs, search-settings.mjs's links). On the reviewed targets 0.769 at the app's defaults,
+      0.258 after two searches (a/ε 10^−1.5, φ 0.2, ℓ 10), against 0.219 for leveled differences.
+- [x] Pieces' defaults moved (2026-12-13, by Xan; §1.4i): a/ε 10^−1.6 (from 1) and φ 0.25 (from 0.2), chosen by eye
+      in the gallery, so the pull can add steps the region does not force. 0.606 on the reviewed targets.
 - [ ] GitHub Pages, live-site check (waiting for the repository).
 
 ## 4. What to copy from the earlier project

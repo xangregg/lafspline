@@ -22,6 +22,7 @@ import {
     fitPower, powerLambdas, fitLeveled, scaleAmbition,
     LEAVE_TOL, SHAPE_DEFAULTS, LEVELING_DEFAULTS,
 } from '../core/fit.js';
+import { fitPieces, piecesValues, PIECES_DEFAULTS } from '../core/pieces.js';
 import { ladder } from '../core/ladder.js';
 import { makeAnchors, boundBand } from '../core/anchors.js';
 import { anRegion, calibrateTau, checkFit } from '../core/regions.js';
@@ -101,6 +102,7 @@ const GALLERY_SOURCES = ['example:gistemp-global', 'example:ozone-annual', 'exam
     'exam-pass'];
 const DEFAULT_PANES = PANE_COUNTS[2];
 const THREE_ACROSS = 12; // panes: from this many the gallery shows three per row (4 rows), not two
+const PIECES_LISTED = 12; // flat and sloped pieces listed in the Fit panel, at most
 const STRETCH_END_TOL = 1e-6; // share of the x range: a level stretch this close to an end of x reaches it
 
 const state = {
@@ -135,11 +137,22 @@ const state = {
     penalty: 'leveled', // phase-2 ambition: 'quadratic' (squared differences) | 'sparse' (their number) |
     // 'shaped' (shaped bends: the number, plus rounding, extrema, inflections) | 'power' (Σ|second differences|^q)
     // | 'leveled' (squared differences at a feature scale, with a cost on the rise of spans and, if asked for, a
-    // least-squares term on the data; tapered differences until the weights toward the ends of x were taken out).
+    // least-squares term on the data; tapered differences until the weights toward the ends of x were taken out)
+    // | 'pieces' (flat and sloped pieces: a piecewise-linear fit by dynamic programming, the region hard).
     // Leveled differences are the default since 2026-12-07, shaped bends before: a link that names no penalty,
     // written until then for shaped bends, now shows leveled differences (README.md and targets/README.md have
     // what each scores on the reviewed targets)
     q: 1, // power penalty's exponent: 2 is 'quadratic', 1 is ℓ₁ trend filtering, toward 0 the count
+    // flat and sloped pieces (pieces.js fitPieces, PLAN §1.4i): a flat piece's cost at length 0, φ, in sloped
+    // pieces' fixed costs; the length ℓ (share of the x range) by which a flat piece gets cheaper and a sloped one
+    // dearer; and their own ambition, log₁₀ a/ε. Not the a/ε knob's −2: there the pull to the center outweighs
+    // the pieces and the fit is a busy polyline (9 pieces on the step, 13 on the line). There is no a*: the
+    // region is hard, so the fit never leaves it. φ and a/ε are where Xan found the gallery's fits good
+    // (2026-12-13); a/ε was 1 until then, where the pull, at most ε inside the region, could never pay for a
+    // piece, so every piece was one the region forced.
+    pieceFlat: PIECES_DEFAULTS.flat,
+    pieceLength: PIECES_DEFAULTS.length,
+    pieceRatio: -1.6,
     // leveled differences (fit.js fitLeveled, PLAN §1.4d to §1.4f). Their ambition is not a/ε but a feature scale:
     // a = (ε + ω)·(fitScale/2π)⁴ (fit.js scaleAmbition). fitScale, leveling and levelSpan are where a search on
     // the reviewed targets ended (targets/README.md, 2026-12-07; the leveling 0.2 on 2026-12-12, from 0.25, then
@@ -196,6 +209,10 @@ const state = {
 const DISPLAY_KEYS = new Set(['showTruth', 'showData', 'showCenter', 'showBand', 'showReplicates', 'showFit',
     'boxes']);
 const PANE_SUMMARY_SEP = ' · ';
+// Flat and sloped pieces have no a*: their region is hard, so no ambition takes the fit out of it. This stands in
+// for leavingAmbition's result, with nothing to cap and nothing searched.
+const PIECES_STAR = Object.freeze({ ambition: NaN, capped: false, unreachable: false, top: Infinity, fit: null,
+    fits: 0, ms: 0 });
 // What chooses the data (the source, pasted data and its columns, a signal's n, σ and seed, the gallery's panes)
 // and the view: Reset, Undo and Redo leave these alone and change only the other settings.
 const DATA_KEYS = new Set(['view', 'panes', 'source', 'n', 'sigma', 'seed', 'userText', 'xCol', 'yCol']);
@@ -486,6 +503,8 @@ function starKey(st, data) {
     else if (st.penalty === 'leveled')
         shape = [st.leveling, st.levelSpan, st.levelSpanTo, st.straightening, st.straightSpan, st.straightTolerance,
             st.dataWeight];
+    else if (st.penalty === 'pieces')
+        shape = [st.pieceFlat, st.pieceLength];
     return [regionKey(st, data), st.penalty, ...shape, st.logKappa, st.epsilon, constraintKey(st)].join('|');
 }
 
@@ -572,17 +591,22 @@ function computeFit(st, region, star, data) {
     const sparse = st.penalty === 'sparse' || shaped;
     const power = st.penalty === 'power';
     const leveled = st.penalty === 'leveled';
+    const piecewise = st.penalty === 'pieces';
     let wanted = st.ambitionFrom === 'ratio' ? st.epsilon * 10 ** st.logRatio
         : star.ambition * 10 ** st.ambition;
     if (leveled)
         wanted = scaleAmbition(st.fitScale, st.epsilon + st.dataWeight);
+    else if (piecewise)
+        wanted = st.epsilon * 10 ** st.pieceRatio;
     const a = Math.min(wanted, star.top);
     const spec = { ...regionSpec(region, { ...opts, ambition: a }), shape: opts.shape, q: opts.q };
     const knots = { xl: spec.xl, xr: spec.xr, nseg: spec.nseg };
     const G = region.center.length;
     let fit;
     let spansHold = false;
-    if (leveled) {
+    if (piecewise)
+        fit = fitPieces(spec, { flat: st.pieceFlat, length: st.pieceLength });
+    else if (leveled) {
         fit = fitLeveled({ ...spec, leveling: opts.leveling, straightening: opts.straightening }, { ambition: a });
         // The unsquared spans' costs do not shrink with the ambition, so they can hold the fit outside the region
         // at every ambition by themselves: then the basis is not to blame, and the warning must not say it is.
@@ -621,7 +645,7 @@ function computeFit(st, region, star, data) {
         if (r > 1 + LEAVE_TOL)
             leaving++;
     }
-    return { ...fit, a, sparse, shaped, power, leveled, q: opts.q, clamped: wanted > star.top, argMax, leaving,
+    return { ...fit, a, sparse, shaped, power, leveled, piecewise, q: opts.q, clamped: wanted > star.top, argMax, leaving,
         leavingAtData: atData, opts, knots, anchors: opts.anchors, spansHold };
 }
 
@@ -743,9 +767,16 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
             + 'interval of observations must lie within c/√|I| of the mean of y there. Aₙ looks only at the '
             + 'observations, so between them the ambition penalty alone shapes the fit. The region is soft: '
             + 'leaving it costs κ per squared box half-height, and the check says by how much.'
-        : `Checked against the region above, the ${region.label}, on its check grid. The region is soft: leaving it `
-            + 'costs κ per squared half-width, so the fit can cross its edge, and the check says by how much.',
+        : fit.piecewise ? `Checked against the region above, the ${region.label}, on its check grid. For flat and `
+            + 'sloped pieces the region is hard: the search allows no piece that leaves a box, so the largest ratio '
+            + 'is at most 1, up to rounding.'
+            : `Checked against the region above, the ${region.label}, on its check grid. The region is soft: leaving `
+            + 'it costs κ per squared half-width, so the fit can cross its edge, and the check says by how much.',
     'the check'));
+    if (fit.piecewise) {
+        renderPiecesRows(sel, region, fit, st);
+        return;
+    }
     // leveled differences take their ambition from the feature scale, whatever a* is
     const shownAt = fit.leveled ? 'The fit shown is at the feature scale\'s ambition.'
         : 'The fit shown is at the smallest ambition searched.';
@@ -952,6 +983,44 @@ function renderFitReadouts(sel, region, star, fit, st, x) {
             + `${fit.converged ? 'converged, the exact minimizer' : 'not converged'}${shortened}`);
     }
     add('computed in', `${fmt(fit.ms)} ms`, `this fit; finding a* took ${star.fits} fits, ${fmt(star.ms)} ms`);
+    appendRows(sel, rows);
+}
+
+/** The Fit panel's rows for flat and sloped pieces (pieces.js fitPieces), which share few with the splines'. */
+function renderPiecesRows(sel, region, fit, st) {
+    const rows = [];
+    const add = (label, value, note, tip) => rows.push({ label, value, note, tip });
+    const G = region.center.length;
+    add('ambition a', fmtExp(fit.a), `a/ε = ${fmtExp(10 ** st.pieceRatio)} with ε = ${fmt(st.epsilon)}: a sloped `
+        + 'piece costs at least a, against ε times the mean squared distance from the center in half-widths; no a*, '
+        + 'since the region is hard');
+    add('penalty', 'flat and sloped pieces', 'a continuous, piecewise-linear fit. A flat piece of length L (share '
+        + 'of the x range) costs φ·ℓ/(ℓ + L), less the longer it is; a sloped one 1 + L/ℓ, more the longer it is, '
+        + 'so a rise is a short steep piece between flat ones unless a long slope costs less than the steps the '
+        + 'region would need. By dynamic programming: the exact minimizer over knots at check-grid points and '
+        + 'levels on a ladder of step Δ (plus each box\'s edges and center), not over all levels: where a flat '
+        + 'piece must fit a window narrower than Δ, the ladder decides whether it can, and moving the ladder by a '
+        + 'fraction of Δ changed the pieces on 1 of 49 examples and signals and the objective by over 10% on 3 more',
+    'Flat pieces are cheap and get cheaper as they lengthen; sloped pieces are dear and get dearer as they '
+        + 'lengthen, which prefers sharp steps. Every piece also costs at least something, which prefers fewer '
+        + 'pieces. The fit must stay inside the region (a hard constraint), and the pull toward the center breaks '
+        + 'ties and, at a small ambition, adds pieces that follow the center more closely.');
+    const range = fit.knots.xr - fit.knots.xl;
+    const listed = fit.parts.slice(0, PIECES_LISTED).map(p => (p.flat
+        ? `flat ${fmt(p.x0)} to ${fmt(p.x1)} at ${fmt(p.y0)}`
+        : `sloped ${fmt(p.x0)} to ${fmt(p.x1)} (${fmt(100 * (p.x1 - p.x0) / range)}% of x), ${fmt(p.y0)} to `
+            + `${fmt(p.y1)}`));
+    const more = fit.parts.length > PIECES_LISTED ? `; and ${fmtInt(fit.parts.length - PIECES_LISTED)} more` : '';
+    add('pieces', `${fmtInt(fit.flats)} flat, ${fmtInt(fit.slopes)} sloped`, `${listed.join('; ')}${more}`);
+    add('flat piece φ', fmt(st.pieceFlat), 'a flat piece\'s cost at length 0, in sloped pieces\' fixed costs');
+    add('piece length ℓ', fmt(st.pieceLength), `share of the x range: a flat piece this long costs φ/2, a sloped `
+        + `one 2; a slope across all of x costs ${fmt(1 + 1 / st.pieceLength)}`);
+    add('ED', fmt(fit.ed), 'free values: the knots, less one per flat piece (a constant has 1, a line 2)');
+    add('ε', fmt(st.epsilon), 'weight on the squared distance from the center');
+    add('knots', `${fmtInt(fit.knotCandidates)} of ${fmtInt(G)} grid points`, `where a piece may end${fit.knotCandidates
+        < G ? ', spread evenly over x' : ''}; levels on a ladder of step Δ = ${fmt(fit.levelStep)} (0.05 median `
+        + 'half-widths), and each box\'s edges and center');
+    add('computed in', `${fmt(fit.ms)} ms`, 'this fit');
     appendRows(sel, rows);
 }
 
@@ -1544,8 +1613,17 @@ async function rasterize(svg, type, scale) {
     }
 }
 
-/** ', 3 flat pieces, 4 straight pieces' for a sparse fit; '' for the others. */
+/** A phase-2 fit's values at x: its spline's, or a piecewise-linear fit's between its knots. */
+function fitValues(fit, at) {
+    return fit.piecewise ? piecesValues(fit, at) : splineValues(fit.beta, at, fit.knots);
+}
+
+/** ', 3 flat pieces, 4 straight pieces' for a sparse fit (flat and sloped for pieces); '' for the others. */
 function piecesText(fit) {
+    if (fit.piecewise) {
+        return `, ${fmtInt(fit.flats)} flat piece${fit.flats === 1 ? '' : 's'}, ${fmtInt(fit.slopes)} sloped `
+            + `piece${fit.slopes === 1 ? '' : 's'}`;
+    }
     if (!fit.sparse)
         return '';
     return fit.pieces.orders.map(o => `, ${fmtInt(o.pieces)} ${o.order === 2 ? 'straight' : 'flat'} `
@@ -1692,7 +1770,7 @@ async function startup() {
             if (bounded.error)
                 return { data, result, phase2: null, truthCheck: null, fitError: bounded.error };
             const sk = starKey(st, data);
-            let star = starCache.get(sk);
+            let star = st.penalty === 'pieces' ? PIECES_STAR : starCache.get(sk);
             let fit;
             try {
                 if (!star) {
@@ -1721,7 +1799,7 @@ async function startup() {
             const beyond = fit.anchors ? Array.from(fit.anchors.x).filter(v => v < k.xl || v > k.xr) : [];
             if (an || beyond.length) {
                 const x = Float64Array.from([...(an ? region.drawGrid : region.grid), ...beyond]).sort();
-                curve = { x, g: splineValues(fit.beta, x, k) };
+                curve = { x, g: fitValues(fit, x) };
             }
             phase2 = { star, fit, curve };
         }
@@ -1763,7 +1841,7 @@ async function startup() {
         const on = yardstick.region.grid;
         const same = region.kind !== 'An' && on.length === region.grid.length
             && on.every((v, j) => v === region.grid[j]);
-        const g = same ? fit.g : splineValues(fit.beta, on, fit.knots);
+        const g = same ? fit.g : fitValues(fit, on);
         return { id, local, source, region: yardstick.region, height: frameHeight(view.data.y),
             // the same band, with no bounds cutting it
             shownIsYardstick: view.result === yardstick,
@@ -1871,7 +1949,7 @@ async function startup() {
     /** Aₙ's levels of intervals and the fit at the data x, computed once per view (boxes, animated steps). */
     function anLevels(result, phase2, data) {
         result.levels ??= familyLevels(data.x, result.family);
-        phase2.atData ??= splineValues(phase2.fit.beta, data.x, phase2.fit.knots);
+        phase2.atData ??= fitValues(phase2.fit, data.x);
     }
 
     function anBoxSpec(result, phase2, data) {

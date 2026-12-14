@@ -12,7 +12,7 @@ import {
     MAX_N, MAX_SEGMENTS, LOG_KAPPA_RANGE, EPSILON_RANGE, AN_MAX_SEGMENTS, TAU_RANGE,
     BEND_LENGTH_RANGE, FLAT_WIDTH_RANGE, SHAPE_COST_RANGE, POWER_RANGE, FEATURE_SCALE_START, BOOT_REGIONS,
     DATA_WEIGHT_RANGE, LEVELING_RANGE, LEVEL_SPAN_RANGE, LEVEL_SPAN_TO_RANGE, STRAIGHTENING_RANGE, STRAIGHT_SPAN_RANGE,
-    STRAIGHT_TOLERANCE_RANGE,
+    STRAIGHT_TOLERANCE_RANGE, PIECE_FLAT_RANGE, PIECE_LENGTH_RANGE,
 } from './urlstate.js';
 import { fmtExp } from './format.js';
 import { infoIcon, setInfo } from './info.js';
@@ -114,6 +114,7 @@ const PENALTY_OPTIONS = [
     ['shaped', 'shaped bends'],
     ['power', '|second differences|^q'],
     ['leveled', 'leveled differences'],
+    ['pieces', 'flat and sloped pieces'],
 ];
 
 const TIPS = {
@@ -253,7 +254,24 @@ const TIPS = {
         + 'again, their weight set by a feature scale, with a cost on the rise of every span of x that takes '
         + 'small rises out whole (leveling, by) and, if asked for, a least-squares term on the observations '
         + 'beside the pull to the region\'s center (data term ω). One convex problem; the fit is smooth, with no '
-        + 'exactly straight pieces, and level only where the leveling takes a rise out.',
+        + 'exactly straight pieces, and level only where the leveling takes a rise out.\n'
+        + '- **Flat and sloped pieces**: not a spline but straight pieces joined end to end. A flat piece costs '
+        + 'little, and less the longer it is; a sloped piece costs more, and more the longer it is, so a rise is '
+        + 'a sharp step between flat stretches unless a long slope is cheaper than the steps the region would '
+        + 'need. The region is hard: the fit never leaves it. By dynamic programming, exact over knots at the check '
+        + 'grid\'s points and a fine ladder of levels (not over every level, so a flat piece that must fit a '
+        + 'window narrower than a rung can be missed). A prototype: Aₙ and anchors are not taken.',
+    pieceRatio: 'The ambition a over ε for flat and sloped pieces: a sloped piece costs at least a, against ε times '
+        + 'the mean squared distance from the region\'s center in half-widths. Inside the region that mean is at '
+        + 'most 1, so from about 1 up the pieces decide and the pull only breaks ties; below, the fit adds pieces '
+        + 'to follow the center. It starts at 10^−1.6 (about 0.025), where a step the region does not force is '
+        + 'taken once it brings that mean down by about 0.025. There is no a*: the region is hard.',
+    pieceFlat: 'What a flat piece costs at length 0 (φ), in sloped pieces\' fixed costs: a flat piece of length L '
+        + 'costs φ·ℓ/(ℓ + L), a sloped one 1 + L/ℓ, with L a share of the x range. 0: flat pieces are free.',
+    pieceLength: 'The length ℓ, a share of the x range, by which pieces\' costs change: a flat piece this long '
+        + 'costs half of what a short one does, and a sloped one twice its fixed cost. A slope across all of x costs '
+        + '1 + 1/ℓ, so a small ℓ makes a long slope dear, and a trend becomes a staircase of sharp steps where the '
+        + 'region allows; a large ℓ lets it stay one slope.',
     fitScale: 'The ambition of leveled differences, as the shortest features the fit keeps: a share of the x '
         + 'range, like the band\'s feature scale. The ambition is a = (ε + ω)·(T/2π)⁴, at which a sine of period T '
         + 'would be halved inside the region where its half-width is the median; shorter waves are smoothed away '
@@ -817,6 +835,17 @@ export function createControls(container, state, onChange, examples = [], local 
     const ratioField = field('ambition (a/ε)', el('div', {}, [ratio.row, ends()]), ratioInfo);
     const ambitionFrom = select('ambitionFrom', AMBITION_FROM_OPTIONS);
     const penalty = select('penalty', PENALTY_OPTIONS);
+    // flat and sloped pieces: their own a/ε, and the costs of their pieces
+    const pieceRatio = slider('pieceRatio', RATIO_SLIDER[0], RATIO_SLIDER[1], AMBITION_STEP, v => fmtExp(10 ** v));
+    const piecesBox = el('div', {}, [
+        field('ambition (a/ε)', el('div', {}, [pieceRatio.row, ends()]), TIPS.pieceRatio),
+        el('div', { class: 'row' }, [
+            field('flat piece φ', numberInput('pieceFlat', { min: PIECE_FLAT_RANGE[0], max: PIECE_FLAT_RANGE[1],
+                step: 'any' }, Number, true), TIPS.pieceFlat),
+            field('piece length ℓ', numberInput('pieceLength', { min: PIECE_LENGTH_RANGE[0],
+                max: PIECE_LENGTH_RANGE[1], step: 'any' }, Number, true), TIPS.pieceLength),
+        ]),
+    ]);
     const flat = slider('flat', 0, 1, FLAT_STEP, v => `${Math.round(100 * v)}%`);
     const flatField = field('toward flat', flat.row, TIPS.flat);
     const bendLength = slider('bendLength', BEND_LENGTH_RANGE[0], BEND_LENGTH_RANGE[1], BEND_LENGTH_STEP,
@@ -939,6 +968,7 @@ export function createControls(container, state, onChange, examples = [], local 
         powerField,
         fitScaleField,
         levelingBox,
+        piecesBox,
         advanced,
         heading('Display', TIPS.displayHead),
         toggle('showData', 'data points'),
@@ -1041,12 +1071,15 @@ export function createControls(container, state, onChange, examples = [], local 
                 + 'squared distance from the center, in half-widths.'}` : '';
         setInfo(ambitionInfo, TIPS.ambition + now + asRatio);
         // leveled differences have their own ambition knob, a feature scale, and no share toward flat
+        // and so do flat and sloped pieces, their own a/ε (no a*: their region is hard)
         const leveled = st.penalty === 'leveled';
+        const piecewise = st.penalty === 'pieces';
         const byRatio = st.ambitionFrom === 'ratio';
-        ratioField.hidden = leveled || !byRatio;
-        ambitionField.hidden = leveled || byRatio;
-        ambitionFromField.hidden = leveled;
-        flatField.hidden = leveled;
+        ratioField.hidden = leveled || piecewise || !byRatio;
+        ambitionField.hidden = leveled || piecewise || byRatio;
+        ambitionFromField.hidden = leveled || piecewise;
+        flatField.hidden = leveled || piecewise;
+        piecesBox.hidden = !piecewise;
         fitScaleField.hidden = !leveled;
         levelingBox.hidden = !leveled;
         dataWeightField.hidden = !leveled;

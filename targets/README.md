@@ -481,15 +481,15 @@ listed.
 
 | knob | default | values | acts |
 |---|---|---|---|
-| `logRatio` | −2 | −4, −3.5, −3, −2.75, −2.5, −2.25, −2, −1.75, −1.5, −1.25, −1, −0.5, 0 | every penalty but leveled differences |
-| `flat` | 0.2 | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5 | every penalty but leveled differences |
+| `logRatio` | −2 | −4, −3.5, −3, −2.75, −2.5, −2.25, −2, −1.75, −1.5, −1.25, −1, −0.5, 0 | every penalty but leveled differences and pieces |
+| `flat` | 0.2 | 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5 | every penalty but leveled differences and pieces |
 | `bendLength` | 0.01 | 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.15 | shaped bends |
 | `extremumCost` | 2 | 0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 6 | shaped bends |
 | `inflectionCost` | 2 | 0, 0.5, 1, 1.5, 2, 3, 4 | shaped bends |
 | `roundingLimit` | 0.2 | 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1 | shaped bends (not a setting of the app) |
-| `epsilon` | 0.1 (0.01 until 2026-12-12) | 0.01, 0.03, 0.1, 0.3, 1 | always |
-| `logKappa` | 5 (3.5 until 2026-12-12) | 3, 3.5, 4, 5, 6 | always |
-| `penalty` | leveled (shaped until 2026-12-07) | shaped, sparse, power, quadratic, leveled | always |
+| `epsilon` | 0.1 (0.01 until 2026-12-12) | 0.01, 0.03, 0.1, 0.3, 1 | every penalty but pieces |
+| `logKappa` | 5 (3.5 until 2026-12-12) | 3, 3.5, 4, 5, 6 | every penalty but pieces |
+| `penalty` | leveled (shaped until 2026-12-07) | shaped, sparse, power, quadratic, leveled, pieces | always |
 | `q` | 1 | 0.25, 0.5, 0.75, 1, 1.5 | the power penalty |
 | `fitScale` | 0.16 (0.13 until 2026-12-12) | 0.08, 0.1, 0.13, 0.16, 0.2, 0.25, 0.3, 0.4, 0.6 | leveled differences |
 | `dataWeight` | 0 (0.01 from 2026-12-12 to 2026-12-13) | 0, 0.001, 0.01, 0.03, 0.1, 0.3, 1 | leveled differences |
@@ -499,6 +499,9 @@ listed.
 | `straightening` | 0.15 (since 2026-12-12; 0.05 earlier that day) | 0, 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2 | leveled differences |
 | `straightSpan` | 0.2 (since 2026-12-12; 0.1 earlier that day) | 0.03, 0.05, 0.1, 0.2, 0.3 | leveled differences |
 | `straightTolerance` | 0.1 (since 2026-12-12) | 0, 0.05, 0.1, 0.2, 0.5, 1 | leveled differences |
+| `pieceRatio` | −1.6 (since 2026-12-13; 0 before) | −3, −2.5, −2, −1.6, −1, −0.5, 0, 0.5, 1, 1.5, 2 | flat and sloped pieces |
+| `pieceFlat` | 0.25 (since 2026-12-13; 0.2 before) | 0, 0.05, 0.1, 0.25, 0.3, 0.5, 1 | flat and sloped pieces |
+| `pieceLength` | 0.1 | 0.03, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5, 10 | flat and sloped pieces |
 | `alpha` | 0.9 | 0.7, 0.8, 0.85, 0.9, 0.95, 0.99 | always |
 | `lambdaMode` | scale | scale, gcv, aic, silverman, rot | the two bands |
 | `featureScale` | 0.06 | 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3 | the two bands, λ by feature scale |
@@ -525,7 +528,11 @@ median half-widths, on spans of length `levelSpan`, or of lengths up to `levelSp
 penalty was tapered differences (`penalty=tapered`, with `taperInner`, `taperSpan` and `taperSpanTo` for the
 three knobs of the leveling), named for a taper, heavier costs within a reach of each end of x, that had four
 knobs more (`taperReach`, `taperStraight`, `taperFlat`, `taperLevel`); they were taken out, then the taper itself
-from the fitter (see "The ends' knobs are taken out", below), and the penalty was renamed for what is left. A
+from the fitter (see "The ends' knobs are taken out", below), and the penalty was renamed for what is left. The
+three after the straightening's are flat and sloped pieces' (PLAN §1.4i, added to the tools on 2026-12-13): their
+own a/ε (log₁₀), the cost φ of a flat piece at length 0 and the length ℓ by which flat pieces get cheaper and
+sloped ones dearer. Their region is hard and their ambition is ε·10^`pieceRatio`, so neither `epsilon` nor
+`logKappa` acts under them, nor `logRatio` and `flat`; they need a band, and a fit in Aₙ fails (scores 1). A
 `--set`, an `--add` or a design's column under an old name is refused (it is not a knob, or not a penalty), and
 the log of a design scored under the old names does not go on (a setting's key has the names); the app still
 reads a link written with them.
@@ -542,7 +549,8 @@ reads a link written with them.
   the 33 bundled data sets. The search scores each other penalty at every `logRatio` of the grid and counts it
   by the best, and each other choice of λ by its best feature scale or undersmoothing (`LINKED_KNOBS` in
   `tools/search-settings.mjs`); a move sets every knob moved along, and the report says `with` what. Leveled
-  differences are scored at every `fitScale`, which is their ambition.
+  differences are scored at every `fitScale`, which is their ambition, and flat and sloped pieces at every
+  `pieceRatio`.
 - **`q` is moved with `logRatio` too.** Under the power penalty the `logRatio` a `q` likes best rises as `q`
   falls. On the reviewed targets at seeds 1 to 5, with `flat` 0.15 and `featureScale` 0.06 (score + 0.2 ×
   bending, the best of the `logRatio` values tried for each `q`, some of them off the grids):
@@ -1005,6 +1013,34 @@ band's feature scale (the scale it used, raised for small n), the band's edges h
 half-widths at most in the median data set, the fit moved by 0.04), and what of the move reaches it is the real
 features the smoother center rounds: Tukey's coal misses its trough and peak (0.205 to 0.628), the Nile's drop
 rounds off (0.141 to 0.484), methane's growth 0.002 to 0.267, while the lines and ramps gain 0.02 to 0.08.
+
+**Flat and sloped pieces are scored** (2026-12-13, by Xan; PLAN §1.4i). The targets' tools know the sixth
+penalty, `penalty=pieces`, with its three knobs (The knobs, above). On the 49 reviewed targets at seeds 1 to 5,
+score + 0.2 × bending:
+
+| setting | score | bending | sum |
+|---|---|---|---|
+| leveled differences, the defaults | 0.180 | 0.196 | 0.219 |
+| pieces at the app's defaults: a/ε 1, φ 0.2, ℓ 0.1 | 0.494 | 1.374 | 0.769 |
+| first search: a/ε 10⁻¹, φ 0.05, ℓ 1 | 0.246 | 0.284 | 0.303 |
+| second search, from the first on wider grids: a/ε 10^−1.5, φ 0.2, ℓ 10 | 0.212 | 0.234 | 0.258 |
+
+The first search ended at the low end of `pieceRatio`'s grid and the high end of `pieceLength`'s, which were widened
+(to −3 and to 10). At the second's result `pieceRatio` reads 0.415, 0.258 and 0.308 at −2, −1.5 and −1 (a minimum one cell of a half-decade grid wide, so
+0.258 is a point, not a neighborhood's mean); `pieceFlat`
+lies flat from 0 to 0.3 (0.258 to 0.268); `pieceLength` falls all the way, 0.630, 0.338, 0.286, 0.266, 0.260 and
+0.258 at 0.1, 0.5, 1, 2, 5 and 10. That last is the finding: the targets do not want a sloped piece to cost more the
+longer it is. At ℓ 10 every sloped piece costs about 1 and every flat one about φ, so the fit is the fewest pieces,
+flat ones a fifth the price. Against leveled differences the result is better by more than 0.001 on 19 data sets
+(Cleveland's curve 0.406 against 0.755, the box 0.077 against 0.354, the step, share-rise, the line, one straight
+piece on 14 of its 15 draws, the sine, heavisine, Montana's monthly deaths, corn, Colorado), worse on 27 (the exam
+pass rates 0.448 against 0.154, arch-edges, ramp-gap, level-fall, the smooth climbs of methane and ozone, auto mpg,
+commutes, Montana's death rate) and within 0.001 on 3 (the Nile among them). No fit failed in any of these scorings.
+The app's defaults were left as they were. Later that day they moved, by eye in the gallery and not for the score, to
+a/ε 10^−1.6 and φ 0.25, where the pull can add a step the region does not force (at a/ε 1 it never could: the whole
+pull inside the region is at most ε). They read 0.375 + 0.2 × 1.154 = 0.606, and 0.384 + 0.2 × 1.054 = 0.595 at a
+feature scale of 10%. The grids have −1.6 in place of −1.5 and 0.25 in place of 0.2, so the searches' −1.5 and 0.2
+are now between grid values.
 
 ## Scoring a design
 
